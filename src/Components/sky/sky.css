@@ -32,6 +32,7 @@
   --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
   --glass: light-dark(rgb(255 255 255 / 50%), rgb(10 10 12 / 50%));
   --frost: blur(22px) saturate(1.5);
+  --halo: 0 1px 10px light-dark(transparent, rgb(0 0 0 / 50%));
   --lift:
     0 0.5px 1px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 35%)),
     0 6px 20px -8px light-dark(rgb(20 30 50 / 22%), rgb(0 0 0 / 45%)),
@@ -56,6 +57,38 @@
 /* the backdrop under the sheet only dims a little, so the sky still glows through */
 .has-sky .sheet-backdrop {
   background: rgb(0 0 0 / 18%);
+  transition: background-color 0.35s var(--ease-out);
+}
+
+/* As the sheet rises to fill the screen (--expand 0 → 1), its glass clears
+   away and the city's sky shows through whole, while the page under it
+   steps aside. The cards inside take over the frosting, so they stay
+   readable over the sky. */
+.has-sky .app-shell > :not(.sky) {
+  transition: opacity 0.35s var(--ease-out);
+}
+
+.has-sky .sheet {
+  background: color-mix(in srgb, var(--glass) calc((1 - var(--expand)) * 100%), transparent);
+  backdrop-filter: blur(calc((1 - var(--expand)) * 12px));
+  box-shadow: none;
+}
+
+.has-sky .sheet[data-expanded] :is(.card, .pill-link, .pill-button, .sheet-close) {
+  backdrop-filter: var(--frost);
+}
+
+/* with the frost gone, the text over the bare sky gets a soft halo */
+.has-sky .sheet[data-expanded] :is(.sheet-header, .hero) {
+  text-shadow: var(--halo);
+}
+
+.has-sky:has(.sheet[data-expanded]) .app-shell > :not(.sky) {
+  opacity: 0;
+}
+
+.has-sky:has(.sheet[data-expanded]) .sheet-backdrop {
+  background: transparent;
 }
 
 @media (min-width: 1024px) {

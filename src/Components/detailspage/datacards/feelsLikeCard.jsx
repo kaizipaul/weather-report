@@ -110,7 +110,7 @@ const FeelsLikeCard = ({
     className="feels-card"
     aside
     value={<Odometer value={Math.round(feels)} suffix="°" />}
-    sub={`Actual ${Math.round(actual)}°`}
+    sub={`${Math.round(actual)}° actual`}
     note={feelsReason(actual, feels)}
   >
     <div

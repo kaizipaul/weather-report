@@ -1,40 +1,179 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@100..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&display=swap');
 
 @font-face {
   font-family: 'MonaSpace Neon';
-  src:
-    local('MonaSpace Neon Regular'),
-    url('./fonts/MonaspaceNeon-Regular.woff') format('woff');
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/MonaspaceNeon-Regular.woff') format('woff');
 }
 
 @font-face {
-  font-family: 'MonaSpace Neon Bold';
-  src:
-    local('MonaSpace Neon bold'),
-    url('./fonts/MonaspaceNeon-Bold.woff') format('woff');
+  font-family: 'MonaSpace Neon';
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/MonaspaceNeon-Bold.woff') format('woff');
 }
 
-* {
+/* ---------- Color scheme (set by ui-sdk Preferences on <html>) ---------- */
+:root,
+[data-color-scheme='system'] {
+  color-scheme: light dark;
+}
+
+[data-color-scheme='light'] {
+  color-scheme: light;
+}
+
+[data-color-scheme='dark'] {
+  color-scheme: dark;
+}
+
+/* ---------- Design tokens ---------- */
+:root {
+  --bg: light-dark(#f4f6fa, #0d1117);
+  --surface: light-dark(#fff, #161b22);
+  --surface-2: light-dark(#eef1f6, #1f2630);
+  --text: light-dark(#111827, #e6edf3);
+  --text-muted: light-dark(#5b6472, #8b949e);
+  --border: light-dark(#e2e6ee, #2a313c);
+  --accent: light-dark(#2563eb, #58a6ff);
+  --shadow: 0 1px 2px light-dark(rgb(16 24 40 / 6%), rgb(0 0 0 / 40%));
+  --radius: 16px;
+  --radius-sm: 10px;
+  --gutter: 1rem;
+  --content-width: 720px;
+  --font-sans: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --font-display: 'MonaSpace Neon', ui-monospace, monospace;
+
+  /* Map ui-sdk component tokens onto ours */
+  --ui-background: var(--surface);
+  --ui-foreground: var(--text);
+  --ui-muted: var(--surface-2);
+  --ui-muted-foreground: var(--text-muted);
+  --ui-border: var(--border);
+  --ui-radius: var(--radius-sm);
+  --ui-font-sans: var(--font-sans);
+  --ui-font-size: 0.95rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
   list-style: none;
 }
 
+html,
 body {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Inter Tight',
-    'Roboto',
-    'Oxygen',
-    'Ubuntu',
-    'Cantarell',
-    'Fira Sans',
-    'Droid Sans',
-    'Helvetica Neue',
-    sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+/* ---------- App shell ---------- */
+.app-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 1.5rem var(--gutter) 2.5rem;
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.5rem, 5vw, 2rem);
+  letter-spacing: -0.01em;
+  margin-bottom: 1rem;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* Shared surface used for every card in the app */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1rem;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.15rem;
+}
+
+.icon-button:hover {
+  background: var(--surface-2);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

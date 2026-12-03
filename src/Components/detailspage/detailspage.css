@@ -1,137 +1,224 @@
-.main-page {
+.details {
   display: flex;
-  padding: 1.5rem 1.5rem;
   flex-direction: column;
-  justify-content: center;
-  width: 100%;
-  align-items: center;
-  font-family: 'Inter Tight', sans-serif;
+  gap: 1.25rem;
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  text-align: center;
+  padding: 0.5rem 0 0.75rem;
 }
 
 .city-heading {
-  font-size: 1.5rem;
-  font-family: 'MonaSpace Neon Bold', monospace;
-}
-
-.card-header {
+  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.9rem;
-  display: flex;
-  align-items: center;
-  position: relative;
-  left: 2px;
-  gap: 0.2rem;
-}
-
-.flex {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: auto;
-}
-
-.card-subtext {
-  font-size: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  left: 7px;
-}
-
-.card-subtext-sun {
-  font-size: 0.9rem;
-  font-weight: 600;
-  position: relative;
-  bottom: -16px;
-}
-
-.card-subtext-dir {
-  font-size: 0.8rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  position: relative;
-  left: 10px;
-}
-
-.label {
-  font-weight: 800;
-}
-
-.card-details {
-  position: relative;
-  left: 2px;
-  font-size: 1.6rem;
-  font-weight: 600;
-}
-
-.card-details-sun {
-  position: relative;
-  left: 2px;
-  top: -25px;
-  font-size: 1.6rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.card-details-wind {
-  position: relative;
-  left: 10px;
-  top: -20px;
-  font-size: 1.6rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  font-size: 1.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .temperature-main {
-  text-align: center;
-  font-size: 8.5rem;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  font-size: clamp(5rem, 22vw, 8rem);
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  margin: 0.25rem 0;
 }
 
-.general-conditions {
-  font-size: 1.2rem;
+.temperature-main .deg {
+  font-weight: 200;
 }
 
 .conditions {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 0 0 1.5rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.hi-lo {
+  white-space: pre;
   font-weight: 500;
 }
 
-.wrapper {
+/* ---------- Card grid ---------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .stat-grid {
+    gap: 1rem;
+  }
+}
+
+.span-2 {
+  grid-column: span 2;
+}
+
+.stat-card {
   display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 8.5rem;
+}
+
+.stat-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.stat-card-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.35rem;
+}
+
+.stat-value {
+  font-size: 1.85rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-suffix {
+  font-size: 1rem;
+  font-weight: 500;
+  margin-left: 0.2rem;
+  color: var(--text-muted);
+}
+
+.stat-note {
+  margin-top: auto;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Wind ---------- */
+.wind-layout {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 1rem;
+}
+
+.wind-readings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.wind-reading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.wind-reading .stat-value {
+  min-width: 2.5ch;
+}
+
+.stat-unit {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+.stat-label {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.h-sep {
+  height: 1px;
+  background: var(--border);
 }
 
 .compass {
   position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 6.5rem;
+  height: 6.5rem;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background:
+    radial-gradient(circle, var(--surface) 55%, transparent 56%),
+    repeating-conic-gradient(var(--border) 0 1deg, transparent 1deg 30deg);
+}
+
+.compass-needle {
+  position: absolute;
+  inset: 0.4rem;
+  pointer-events: none;
+}
+
+.compass-needle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  border: 6px solid transparent;
+  border-top: 10px solid var(--accent);
+}
+
+.compass-label {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   align-items: center;
-  right: 16px;
-  top: -20px;
-  font-size: 1.6rem;
+  font-size: 0.8rem;
+  line-height: 1.15;
+  color: var(--text-muted);
 }
 
-.wind-deg {
-  font-weight: 600;
-}
-
-.weatherdata {
-  font-weight: 700;
+.compass-label strong {
   font-size: 1.1rem;
+  color: var(--text);
+}
+
+/* ---------- Humidity meter ---------- */
+.humidity-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.meter-track {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+/* ---------- Loading ---------- */
+.skeleton-hero {
+  height: 13rem;
+}
+
+.skeleton-card {
+  height: 8.5rem;
+}
+
+.humidity-meter [data-slot='meter-value'] {
+  color: var(--text);
 }

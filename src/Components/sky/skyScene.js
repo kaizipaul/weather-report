@@ -1,6 +1,6 @@
 // The sky behind the app, drawn with three.js. Two passes share one canvas:
 //   1. a full-screen shader for the sky itself: its colour by day or night,
-//      the sun or a crescent moon, stars, drifting clouds, mist and the
+//      the sun or the moon in its current phase, stars, drifting clouds, mist and the
 //      glow of lightning;
 //   2. a 3D box of rain streaks and snowflakes in front of a perspective
 //      camera, so near drops are big and fast and far ones small and slow.
@@ -24,7 +24,7 @@ const SKY_FRAGMENT = /* glsl */`
   precision highp float;
   uniform vec2 uRes;
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
-  uniform float uThemeDark;
+  uniform float uThemeDark, uMoonPhase, uMoonFlip;
   uniform vec3 uBg;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -74,17 +74,45 @@ const SKY_FRAGMENT = /* glsl */`
     float stars = step(0.985, star) * smoothstep(0.18, 0.0, dotD) * twinkle;
     col += stars * (1.0 - uDay) * (1.0 - uCover) * 0.9 * smoothstep(0.2, 0.7, uv.y);
 
-    // the sun or a crescent moon, high on the right
-    vec2 sp = vec2(aspect * 0.78, 0.8);
-    float d = length(p - sp);
+    // the sun, or the moon in tonight's phase, high on the right
+    // on a tall phone screen it sits smaller, tucked into the top corner
+    float portrait = 1.0 - smoothstep(0.7, 1.2, aspect);
+    float body = mix(1.0, 0.72, portrait);
+    vec2 sp = vec2(aspect * mix(0.78, 0.84, portrait), mix(0.8, 0.86, portrait));
+    float d = length(p - sp) / body;
+    float veiled = 1.0 - uCover * 0.85;
     vec3 sun = vec3(1.0, 0.93, 0.78) * smoothstep(0.052, 0.046, d)
       + vec3(1.0, 0.78, 0.45) * exp(-d * 7.0) * 0.55
       + vec3(1.0, 0.85, 0.6) * exp(-d * 2.2) * 0.18;
-    float moonDisk = smoothstep(0.04, 0.036, d)
-      * smoothstep(0.034, 0.04, length(p - sp - vec2(0.018, 0.012)));
-    vec3 moon = vec3(0.92, 0.93, 1.0) * moonDisk + vec3(0.5, 0.6, 1.0) * exp(-d * 9.0) * 0.2;
-    float veiled = 1.0 - uCover * 0.85;
-    col += mix(moon, sun, uDay) * veiled;
+    col += sun * veiled * uDay;
+
+    // The moon is a sphere lit by a sun that circles it once a month: at
+    // new moon the light is behind it, at full moon behind us. Its edge
+    // between day and night (the terminator) then falls where it should.
+    // South of the equator the same moon is seen upside down, so mirrored.
+    float mr = 0.058 * body;
+    vec2 m = (p - sp) / mr;
+    m.x *= uMoonFlip;
+    float mlen = length(m);
+    float disk = 1.0 - smoothstep(0.96, 1.0, mlen);
+    vec3 normal = vec3(m, sqrt(max(0.0, 1.0 - mlen * mlen)));
+    float ang = uMoonPhase * 6.2831853;
+    vec3 light = vec3(sin(ang), 0.0, -cos(ang));
+    float sunlit = smoothstep(-0.03, 0.08, dot(normal, light));
+    // grey seas (maria), pocked highlands, darker toward the rim
+    float seas = smoothstep(0.42, 0.62, fbm(m * 1.7 + 4.0));
+    float pocks = noise(m * 11.0) * 0.5 + noise(m * 23.0) * 0.5;
+    vec3 ground = vec3(0.95, 0.94, 0.9) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
+    ground *= 0.7 + 0.3 * normal.z;
+    // the night side is a shade darker than the sky behind it, faintly lit
+    // by sunlight bouncing off the Earth (earthshine)
+    vec3 nightSide = col * 0.55 + ground * vec3(0.05, 0.06, 0.09);
+    vec3 moonCol = mix(nightSide, ground, sunlit);
+    float glowAmt = 0.08 + 0.22 * (1.0 - cos(ang)) * 0.5;
+    vec3 halo = vec3(0.55, 0.62, 1.0) * exp(-max(d - 0.058, 0.0) * 10.0) * glowAmt;
+    float night = 1.0 - uDay;
+    col = mix(col, moonCol, disk * night * veiled);
+    col += halo * night * veiled * (1.0 - disk);
 
     // two cloud layers drifting at different speeds, for depth
     float drift = uTime * (0.006 + uWind * 0.03);
@@ -222,8 +250,8 @@ const boltGeometry = () => {
 };
 
 /**
- * Starts a sky on `canvas`. Returns { set(target, instant), setTheme(dark,
- * bg), resize(), render(), start(), stop(), dispose() }.
+ * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
+ * south), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  */
 export default function createSky(canvas, { still = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
@@ -246,6 +274,8 @@ export default function createSky(canvas, { still = false } = {}) {
       uRain: { value: 0 },
       uSnow: { value: 0 },
       uThemeDark: { value: 0 },
+      uMoonPhase: { value: 0.5 },
+      uMoonFlip: { value: 1 },
       uBg: { value: new Color(1, 1, 1) },
     },
   });
@@ -406,6 +436,12 @@ export default function createSky(canvas, { still = false } = {}) {
         apply();
         render();
       }
+    },
+    // `phase` 0 new, 0.5 full; `south` mirrors it for the southern hemisphere
+    setMoon(phase, south = false) {
+      sky.uniforms.uMoonPhase.value = phase;
+      sky.uniforms.uMoonFlip.value = south ? -1 : 1;
+      if (!frame) render();
     },
     setTheme(dark, bg) {
       themeDark = dark ? 1 : 0;

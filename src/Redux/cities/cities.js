@@ -32,6 +32,7 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     conditions: data.current.condition.text,
     code: data.current.condition.code,
     isDay: data.current.is_day === 1,
+    lat: data.location.lat,
     high: today.day.maxtemp_c,
     low: today.day.mintemp_c,
     localTime: data.location.localtime.split(' ')[1],

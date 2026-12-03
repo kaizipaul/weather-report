@@ -8,9 +8,8 @@ import {
   EllipsisVertical, GripVertical, Maximize2, Trash2,
 } from 'lucide-react';
 import Odometer from '../odometer/odometer';
-import WeatherIcon, { weatherLook } from '../weathericon/weatherIcon';
+import WeatherIcon from '../weathericon/weatherIcon';
 import { SortableItem, SortableHandle } from './sortable';
-import DitherWash from './ditherWash';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 import tempGradient from '../../lib/tempScale';
@@ -52,12 +51,9 @@ const CityCard = ({
   const classes = ['card', 'city-card'];
   if (ready && !weather.isDay) classes.push('is-night');
   if (selected) classes.push('is-selected');
-  const tone = ready ? weatherLook(weather.code, weather.isDay).tone : undefined;
 
   return (
-    <SortableItem value={String(city.id)} className={classes.join(' ')} data-tone={tone}>
-      <DitherWash tone={tone} night={ready && !weather.isDay} />
-
+    <SortableItem value={String(city.id)} className={classes.join(' ')}>
       {/* the whole card opens the details; the menu sits above this layer */}
       <button
         type="button"

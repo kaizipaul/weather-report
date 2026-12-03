@@ -192,7 +192,6 @@
 }
 
 .city-card {
-  --tint: var(--glyph);
   --pad-top: 0.875rem;
   --pad-bottom: 0.8rem;
 
@@ -207,43 +206,6 @@
   overflow: hidden;
   border-radius: 12px;
   transition: box-shadow 0.2s, scale 0.25s var(--spring), background-color 0.2s;
-}
-
-/* the weather wash, as a low-res ordered dither drawn on a canvas */
-.dither-wash {
-  --dither-tint: 0.55;
-  --dither-tint-alpha: 0.3;
-  --dither-wash: 0.75;
-
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: -1;
-  color: var(--tint);
-  outline-color: var(--night-wash);
-  image-rendering: pixelated;
-  pointer-events: none;
-}
-
-/* each card takes a wash from its weather */
-.city-card[data-tone='sun'] {
-  --tint: var(--wx-sun);
-}
-
-.city-card[data-tone='moon'] {
-  --tint: var(--wx-moon);
-}
-
-.city-card[data-tone='rain'] {
-  --tint: var(--wx-rain);
-}
-
-.city-card[data-tone='snow'] {
-  --tint: var(--wx-snow);
-}
-
-.city-card[data-tone='storm'] {
-  --tint: var(--wx-storm);
 }
 
 .city-card:hover {

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
+import { moonPhase } from './moonPhase';
 import './sky.css';
 
 // the page background, as [r, g, b], and whether it is dark
@@ -83,6 +84,16 @@ const Sky = () => {
     skyRef.current?.set(skyFor(code, isDay), !shown.current);
     shown.current = true;
   }, [ready, code, isDay]);
+
+  // tonight's moon, mirrored for cities south of the equator; checked hourly
+  const south = (weather?.lat ?? 0) < 0;
+  useEffect(() => {
+    if (!ready) return undefined;
+    const update = () => skyRef.current?.setMoon(moonPhase(), south);
+    update();
+    const hourly = setInterval(update, 3600000);
+    return () => clearInterval(hourly);
+  }, [ready, south]);
 
   return (
     <canvas

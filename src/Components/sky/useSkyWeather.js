@@ -23,6 +23,6 @@ export default function useSkyWeather() {
     pick = [...open, ...items].map((c) => weather[c.id])
       .find((w) => w && w.code !== undefined) || null;
   }
-  if (pick) last.current = { code: pick.code, isDay: pick.isDay };
+  if (pick) last.current = { code: pick.code, isDay: pick.isDay, lat: pick.lat };
   return last.current;
 }

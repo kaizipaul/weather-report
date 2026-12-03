@@ -13,22 +13,27 @@ export const cityShape = PropTypes.shape({
 });
 
 // Adds the city to My Cities, or removes it once saved.
-const SaveCityButton = ({ city }) => {
+// `compact` uses a smaller pill and a shorter label, for the phone sheet header.
+const SaveCityButton = ({ city, compact = false }) => {
   const dispatch = useDispatch();
   const saved = useSelector((state) => state.cities.items.some((c) => c.id === city.id));
 
   return (
     <Button
-      className={`pill-button${saved ? '' : ' is-primary'}`}
+      className={`pill-button${saved ? '' : ' is-primary'}${compact ? ' is-compact' : ''}`}
       aria-pressed={saved}
+      aria-label={saved ? `Saved to My Cities, remove ${city.name}` : `Add ${city.name} to My Cities`}
       onClick={() => dispatch(saved ? removeCity(city.id) : addCity(city))}
     >
       {saved ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
-      {saved ? 'Saved' : 'Add to My Cities'}
+      <span>{saved ? 'Saved' : `Add${compact ? '' : ' to My Cities'}`}</span>
     </Button>
   );
 };
 
-SaveCityButton.propTypes = { city: cityShape.isRequired };
+SaveCityButton.propTypes = {
+  city: cityShape.isRequired,
+  compact: PropTypes.bool,
+};
 
 export default SaveCityButton;

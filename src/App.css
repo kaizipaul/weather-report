@@ -269,6 +269,13 @@ svg.lucide:not(.wx-icon) {
   scale: 0.96;
 }
 
+.pill-button.is-compact {
+  height: 2rem;
+  padding: 0 0.75rem 0 0.625rem;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+}
+
 .pill-button.is-primary {
   background: var(--accent);
   box-shadow: var(--lift);

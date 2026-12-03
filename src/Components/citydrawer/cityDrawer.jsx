@@ -9,6 +9,11 @@ import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
 
 const placeOf = (city) => [city.name, city.country].filter(Boolean).join(', ');
+// The sheet's hero already shows the city name, so its header names the
+// region and country instead.
+const regionOf = (city) => [city.region, city.country]
+  .filter((part, i, all) => part && all.indexOf(part) === i && part !== city.name)
+  .join(' · ') || city.name;
 
 // Desktop: details sit in a panel beside the list.
 export const CityPanel = ({ city }) => (
@@ -30,10 +35,13 @@ const CityDrawer = ({ city = null, onClose }) => (
     <DrawerContent className="sheet" initialFocus="content">
       <div className="sheet-grip" aria-hidden="true" />
       <div className="sheet-header">
-        <DrawerTitle className="sheet-title">{city ? placeOf(city) : ''}</DrawerTitle>
+        <DrawerTitle className="eyebrow sheet-title">
+          {city && <span className="sr-only">{`${city.name}, `}</span>}
+          {city ? regionOf(city) : ''}
+        </DrawerTitle>
         <div className="sheet-actions">
-          {city && <SaveCityButton city={city} />}
-          <DrawerClose className="icon-button" aria-label="Close">
+          {city && <SaveCityButton city={city} compact />}
+          <DrawerClose className="icon-button sheet-close" aria-label="Close">
             <X aria-hidden="true" />
           </DrawerClose>
         </div>

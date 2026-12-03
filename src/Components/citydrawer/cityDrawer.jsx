@@ -8,9 +8,8 @@ import WeatherDetails from '../detailspage/detailsPage';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
 
-const placeOf = (city) => [city.name, city.country].filter(Boolean).join(', ');
-// The sheet's hero already shows the city name, so its header names the
-// region and country instead.
+// The hero below already shows the city name, so headers name the
+// region and country instead (screen readers still hear the city first).
 const regionOf = (city) => [city.region, city.country]
   .filter((part, i, all) => part && all.indexOf(part) === i && part !== city.name)
   .join(' · ') || city.name;
@@ -19,7 +18,10 @@ const regionOf = (city) => [city.region, city.country]
 export const CityPanel = ({ city }) => (
   <section className="city-panel" aria-label={`Weather for ${city.name}`}>
     <header className="panel-header">
-      <p className="eyebrow panel-place">{placeOf(city)}</p>
+      <p className="eyebrow panel-place">
+        <span className="sr-only">{`${city.name}, `}</span>
+        {regionOf(city)}
+      </p>
       <SaveCityButton city={city} />
     </header>
     <WeatherDetails id={city.id} />

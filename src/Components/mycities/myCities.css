@@ -209,25 +209,20 @@
   transition: box-shadow 0.2s, scale 0.25s var(--spring), background-color 0.2s;
 }
 
-/* the weather wash: an animated ascii sky in the card's tint */
-.ascii-wash {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  color: var(--tint);
-  opacity: 0.42;
-  pointer-events: none;
-  user-select: none;
-}
+/* the weather wash, as a low-res ordered dither drawn on a canvas */
+.dither-wash {
+  --dither-tint: 0.55;
+  --dither-tint-alpha: 0.3;
+  --dither-wash: 0.75;
 
-.ascii-wash pre {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  line-height: 12px;
-  letter-spacing: 0;
-  white-space: pre;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  color: var(--tint);
+  outline-color: var(--night-wash);
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 /* each card takes a wash from its weather */

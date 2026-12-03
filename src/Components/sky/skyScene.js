@@ -10,9 +10,13 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
   Mesh, NormalBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
-  ShaderMaterial, Vector2, WebGLRenderTarget, WebGLRenderer, LinearFilter,
+  ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
 } from 'three';
 import { EMPTY_SKY } from './skyParams';
+import { illumination } from './celestial/moonPhase';
+import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
+import { createView } from './atmosphere/view';
+import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 
 const KEYS = Object.keys(EMPTY_SKY);
 
@@ -26,6 +30,74 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   uniform vec3 uBg;
+  uniform float uGradeAmt;
+
+  #ifdef PHYSICAL
+  ${ATMOSPHERE_COMMON}
+  ${SKYVIEW_LOOKUP}
+  uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure;
+  uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
+  uniform vec2 uTan, uSunP;
+  uniform float uSunLight, uMoonLight, uExpoMax;
+  float uExpo;
+
+  // AgX tone mapping (Troy Sobotka; the Filament/three.js form, with
+  // Blender's "punchy" look): it compresses highlights toward white without
+  // the hue skews of per-channel curves, so a sunset stays orange instead
+  // of sliding to olive. Out comes display-referred sRGB; everything after
+  // works in that space. (Moves to the HDR post pass in stage 2.)
+  vec3 agx(vec3 c) {
+    const mat3 toRec2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880),
+                                vec3(0.0433, 0.0113, 0.8956));
+    const mat3 fromRec2020 = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006),
+                                  vec3(-0.0728, -0.0083, 1.1187));
+    const mat3 inset = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
+                            vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
+                            vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+    const mat3 outset = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826),
+                             vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294),
+                             vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+    const float minEv = -12.47393, maxEv = 4.026069;
+    c = inset * (toRec2020 * c);
+    c = clamp((log2(max(c, 1e-10)) - minEv) / (maxEv - minEv), 0.0, 1.0);
+    vec3 x2 = c * c, x4 = x2 * x2;
+    c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+    // the look: a little more contrast and saturation than AgX's neutral base
+    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    c = pow(max(c, 0.0), vec3(1.2));
+    luma = pow(max(luma, 0.0), 1.2);
+    c = luma + 1.3 * (c - luma);
+    c = outset * c;
+    c = pow(max(c, 0.0), vec3(2.2));
+    c = clamp(fromRec2020 * c, 0.0, 1.0);
+    // linear to sRGB
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  }
+  vec3 display(vec3 hdr) { return agx(hdr * uExpo); }
+
+  // what keeps a moonless night from being black: airglow high up, and the
+  // city's sodium/LED glow low down (more of it reflected off cloud)
+  vec3 nightGlow(vec3 dir) {
+    float alt = max(dir.y, 0.0);
+    vec3 airglow = vec3(0.3, 0.45, 1.0) * 1.1e-3 * (0.65 + 0.35 * exp(-alt * 3.0));
+    vec3 city = vec3(1.0, 0.55, 0.25) * 2.2e-3 * exp(-alt * 6.0) * (0.5 + uCover * 1.2);
+    return airglow + city;
+  }
+
+  // the sky's radiance in a direction: sunlight and moonlight scattered by
+  // the air. Below the horizon (there is no ground here) the horizon haze
+  // simply continues, as over the sea.
+  vec3 skyRadiance(vec3 dir) {
+    // below the horizon, look back up at a shallow angle (haze reflected
+    // off water), dimmer the further down: no hard line, no flat band
+    float below = max(-dir.y, 0.0);
+    vec3 d = normalize(vec3(dir.x, max(dir.y, 0.0) + 0.0015 + below * 0.12, dir.z));
+    vec3 L = lutSkyView(tSkySun, d, uSunDir) * uSunLight
+           + lutSkyView(tSkyMoon, d, uMoonDir) * uMoonLight
+           + nightGlow(d);
+    return L * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
+  }
+  #endif
 
   // a hash without sin(): sin of large numbers is imprecise on phone GPUs
   // and turns into visible garbage (after Dave Hoskins' "hash without sine")
@@ -74,6 +146,53 @@ const SKY_FRAGMENT = /* glsl */`
     float night = 1.0 - uDay;
     float glow = uGlow;
 
+    float grey = clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0);
+    float h = uv.y;
+  #ifdef PHYSICAL
+    // auto-exposure: bring the sky's log-average luminance to mid-grey, but
+    // only so far, so that night stays dark
+    uExpo = min(0.18 / texture2D(tExposure, vec2(0.5)).r, uExpoMax);
+    vec2 ndc = uv * 2.0 - 1.0;
+    vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
+    vec3 radiance = skyRadiance(dir);
+    // under a cloud deck the sky is what the deck scatters: the zenith's
+    // light, greyed and dimmed by how heavy it is
+    vec3 zenith = skyRadiance(vec3(0.0, 1.0, 0.0));
+    // a deck glows with sunlight diffused through it (its colour kept, so a
+    // golden-hour deck stays faintly warm) on top of the skylight
+    vec3 sunAbove = lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, 3.0, 0.0), uSunDir) * uSunLight
+                  + lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, 3.0, 0.0), uMoonDir) * uMoonLight;
+    vec3 diffuse = sunAbove * 0.1 + zenith * 0.7 + nightGlow(vec3(0.0, 0.2, -1.0));
+    float dl = dot(diffuse, vec3(0.2126, 0.7152, 0.0722));
+    vec3 deck = mix(vec3(dl), diffuse, 0.35 * (1.0 - uDark * 0.75)) * mix(1.5, 0.35, uDark) * (0.85 + 0.3 * h);
+    radiance = mix(radiance, deck, grey);
+
+    // the sun: its true size (0.53°), limb-darkened, as bright as sunlight
+    // through the air in front of it. Until the bloom pass exists, a glare
+    // term stands in for the light spilling round it in the eye and lens.
+    vec3 sunT = lutTransmittance(tTransmittance, VIEW_POS, uSunDir) * uSunLight;
+    float ang = safeAcos(dot(dir, uSunDir));
+    float pix = 2.0 * uTan.y / uRes.y;
+    float sunR = max(0.00465, pix * 1.5);
+    float x = clamp(ang / sunR, 0.0, 1.0);
+    float limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x * x));
+    float disk = 1.0 - smoothstep(sunR - pix, sunR + pix, ang);
+    float through = mix(1.0, 0.08, uCover);
+    radiance += sunT * disk * limb * 30.0 * through;
+    radiance += sunT * (0.05 * exp(-ang * 45.0) + 0.012 * exp(-ang * 7.0)) * mix(1.0, 0.5, uCover);
+
+    vec3 col = display(radiance);
+    // shared light for everything else: what the sun (or moon) and sky lend
+    // a cloud 3 km up, and the colour of the horizon haze
+    vec3 sunAtCloud = sunAbove;
+    // a closed deck shades itself: little direct light reaches the
+    // undersides we see, which is why storms stay slate even at sunset
+    sunAtCloud *= 1.0 - 0.9 * smoothstep(0.55, 1.0, uCover);
+    vec3 horizonRad = skyRadiance(normalize(vec3(uCamFwd.x, 0.03, uCamFwd.z)));
+    vec3 greyLow = display(mix(horizonRad, deck, grey));
+    vec3 band = display(sunAtCloud * 0.35 + horizonRad);
+    vec2 sunAt = uSunP;
+  #else
     // ---- the sky's own colour ----
     // day: a clear, slightly teal blue; night: deep navy, never pure black
     vec3 dayTop = vec3(0.13, 0.42, 0.74), dayLow = vec3(0.58, 0.77, 0.9);
@@ -82,10 +201,8 @@ const SKY_FRAGMENT = /* glsl */`
     // a cloud deck greys the sky out
     vec3 greyTop = mix(vec3(0.07, 0.08, 0.11), vec3(0.36, 0.43, 0.5), uDay);
     vec3 greyLow = mix(vec3(0.13, 0.13, 0.16), vec3(0.66, 0.7, 0.74), uDay);
-    float grey = clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0);
     top = mix(top, greyTop, grey);
     low = mix(low, greyLow, grey);
-    float h = uv.y;
     vec3 col = mix(low, top, smoothstep(0.0, 0.85, h));
     // golden hour, in three bands so the colours never meet as mud: slate
     // teal (dusk) or lavender (dawn) overhead, a dusty rose between, and
@@ -102,6 +219,8 @@ const SKY_FRAGMENT = /* glsl */`
     col = mix(col, band, glow * exp(-h * 5.0) * 0.75 * (1.0 - grey * 0.7));
     // the city lights the bottom of the night sky a warm amber
     col += vec3(0.16, 0.08, 0.03) * night * exp(-h * 3.5) * (0.5 + uCover * 0.8);
+
+  #endif
 
     // ---- stars and the Milky Way, only where the night is clear ----
     float clear = night * (1.0 - uCover) * (1.0 - glow);
@@ -127,8 +246,9 @@ const SKY_FRAGMENT = /* glsl */`
     float portrait = 1.0 - smoothstep(0.7, 1.2, aspect);
     float body = mix(1.0, 0.72, portrait);
     vec2 sp = vec2(aspect * mix(0.78, 0.84, portrait), mix(0.8, 0.86, portrait));
-    vec2 sunAt = vec2(sp.x, mix(mix(0.36, 0.42, portrait), sp.y, smoothstep(0.0, 0.5, uHeight)));
     float veiled = 1.0 - uCover * 0.85;
+  #ifndef PHYSICAL
+    vec2 sunAt = vec2(sp.x, mix(mix(0.36, 0.42, portrait), sp.y, smoothstep(0.0, 0.5, uHeight)));
     float ds = length(p - sunAt) / (body * (1.0 + glow * 0.25));
     vec3 core = mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.86, 0.6), glow);
     vec3 halo1 = mix(vec3(1.0, 0.78, 0.45), vec3(1.0, 0.5, 0.16), glow);
@@ -137,6 +257,7 @@ const SKY_FRAGMENT = /* glsl */`
       + vec3(1.0, 0.52, 0.3) * exp(-ds * 2.0) * (0.15 + glow * 0.3);
     // behind a cloud deck the sun is only a bright patch
     col += sun * mix(veiled, 0.35, uCover) * uDay;
+  #endif
 
     // The moon is a sphere lit by a sun that circles it once a month: at
     // new moon the light is behind it, at full moon behind us. Its edge
@@ -188,19 +309,34 @@ const SKY_FRAGMENT = /* glsl */`
     float billow = fbm(cp * 2.2 + vec2(drift * 1.3, uTime * 0.004));
 
     // by day: bright tops, steel-blue bodies, darker the heavier the weather
+  #ifdef PHYSICAL
+    // lit by the sun (or moon) through the air, plus the sky above
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    vec3 lit = display(sunAtCloud * 0.3 + zenith * 1.3 + nightGlow(up) * 1.5 + deck * uCover * 0.6);
+    vec3 heavy = display(sunAtCloud * 0.035 + zenith * 0.55 + nightGlow(vec3(0.0, 0.1, -1.0)) * 1.2
+                         + deck * uCover * 0.35);
+  #else
     vec3 lit = mix(vec3(0.2, 0.22, 0.3), vec3(0.97, 0.96, 0.94), uDay);
     vec3 heavy = mix(vec3(0.05, 0.06, 0.08), vec3(0.3, 0.37, 0.46), uDay);
+  #endif
     vec3 cloudCol = mix(lit, heavy, uDark * 0.8 + shade * 0.7);
     cloudCol *= 0.72 + 0.6 * billow;
     // at golden hour: dark slate silhouettes, their sun-side rims lit peach
+  #ifdef PHYSICAL
+    vec3 rim = display(sunAtCloud * 0.6 + zenith * 0.4);
+    vec3 slate = heavy;
+  #else
     vec3 rim = mix(vec3(1.0, 0.66, 0.42), vec3(0.98, 0.78, 0.7), uRising);
     vec3 slate = mix(vec3(0.17, 0.2, 0.28), vec3(0.28, 0.3, 0.4), uRising);
+  #endif
     float rimLit = (1.0 - clamp(shade * 3.0, 0.0, 1.0)) * exp(-length(p - sunAt) * 1.6)
       * (1.0 - uCover * 0.75);
     vec3 glowCloud = mix(slate * (0.8 + 0.5 * billow), rim, clamp(rimLit * 1.4, 0.0, 1.0));
     cloudCol = mix(cloudCol, glowCloud, glow);
     // at night the city's amber glow lights the clouds from below
+  #ifndef PHYSICAL
     cloudCol += vec3(0.2, 0.11, 0.05) * night * (1.0 - glow) * smoothstep(0.9, 0.0, h) * 0.8;
+  #endif
     // the undersides sink darker in heavy weather
     cloudCol *= 1.0 - uDark * 0.35 * smoothstep(0.6, 0.0, h);
     col = mix(col, mix(cloudCol, lit, 0.25 * (1.0 - glow)), far * 0.55);
@@ -219,12 +355,17 @@ const SKY_FRAGMENT = /* glsl */`
     float mist = fbm(vec2(p.x * 1.1 - uTime * 0.03, p.y * 4.0 + uTime * 0.006));
     float bands = 0.5 + 0.5 * sin(p.y * 14.0 + mist * 6.0 - uTime * 0.15);
     float fogAmt = uFog * smoothstep(1.15, 0.05, h) * (0.35 + 0.55 * mist + 0.3 * bands);
+  #ifdef PHYSICAL
+    // mist is lit like the air: the horizon's colour, brighter toward the sun
+    vec3 fogCol = display(horizonRad * 1.15 + sunAtCloud * 0.02 * exp(-length(p - sunAt) * 2.0));
+  #else
     vec3 fogCol = mix(vec3(0.16, 0.17, 0.2), vec3(0.84, 0.85, 0.87), uDay);
     fogCol = mix(fogCol, vec3(0.9, 0.72, 0.6), glow * 0.6);
+  #endif
     col = mix(col, fogCol, clamp(fogAmt, 0.0, 1.0));
     }
 
-    col = grade(clamp(col, 0.0, 1.0), uv);
+    col = mix(clamp(col, 0.0, 1.0), grade(clamp(col, 0.0, 1.0), uv), uGradeAmt);
 
     // settle into the page: dimmer in the dark theme. The light one keeps
     // the day sky's colour, so the white glass stands out against it, and
@@ -366,11 +507,21 @@ const boltGeometry = () => {
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
  * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  */
-export default function createSky(canvas, { still = false } = {}) {
+export default function createSky(canvas, {
+  still = false, seed = null, tier = 'auto', grade = true,
+} = {}) {
   const renderer = new WebGLRenderer({
     canvas, antialias: false, alpha: false, powerPreference: 'low-power',
   });
   renderer.autoClear = false;
+  // the physical atmosphere where the GPU can render to half-float
+  // textures; otherwise (or with ?sky=low) the painted sky
+  const physical = tier !== 'low' && canRenderAtmosphere(renderer);
+  const atmosphere = physical ? createAtmosphere(renderer) : null;
+  const view = createView();
+  const sunDir = new Vector3(0, 1, 0);
+  const moonDir = new Vector3(0, 1, 0);
+  let moon = { phase: 0.5, up: 1 };
   const skyTarget = new WebGLRenderTarget(1, 1, {
     minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
   });
@@ -378,9 +529,27 @@ export default function createSky(canvas, { still = false } = {}) {
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,
+    defines: physical ? { PHYSICAL: '' } : {},
     depthTest: false,
     depthWrite: false,
     uniforms: {
+      tTransmittance: { value: atmosphere?.textures.transmittance ?? null },
+      tSkySun: { value: atmosphere?.textures.skySun ?? null },
+      tSkyMoon: { value: atmosphere?.textures.skyMoon ?? null },
+      tExposure: { value: atmosphere?.textures.exposure ?? null },
+      uSunDir: { value: sunDir },
+      uMoonDir: { value: moonDir },
+      uCamFwd: { value: view.fwd },
+      uCamRight: { value: view.right },
+      uCamUp: { value: view.up },
+      uTan: { value: new Vector2(1, 1) },
+      uSunP: { value: new Vector2(-10, -10) },
+      uSunLight: { value: 1 },
+      uMoonLight: { value: 0 },
+      // how far auto-exposure may brighten a dark sky (keeps night night)
+      uExpoMax: { value: 60 },
+      uHaze: { value: 1 },
+      uGradeAmt: { value: 1 },
       uRes: { value: new Vector2(1, 1) },
       uTime: { value: 0 },
       uCover: { value: 0 },
@@ -469,7 +638,8 @@ export default function createSky(canvas, { still = false } = {}) {
   let frame = 0;
   let last = 0;
   let skyAge = Infinity;
-  let clock = Math.random() * 100;
+  let clock = seed ?? Math.random() * 100;
+  sky.uniforms.uGradeAmt.value = grade ? 1 : 0;
   let nextStrike = 3;
   let strikeAt = -10;
 
@@ -487,6 +657,18 @@ export default function createSky(canvas, { still = false } = {}) {
     u.uRising.value = now.rising;
     u.uThemeDark.value = themeDark;
     u.uTime.value = clock;
+    if (atmosphere) {
+      view.sunDir(now.elev, sunDir);
+      view.dirAtP(...view.moonP(), moonDir);
+      // moonlight, a few hundred-thousandths of sunlight at full, boosted
+      // (as a long exposure would) so a moonlit night reads blue
+      const moonLight = 4e-4 * illumination(moon.phase) * moon.up;
+      // aerosols: mist, cloud and rain thicken the air
+      const haze = 1 + now.fog * 8 + now.cover * 1.5 + now.rain * 2 + now.snow * 2;
+      u.uHaze.value = haze;
+      u.uMoonLight.value = moonLight;
+      u.uSunP.value.set(...view.toP(sunDir));
+    }
     rainMat.uniforms.uTime.value = clock;
     rainMat.uniforms.uWind.value = now.wind;
     snowMat.uniforms.uTime.value = clock;
@@ -528,6 +710,12 @@ export default function createSky(canvas, { still = false } = {}) {
   };
 
   const drawSky = () => {
+    // the atmosphere's tables follow the sun, moon and haze (and skip the
+    // work when none of them moved)
+    const u = sky.uniforms;
+    atmosphere?.update({
+      sunDir, moonDir, sunLight: 1, moonLight: u.uMoonLight.value, haze: u.uHaze.value,
+    });
     renderer.setRenderTarget(skyTarget);
     renderer.render(back, flat);
     renderer.setRenderTarget(null);
@@ -578,6 +766,8 @@ export default function createSky(canvas, { still = false } = {}) {
     const sh = Math.max(1, Math.round(h * fit));
     skyTarget.setSize(sw, sh);
     sky.uniforms.uRes.value.set(sw, sh);
+    view.resize(sw, sh);
+    sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
     snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -600,9 +790,13 @@ export default function createSky(canvas, { still = false } = {}) {
     // hemisphere; `up` 0 to 1, whether it is above the horizon
     setMoon(phase, south = false, up = 1) {
       sky.uniforms.uMoonPhase.value = phase;
+      moon = { phase, up };
       sky.uniforms.uMoonFlip.value = south ? -1 : 1;
       sky.uniforms.uMoonUp.value = up;
-      if (!frame) render();
+      if (!frame) {
+        apply();
+        render();
+      }
     },
     setTheme(dark, bg) {
       themeDark = dark ? 1 : 0;
@@ -629,6 +823,7 @@ export default function createSky(canvas, { still = false } = {}) {
       [rainGeo, snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
       [sky, blit, rainMat, snowMat, boltMat].forEach((m) => m.dispose());
       skyTarget.dispose();
+      atmosphere?.dispose();
       renderer.dispose();
     },
   };

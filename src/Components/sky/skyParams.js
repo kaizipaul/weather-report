@@ -4,6 +4,7 @@
 //   rain   how hard it rains                snow   how hard it snows
 //   fog    how thick the mist is            storm  how often lightning strikes
 //   wind   how fast the clouds drift        day    daylight (1) or night (0)
+// (and elev, the sun's elevation in radians, which can go below 0)
 const KEYS = ['cover', 'dark', 'rain', 'snow', 'fog', 'storm', 'wind'];
 
 /* eslint-disable no-multi-spaces, array-bracket-spacing */
@@ -37,7 +38,14 @@ export const skyFor = (code, isDay = true) => {
   const [, ...values] = LOOKS.find(([codes]) => codes.includes(code)) || GREY;
   const sky = Object.fromEntries(KEYS.map((key, i) => [key, values[i]]));
   return {
-    ...sky, day: isDay ? 1 : 0, glow: 0, height: isDay ? 0.8 : 0, rising: 0,
+    ...sky,
+    day: isDay ? 1 : 0,
+    glow: 0,
+    height: isDay ? 0.8 : 0,
+    rising: 0,
+    // the sun's elevation in radians, for the physical sky: a guess until
+    // the city's own clock and sun times give the real one
+    elev: isDay ? 0.8 : -0.6,
   };
 };
 

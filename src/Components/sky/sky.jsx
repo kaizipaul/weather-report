@@ -1,9 +1,41 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
-import { moonPhase, moonUp } from './moonPhase';
+import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
+import { sunPosition } from './celestial/sunPosition';
 import './sky.css';
+
+// Debug overrides for reproducible screenshots, read once from the URL:
+//   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
+//   ?weather=1183 a WeatherAPI condition code  ?moon=0.5   phase (0 new, 0.5 full)
+//   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
+//   ?grade=0      skip the colour grade
+const debug = (() => {
+  const q = new URLSearchParams(window.location.search);
+  const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
+  return {
+    time: /^\d{1,2}:\d{2}$/.test(q.get('time') || '') ? q.get('time') : null,
+    lat: num('lat'),
+    weather: num('weather'),
+    moon: num('moon'),
+    freeze: q.get('freeze') === '1',
+    tier: q.get('sky') || 'auto',
+    grade: q.get('grade') !== '0',
+  };
+})();
+
+const withDebug = (w) => {
+  if (!w) return w;
+  const out = { ...w };
+  if (debug.time) {
+    const date = /\d{4}-\d{2}-\d{2}/.exec(w.localTime || '');
+    out.localTime = date ? `${date[0]} ${debug.time}` : debug.time;
+  }
+  if (debug.lat !== null) out.lat = debug.lat;
+  if (debug.weather !== null) out.code = debug.weather;
+  return out;
+};
 
 // the page background, as [r, g, b], and whether it is dark
 const pageTone = () => {
@@ -20,7 +52,7 @@ const Sky = () => {
   const canvasRef = useRef(null);
   const skyRef = useRef(null);
   const [ready, setReady] = useState(false);
-  const weather = useSkyWeather();
+  const weather = withDebug(useSkyWeather());
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -30,10 +62,13 @@ const Sky = () => {
 
     import('./skyScene').then(({ default: createSky }) => {
       if (!alive) return;
-      const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const still = debug.freeze
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       let sky;
       try {
-        sky = createSky(canvas, { still });
+        sky = createSky(canvas, {
+          still, seed: debug.freeze ? 42 : null, tier: debug.tier, grade: debug.grade,
+        });
       } catch {
         return; // no WebGL after all
       }
@@ -82,13 +117,16 @@ const Sky = () => {
   const isDay = weather?.isDay ?? true;
   // dawn, day, dusk and night from the city's own clock and sun times
   const sun = sunCycle(weather?.localTime, weather?.sunrise, weather?.sunset);
-  const sunKey = sun ? [sun.day, sun.glow, sun.height, sun.rising].map((v) => v.toFixed(3)).join()
+  // and the sun's true elevation, for the physical sky
+  const pos = sunPosition(weather?.localTime, weather?.sunrise, weather?.sunset, weather?.lat ?? 0);
+  const sunKey = sun && pos
+    ? [sun.day, sun.glow, sun.height, sun.rising, pos.elevation].map((v) => v.toFixed(4)).join()
     : '';
   useEffect(() => {
     if (!ready || code === undefined) return;
-    const [day, glow, height, rising] = sunKey ? sunKey.split(',').map(Number) : [];
+    const [day, glow, height, rising, elev] = sunKey ? sunKey.split(',').map(Number) : [];
     const timed = sunKey ? {
-      day, glow, height, rising,
+      day, glow, height, rising, elev,
     } : {};
     skyRef.current?.set({ ...skyFor(code, isDay), ...timed }, !shown.current);
     shown.current = true;
@@ -101,7 +139,7 @@ const Sky = () => {
   useEffect(() => {
     if (!ready) return undefined;
     const update = () => {
-      const phase = moonPhase();
+      const phase = debug.moon ?? moonPhase();
       skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
     };
     update();

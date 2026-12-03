@@ -183,7 +183,8 @@ svg.lucide:not(.wx-icon) {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: clamp(1.5rem, 5vw, 1.875rem);
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--text-strong);
   margin-bottom: 1rem;
 }

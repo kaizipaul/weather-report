@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { CalendarDays } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
@@ -15,7 +15,22 @@ const dayName = (date, index) => {
 // One row per day. Each bar spans that day's low to high on a scale shared
 // by the whole forecast, so warmer and cooler days line up at a glance.
 const DailyForecast = ({ days, current = null }) => {
+  // Open-Meteo rows tapped to full strength (touch screens have no hover).
+  // The fade is decorative and the text never fades, so no keyboard path is needed.
+  const [revealed, setRevealed] = useState(() => new Set());
   if (!days.length) return null;
+
+  const toggle = (event) => {
+    if (event.pointerType === 'mouse') return; // mouse users have hover
+    const date = event.target.closest('[data-source="open-meteo"]')?.dataset.date;
+    if (!date) return;
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(date)) next.add(date);
+      return next;
+    });
+  };
+
   const min = Math.min(...days.map((d) => d.low));
   const max = Math.max(...days.map((d) => d.high));
   const span = Math.max(1, max - min);
@@ -27,12 +42,14 @@ const DailyForecast = ({ days, current = null }) => {
         <CalendarDays size={13} aria-hidden="true" />
         {`${days.length}-day forecast`}
       </h3>
-      <ol className="daily-list">
+      <ol className="daily-list" onPointerUp={toggle}>
         {days.map((day, index) => (
           <li
             key={day.date}
             className={`day${day.source === 'open-meteo' && days[index - 1]?.source !== 'open-meteo' ? ' source-break' : ''}`}
             data-source={day.source}
+            data-date={day.date}
+            data-revealed={revealed.has(day.date) || undefined}
           >
             <span className="day-name">{dayName(day.date, index)}</span>
             <span className="day-icon">

@@ -544,15 +544,15 @@
   background-repeat: no-repeat;
 }
 
-/* Open-Meteo days: a different model, so the icon and bar are quieter.
-   Text and numbers stay full strength so they keep their contrast. */
-.day[data-source='open-meteo'] :is(.day-icon svg, .day-bar) {
-  opacity: 0.55;
+/* Open-Meteo days: a different model, so the icon and bar are quieter
+   until hovered or tapped. Text and numbers stay full strength. */
+.day :is(.day-icon svg, .day-bar) {
   transition: opacity 0.2s var(--ease-out);
 }
 
-.day[data-source='open-meteo']:hover :is(.day-icon svg, .day-bar) {
-  opacity: 1;
+/* stylelint-disable-next-line no-descending-specificity -- order is intended */
+.day[data-source='open-meteo']:not(:hover, [data-revealed]) :is(.day-icon svg, .day-bar) {
+  opacity: 0.55;
 }
 
 .daily-source {

@@ -21,6 +21,7 @@
 
 .site-footer a {
   text-underline-offset: 3px;
+  white-space: nowrap;
 }
 
 @media (min-width: 1024px) {

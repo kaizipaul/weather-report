@@ -19,11 +19,18 @@ const Cards = ({
 }) => {
   useFlip(listRef, order.join(','));
   const byId = new Map(cities.map((c) => [String(c.id), c]));
+  // one temperature scale for every card, so the range bars line up
+  const weather = useSelector((state) => state.cities.weather);
+  const ranges = cities.map((c) => weather[c.id]).filter((w) => w && w.low !== undefined);
+  const scale = ranges.length
+    ? [Math.min(...ranges.map((w) => w.low)), Math.max(...ranges.map((w) => w.high))]
+    : null;
   return order.map((key) => byId.get(key)).filter(Boolean).map((city) => (
     <CityCard
       key={city.id}
       city={city}
       selected={selectedId === city.id}
+      scale={scale}
       onOpen={onOpen}
     />
   ));

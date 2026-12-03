@@ -8,12 +8,41 @@ import {
   Ellipsis, GripVertical, Maximize2, Trash2,
 } from 'lucide-react';
 import Odometer from '../odometer/odometer';
-import WeatherIcon from '../weathericon/weatherIcon';
+import WeatherIcon, { weatherLook } from '../weathericon/weatherIcon';
 import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 
-const CityCard = ({ city, selected = false, onOpen }) => {
+// Today's low-high as a bar on a scale shared by all the cards, with a dot
+// at the current temperature.
+const RangeBar = ({
+  low, high, now, scale,
+}) => {
+  const [min, max] = scale;
+  const span = Math.max(1, max - min);
+  const at = (t) => Math.min(1, Math.max(0, (t - min) / span));
+  return (
+    <span className="city-range" aria-label={`Low ${Math.round(low)}°, high ${Math.round(high)}°`}>
+      <span className="range-value">{`${Math.round(low)}°`}</span>
+      <span className="range-track" aria-hidden="true">
+        <span className="range-bar" style={{ '--from': at(low), '--to': at(high) }} />
+        <span className="range-now" style={{ '--at': at(now) }} />
+      </span>
+      <span className="range-value is-high">{`${Math.round(high)}°`}</span>
+    </span>
+  );
+};
+
+RangeBar.propTypes = {
+  low: PropTypes.number.isRequired,
+  high: PropTypes.number.isRequired,
+  now: PropTypes.number.isRequired,
+  scale: PropTypes.arrayOf(PropTypes.number).isRequired,
+};
+
+const CityCard = ({
+  city, selected = false, scale = null, onOpen,
+}) => {
   const dispatch = useDispatch();
   const weather = useSelector((state) => state.cities.weather[city.id]);
 
@@ -21,9 +50,10 @@ const CityCard = ({ city, selected = false, onOpen }) => {
   const classes = ['card', 'city-card'];
   if (ready && !weather.isDay) classes.push('is-night');
   if (selected) classes.push('is-selected');
+  const tone = ready ? weatherLook(weather.code, weather.isDay).tone : undefined;
 
   return (
-    <SortableItem value={String(city.id)} className={classes.join(' ')}>
+    <SortableItem value={String(city.id)} className={classes.join(' ')} data-tone={tone}>
       {/* the whole card opens the details; the menu sits above this layer */}
       <button
         type="button"
@@ -37,13 +67,8 @@ const CityCard = ({ city, selected = false, onOpen }) => {
         <div className="city-card-place">
           <h2 className="city-name">{city.name}</h2>
           <p className="city-meta" title={[city.region, city.country].filter(Boolean).join(', ')}>
-            {city.country || city.region}
-            {ready && (
-              <>
-                <span aria-hidden="true"> · </span>
-                <time>{weather.localTime}</time>
-              </>
-            )}
+            {ready && <time>{weather.localTime}</time>}
+            <span>{city.country || city.region}</span>
           </p>
         </div>
         <p className="city-temp">
@@ -60,9 +85,12 @@ const CityCard = ({ city, selected = false, onOpen }) => {
               <WeatherIcon code={weather.code} isDay={weather.isDay} size={18} />
               <span>{weather.conditions}</span>
             </p>
-            <p className="city-hilo">
-              {`H ${Math.round(weather.high)}°  L ${Math.round(weather.low)}°`}
-            </p>
+            <RangeBar
+              low={weather.low}
+              high={weather.high}
+              now={weather.temperature}
+              scale={scale || [weather.low, weather.high]}
+            />
           </>
         )}
         {!ready && weather && weather.status === 'error' && (
@@ -104,6 +132,7 @@ const CityCard = ({ city, selected = false, onOpen }) => {
 CityCard.propTypes = {
   city: cityShape.isRequired,
   selected: PropTypes.bool,
+  scale: PropTypes.arrayOf(PropTypes.number),
   onOpen: PropTypes.func.isRequired,
 };
 

@@ -1,9 +1,8 @@
-// Little weather scenes for the city cards, drawn on a fine grid of cells
-// in a halftone print style. Each scene fills two layers:
-//   soft — 0–1 amounts the card turns into an ordered dither (cloud shading)
-//   hard — cells that are simply on (line and dot screens, stars, lightning)
-// Sizes follow the card's height in cells and the scene is anchored to the
-// right edge, so it keeps its shape however wide the card is.
+// Full-bleed weather skies for the city cards, drawn on a fine grid of
+// cells and printed as halftone. Each scene fills two layers:
+//   soft — 0–1 amounts the card turns into an ordered dither, in two tones
+//          (cloud fields, haze, glows)
+//   hard — cells that are simply on (rain screens, flakes, stars, lightning)
 
 /* eslint-disable no-bitwise */
 // Small seeded random, so a city's stars don't move between redraws.
@@ -51,6 +50,7 @@ const makeCanvas = (w, h, floor) => {
     floor,
     soft,
     hard,
+    at: (x, y) => (inside(x, y) ? soft[y * w + x] : 0),
     // keep the stronger amount
     shade(x, y, v) {
       if (inside(x, y)) soft[y * w + x] = Math.max(soft[y * w + x], v);
@@ -62,6 +62,9 @@ const makeCanvas = (w, h, floor) => {
         hard[y * w + x] = 0;
       }
     },
+    clear(x, y) {
+      if (inside(x, y)) hard[y * w + x] = 0;
+    },
     dot(x, y) {
       const rx = Math.round(x);
       const ry = Math.round(y);
@@ -69,6 +72,8 @@ const makeCanvas = (w, h, floor) => {
     },
   };
 };
+
+const smoothstep = (a, b, v) => smooth(clamp((v - a) / (b - a)));
 
 // A ball lit from the upper left, as a soft line halftone: fine rules,
 // one or two cells thick, that break into stipple towards the rim and on
@@ -109,74 +114,68 @@ const sphere = (c, cx, cy, r, { bite = null, reach = 1.2 } = {}) => {
   }
 };
 
-// A cumulus cloud: overlapping puffs lit from the upper left, with ragged
-// noisy edges, shaded darker towards its flat base. Front puffs cover back
-// ones, which gives the billows their edges.
-const cloud = (c, cx, cy, r, rand, { light = 1, dark = 0.06 } = {}) => {
-  const puffs = [
-    // crown, then the shoulders, then the low front row
-    [rand() * 0.4 - 0.2, -0.55, 0.62 + rand() * 0.12],
-    [-0.75 + rand() * 0.1, -0.15, 0.5 + rand() * 0.1],
-    [0.7 + rand() * 0.1, -0.2, 0.52 + rand() * 0.1],
-    [-1.3, 0.3, 0.42],
-    [-0.5, 0.25, 0.48],
-    [0.3, 0.3, 0.5],
-    [1.15, 0.32, 0.42],
-  ].map(([px, py, pr]) => ({ x: cx + px * r, y: cy + py * r, r: pr * r }));
-  const top = cy - 1.3 * r;
-  const base = cy + 0.62 * r;
-  for (let y = Math.floor(top); y <= base; y += 1) {
-    for (let x = Math.floor(cx - 1.9 * r); x <= cx + 1.8 * r; x += 1) {
-      const wobble = (fbm(x * 0.22, y * 0.22) - 0.5) * 0.5;
-      let owner = null;
-      puffs.forEach((p) => {
-        const d = Math.hypot(x - p.x, y - p.y) / p.r + wobble;
-        if (d < 1) owner = { p, d };
-      });
-      if (owner) {
-        const { p, d } = owner;
-        // shade each puff like a ball lit from the upper left, so where one
-        // overlaps another its shadowed edge draws the billow
-        const nx = (x - p.x) / p.r;
-        const ny = (y - p.y) / p.r;
-        const nz = Math.sqrt(Math.max(0, 1 - Math.min(1, d) ** 2));
-        const diffuse = clamp(-0.4 * nx - 0.5 * ny + 0.77 * nz);
-        const depth = clamp((y - top) / (base - top));
-        const tone = (0.1 + 0.9 * diffuse ** 1.4) * (1 - 0.4 * depth);
-        c.cover(x, y, dark + (light - dark) * tone);
+// A sky of cloud across the whole card: domain-warped noise, stretched
+// wide, cut at a coverage level. Edges facing the light (upper left) are
+// brighter and the undersides darker, so the field reads as billowing
+// cloud through the dither. `cover` 0 is a clear sky, 1 overcast.
+const clouds = (c, seed, {
+  cover, light = 1, dark = 0.25, scale = 1, heavyTop = 0,
+}) => {
+  const ox = seed * 17.3;
+  const f = 0.04 / scale;
+  const field = (x, y) => {
+    const wx = fbm(x * f * 0.8 + ox, y * f * 1.2);
+    const wy = fbm(x * f * 0.8 + ox + 5.2, y * f * 1.2 + 1.3);
+    return fbm(x * f * 0.85 + ox + 1.4 * wx, y * f * 1.25 + 1.4 * wy);
+  };
+  const cut = 0.62 - cover * 0.4;
+  for (let y = 0; y < c.h; y += 1) {
+    // rain clouds hang heavier at the top of the card
+    const lift = heavyTop * clamp(1 - y / (c.h * 0.8)) * 0.15;
+    for (let x = 0; x < c.w; x += 1) {
+      const v = field(x, y) + lift;
+      const body = smoothstep(cut - 0.08, cut + 0.3, v);
+      if (body > 0) {
+        // brighter where the field falls away towards the light
+        const toward = field(x - 3, y - 4) + lift;
+        const lit = clamp(0.5 + (v - toward) * 6);
+        const depth = smoothstep(cut, cut + 0.35, v);
+        const tone = dark + (light - dark) * (0.35 * depth + 0.65 * lit);
+        c.cover(x, y, body * tone);
       }
     }
   }
-  return { left: cx - 1.5 * r, right: cx + 1.4 * r, base };
 };
 
-// Slanted streaks under the cloud: a fine rule screen that noise breaks
-// into streaks, stippling out at their ends and thinning as they fall.
-const rain = (c, from, { pitch, amount }) => {
-  for (let y = Math.ceil(from.base); y < c.floor; y += 1) {
-    const fall = clamp(1 - (y - from.base) / (c.floor - from.base));
-    for (let x = Math.floor(from.left - 6); x <= from.right; x += 1) {
+// Rain as a slanted rule screen over the whole card, broken into streaks
+// by noise, stippling at their ends and easing off above the bottom row.
+const rain = (c, { pitch, amount }) => {
+  for (let y = 0; y < c.floor; y += 1) {
+    const ease = clamp((c.floor - y) / 6) * (0.45 + 0.55 * clamp(y / (c.h * 0.5)));
+    for (let x = -Math.ceil(c.h * 0.4); x < c.w; x += 1) {
       const lane = (((x + y * 0.4) % pitch) + pitch) % pitch;
       if (lane < 1) {
-        const streak = clamp((fbm(x * 0.7, y * 0.07) * amount - 0.22) * 2.6);
-        if (hash(x, y) < streak * (0.25 + 0.75 * fall)) c.dot(x, y);
+        const streak = clamp((fbm(x * 0.6, y * 0.06) * amount - 0.25) * 2.6);
+        if (hash(x, y) < streak * ease) c.dot(x, y);
       }
     }
   }
 };
 
-// Snow as a dot screen on a 45° grid, dots shrinking as they fall.
-const snow = (c, from, rand, { pitch, size }) => {
-  for (let gy = from.base + pitch / 2; gy < c.floor; gy += pitch / 2) {
-    const odd = Math.round((gy - from.base) / (pitch / 2)) % 2;
-    for (let gx = from.left - 4 + (odd ? pitch / 2 : 0); gx <= from.right + 4; gx += pitch) {
-      const fall = clamp(1 - (gy - from.base) / (c.floor - from.base + 2));
-      const rad = size * (0.35 + 0.65 * rand()) * (0.4 + 0.6 * fall);
-      if (rand() < 0.8) {
-        for (let y = Math.floor(gy - rad); y <= gy + rad; y += 1) {
-          for (let x = Math.floor(gx - rad); x <= gx + rad; x += 1) {
-            if (Math.hypot(x - gx, y - gy) <= rad) c.dot(x, y);
-          }
+// Falling snow: flakes of every size, small far ones as single specks and
+// near ones as stippled discs, thinning above the bottom row.
+const snowfall = (c, rand, { count, size }) => {
+  const n = Math.round((c.w * c.h * count) / 100);
+  for (let i = 0; i < n; i += 1) {
+    const x = rand() * c.w;
+    const y = rand() * c.floor;
+    const r = 0.4 + size * rand() ** 3;
+    if (r < 0.9) c.dot(x, y);
+    else {
+      for (let py = Math.floor(y - r); py <= y + r; py += 1) {
+        for (let px = Math.floor(x - r); px <= x + r; px += 1) {
+          const d = Math.hypot(px - x, py - y) / r;
+          if (d <= 1 && hash(px, py) > (d - 0.55) * 1.8) c.dot(px, py);
         }
       }
     }
@@ -186,7 +185,7 @@ const snow = (c, from, rand, { pitch, size }) => {
 // Lightning: a hairline zigzag with a stippled glow around it and a faint
 // dithered haze, fading out as it falls.
 const bolt = (c, x, y, len) => {
-  const path = [[0, 0], [-0.3, 0.45], [0.06, 0.5], [-0.28, 1]]
+  const path = [[0, 0], [-0.22, 0.42], [0.04, 0.48], [-0.2, 1]]
     .map(([px, py]) => [x + px * len, y + py * len]);
   const near = (px, py) => {
     let best = { d: Infinity, t: 0 };
@@ -201,58 +200,65 @@ const bolt = (c, x, y, len) => {
     }
     return best;
   };
-  const x0 = Math.floor(x - len * 0.45 - 6);
-  const x1 = Math.ceil(x + len * 0.25 + 6);
+  const x0 = Math.floor(x - len * 0.35 - 8);
+  const x1 = Math.ceil(x + len * 0.2 + 8);
   for (let py = Math.floor(y); py <= Math.min(c.floor - 1, y + len); py += 1) {
     for (let px = x0; px <= x1; px += 1) {
       const { d, t } = near(px, py);
-      const fade = 1 - 0.6 * t;
-      // clear a channel through the rain and cloud so the bolt reads
-      if (d < 3.5) c.cover(px, py, 0);
+      const fade = 1 - 0.5 * t;
+      // a bright core in a glow that lifts the cloud around it
+      if (d < 2.5) c.clear(px, py);
       if (d < 0.8) c.dot(px, py);
-      else if (d < 3.5 && hash(px, py) < 0.32 * fade * (1 - d / 3.5)) c.dot(px, py);
-      else if (d >= 3.5) c.shade(px, py, 0.28 * fade * clamp(1 - (d - 3.5) / 3));
+      else if (d < 2.5 && hash(px, py) < 0.35 * fade * (1 - d / 2.5)) c.dot(px, py);
+      c.shade(px, py, 0.95 * fade * clamp(1 - d / 7));
     }
   }
 };
 
-// a clear night: fine specks, some brighter, and a few four-point sparkles
+// Stars across the sky: mostly fine specks, some brighter, a few
+// four-point sparkles, and none where cloud covers them.
 const stars = (c, rand, density = 1) => {
-  const count = Math.round((c.w * c.floor * density) / 140);
+  const count = Math.round((c.w * c.floor * density) / 60);
   for (let i = 0; i < count; i += 1) {
-    const x = c.w * (0.2 + 0.8 * rand());
-    const y = c.floor * rand() ** 1.3;
+    const x = Math.round(rand() * c.w);
+    const y = Math.round(rand() * (c.floor - 1));
     const size = rand();
-    c.dot(x, y);
-    if (size > 0.8) {
-      c.dot(x + 1, y);
-      c.dot(x, y + 1);
-      c.dot(x + 1, y + 1);
-    }
-    if (size > 0.95) {
-      for (let k = 2; k <= 4; k += 1) {
-        c.dot(x - k + 0.5, y + 0.5);
-        c.dot(x + k + 0.5, y + 0.5);
-        c.dot(x + 0.5, y - k + 0.5);
-        c.dot(x + 0.5, y + k + 0.5);
+    if (c.at(x, y) < 0.15) {
+      c.dot(x, y);
+      if (size > 0.9) {
+        c.dot(x + 1, y);
+        c.dot(x, y + 1);
+        c.dot(x + 1, y + 1);
+      }
+      if (size > 0.985) {
+        for (let k = 2; k <= 4; k += 1) {
+          c.dot(x - k + 0.5, y + 0.5);
+          c.dot(x + k + 0.5, y + 0.5);
+          c.dot(x + 0.5, y - k + 0.5);
+          c.dot(x + 0.5, y + k + 0.5);
+        }
       }
     }
   }
 };
 
-// Fog: fine horizontal rules that swell where the mist is thick and
-// stipple away where it thins, over a faint dithered haze.
-const fog = (c) => {
-  const pitch = 3;
-  for (let y = 2; y < c.floor; y += 1) {
-    const band = Math.floor(y / pitch) * pitch;
-    const off = y - band;
-    for (let x = Math.floor(c.w * 0.38); x < c.w; x += 1) {
-      const fade = clamp((x / c.w - 0.38) / 0.3) * clamp((c.floor - y) / 6);
-      const mist = fade * clamp(fbm(x * 0.035, band * 0.13) * 1.9 - 0.5);
-      c.shade(x, y, 0.22 * mist);
-      const thick = mist > 0.65 ? 2 : 1;
-      if (off < thick && hash(x, y) < clamp(mist * 1.7)) c.dot(x, y);
+// a faint band of milky haze across a clear night
+const milkyWay = (c, seed) => {
+  for (let y = 0; y < c.floor; y += 1) {
+    for (let x = 0; x < c.w; x += 1) {
+      const band = clamp(1 - Math.abs(y - c.h * 0.15 - (x - c.w * 0.4) * 0.35) / (c.h * 0.35));
+      c.shade(x, y, band * 0.3 * fbm(x * 0.05 + seed, y * 0.08));
+    }
+  }
+};
+
+// Fog: long horizontal banks of mist, thickest low down.
+const fog = (c, seed) => {
+  for (let y = 0; y < c.h; y += 1) {
+    for (let x = 0; x < c.w; x += 1) {
+      const bank = fbm(x * 0.012 + seed * 3.1, y * 0.09);
+      const low = 0.55 + 0.45 * clamp(y / c.h);
+      c.shade(x, y, smoothstep(0.35, 0.75, bank) * low * 0.85);
     }
   }
 };
@@ -283,70 +289,83 @@ export const drawScene = (w, h, {
   const rand = seeded(seed);
   const scene = sceneFor(code);
   const heavy = HEAVY.includes(code);
-  // one unit of scene size, from the card's height
+  const sky = Number(seed) % 97;
+  // the sun or moon sits right of centre, above the bottom row
   const r = Math.min(h * 0.24, 20);
-  const cx = w - r * 2.9;
-  const cy = r * 1.35;
-  // the sun or moon fills the space above the bottom row
   const big = Math.min(r * 1.45, c.floor / 2 - 1);
   const body = { x: w - r * 3.2, y: c.floor / 2 };
+  const moon = (size) => sphere(c, body.x, body.y, size, {
+    bite: { x: body.x + size * 0.47, y: body.y - size * 0.31, r: 0.85 },
+    reach: 1,
+  });
 
   switch (scene) {
     case 'clear':
-      if (isDay) sphere(c, body.x, body.y, big, { reach: 1.45 });
-      else {
-        stars(c, rand);
-        sphere(c, body.x, body.y, big * 0.9, {
-          bite: { x: body.x + big * 0.42, y: body.y - big * 0.28, r: 0.85 },
-          reach: 1,
+      if (isDay) {
+        clouds(c, sky, {
+          cover: 0.08, light: 0.55, dark: 0.2, scale: 1.5,
         });
+        sphere(c, body.x, body.y, big, { reach: 1.45 });
+      } else {
+        milkyWay(c, sky);
+        stars(c, rand);
+        moon(big * 0.9);
       }
       break;
     case 'partly':
-      if (isDay) sphere(c, cx + r * 0.9, cy - r * 0.55, r * 0.85, { reach: 1.4 });
-      else {
-        stars(c, rand, 0.6);
-        sphere(c, cx + r * 0.9, cy - r * 0.55, r * 0.7, {
-          bite: { x: cx + r * 1.25, y: cy - r * 0.8, r: 0.85 },
-          reach: 1,
-        });
-      }
-      cloud(c, cx - r * 0.2, cy + r * 0.25, r * 0.85, rand);
+      if (isDay) sphere(c, body.x, body.y, big, { reach: 1.45 });
+      else moon(big * 0.8);
+      clouds(c, sky, { cover: 0.45 });
+      if (!isDay) stars(c, rand, 0.7);
       break;
     case 'fog':
-      fog(c);
+      clouds(c, sky, {
+        cover: 0.3, light: 0.5, dark: 0.15, scale: 1.4,
+      });
+      fog(c, sky);
       break;
     case 'drizzle':
-      rain(c, cloud(c, cx, cy, r, rand, { light: 0.8 }), { pitch: 9, amount: 0.9 });
+      clouds(c, sky, { cover: 0.75, light: 0.8, heavyTop: 1 });
+      rain(c, { pitch: 8, amount: 0.95 });
       break;
     case 'rain':
-      rain(c, cloud(c, cx, cy, r, rand), {
-        pitch: heavy ? 4 : 6,
-        amount: heavy ? 1.4 : 1.1,
-      });
+      clouds(c, sky, { cover: heavy ? 1 : 0.85, light: 0.85, heavyTop: 1 });
+      rain(c, { pitch: heavy ? 4 : 6, amount: heavy ? 1.3 : 1.1 });
       break;
-    case 'sleet': {
-      const under = cloud(c, cx, cy, r, rand);
-      rain(c, under, { pitch: 9, amount: 1 });
-      snow(c, under, rand, { pitch: 9, size: 1.2 });
+    case 'sleet':
+      clouds(c, sky, { cover: 0.8, heavyTop: 1 });
+      rain(c, { pitch: 9, amount: 1 });
+      snowfall(c, rand, { count: 0.5, size: 1.6 });
       break;
-    }
     case 'snow':
-      snow(c, cloud(c, cx, cy, r, rand, { light: 0.85 }), rand, {
-        pitch: heavy ? 6 : 8,
-        size: heavy ? 1.9 : 1.5,
+      clouds(c, sky, { cover: 0.7, light: 0.9, heavyTop: 1 });
+      snowfall(c, rand, { count: heavy ? 1.8 : 1.1, size: heavy ? 1.9 : 1.4 });
+      break;
+    case 'thunder':
+      clouds(c, sky, {
+        cover: 1, light: 0.95, dark: 0.35, heavyTop: 1.5,
       });
+      rain(c, { pitch: 6, amount: 1 });
+      bolt(c, w - r * 3, h * 0.12, Math.max(8, c.floor - h * 0.12));
       break;
-    case 'thunder': {
-      const under = cloud(c, cx, cy, r * 1.05, rand, { light: 0.95, dark: 0.15 });
-      rain(c, under, { pitch: 6, amount: 1 });
-      bolt(c, cx + r * 0.25, under.base - r * 0.15, Math.max(6, c.floor - under.base));
-      break;
-    }
     default:
-      // overcast: a fainter bank behind a nearer cloud
-      cloud(c, cx + r * 0.9, cy - r * 0.35, r * 0.75, rand, { light: 0.55, dark: 0.04 });
-      cloud(c, cx - r * 0.3, cy + r * 0.2, r * 0.9, rand);
+      // overcast: a broad bank over a fainter one
+      clouds(c, sky + 31, {
+        cover: 1, light: 0.45, dark: 0.12, scale: 1.6,
+      });
+      clouds(c, sky, { cover: 0.7, light: 0.95, dark: 0.25 });
+  }
+  // ease the sky off behind the text: the name block on the left and the
+  // bottom row, so the words stay crisp
+  for (let y = 0; y < h; y += 1) {
+    const low = y >= c.floor ? 0.45 : 1;
+    for (let x = 0; x < w; x += 1) {
+      const left = 0.35 + 0.65 * smoothstep(0.12, 0.5, x / w);
+      const keep = Math.min(left, low);
+      const i = y * w + x;
+      c.soft[i] *= keep;
+      if (c.hard[i] && hash(x + 7, y + 3) > keep) c.hard[i] = 0;
+    }
   }
   return c;
 };

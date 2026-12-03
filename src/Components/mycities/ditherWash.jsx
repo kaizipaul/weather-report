@@ -59,6 +59,7 @@ const DitherWash = ({ code, isDay = true, seed = 1 }) => {
       const tint = rgba(style.color);
       const wash = isDay ? null : rgba(style.outlineColor);
       const tintAlpha = Number(style.getPropertyValue('--dither-tint-alpha')) || 0.3;
+      const deepAlpha = Number(style.getPropertyValue('--dither-deep-alpha')) || 0.55;
       const hardAlpha = Number(style.getPropertyValue('--dither-hard-alpha')) || 0.55;
       const washMax = Number(style.getPropertyValue('--dither-wash')) || 0.6;
       // keep rain and stars off the card's bottom row
@@ -80,7 +81,11 @@ const DitherWash = ({ code, isDay = true, seed = 1 }) => {
           if (tint && scene.hard[at]) {
             px = tint;
             alpha = hardAlpha;
-          } else if (tint && scene.soft[at] > t) {
+          } else if (tint && scene.soft[at] * 2 - 1 > t) {
+            // two tones: dense parts get a second, stronger screen
+            px = tint;
+            alpha = deepAlpha;
+          } else if (tint && scene.soft[at] * 2 > t) {
             px = tint;
             alpha = tintAlpha;
           } else if (wash && washAt(u, v) * washMax > t) {

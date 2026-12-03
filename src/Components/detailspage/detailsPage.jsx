@@ -5,11 +5,11 @@ import {
   Meter, MeterIndicator, MeterTrack, MeterValue,
 } from '@ui-sdk/react/meter';
 import {
-  Droplet, Droplets, Eye, Sunrise, Sunset, Thermometer,
+  Droplet, Droplets, Eye, Thermometer,
 } from 'lucide-react';
-import convertTo24 from './timeConversion';
 import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
+import SunCard from './datacards/sunCard';
 import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
@@ -86,24 +86,19 @@ const WeatherDetails = ({ id }) => {
           </p>
         </StatCard>
 
-        <StatCard
-          icon={sunUp ? Sunset : Sunrise}
-          title={sunUp ? 'Sunset' : 'Sunrise'}
-        >
-          <span className="stat-value mono">
-            {convertTo24(sunUp ? current.sunset : current.sunrise)}
-          </span>
-          <p className="stat-note">
-            {`${sunUp ? 'Sunrise' : 'Sunset'} ${convertTo24(sunUp ? current.sunrise : current.sunset)}`}
-          </p>
-        </StatCard>
-
         <StatCard icon={Eye} title="Visibility">
           <span className="stat-value">
             {current.visibility}
             <span className="stat-suffix">km</span>
           </span>
         </StatCard>
+
+        <SunCard
+          sunrise={current.sunrise}
+          sunset={current.sunset}
+          localTime={current.localTime}
+          sunUp={sunUp}
+        />
 
         <StatCard icon={Droplet} title="Precipitation">
           <span className="stat-value">
@@ -113,7 +108,7 @@ const WeatherDetails = ({ id }) => {
           <p className="stat-note">In the last hour.</p>
         </StatCard>
 
-        <StatCard icon={Droplets} title="Humidity" className="span-2 humidity-card">
+        <StatCard icon={Droplets} title="Humidity" className="humidity-card">
           <Meter value={current.humidity} className="humidity-meter" aria-label="Humidity">
             <MeterValue className="stat-value" />
             <MeterTrack className="meter-track">

@@ -67,6 +67,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       visibility: data.current.vis_km,
       precipitation: data.current.precip_mm,
       is_sun_up: today.astro.is_sun_up,
+      localTime: data.location.localtime,
       sunrise: today.astro.sunrise,
       sunset: today.astro.sunset,
       temp_high: today.day.maxtemp_c,

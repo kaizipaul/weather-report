@@ -40,7 +40,8 @@
         "min-height",
         "font-size",
         "container-type",
-        "height"
+        "height",
+        "vector-effect"
       ]
     },
     "unit-no-unknown": [

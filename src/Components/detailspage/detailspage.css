@@ -162,7 +162,7 @@
     grid-column: span 3;
   }
 
-  .stat-grid > .wind-card {
+  .stat-grid > :is(.wind-card, .sun-card, .humidity-card) {
     grid-column: span 2;
   }
 }
@@ -173,7 +173,7 @@
   }
 
   .stat-grid > .humidity-card {
-    grid-column: span 2;
+    grid-column: span 1;
   }
 }
 
@@ -569,4 +569,109 @@
 
 .skeleton-daily {
   height: 9rem;
+}
+
+/* ---------- Sun path ---------- */
+.sun-card .stat-card-body {
+  gap: 0.5rem;
+}
+
+.sun-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.sun-path {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.sun-curve {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sun-curve.is-day {
+  stroke: var(--wx-sun);
+}
+
+.sun-curve.is-day.is-ahead {
+  stroke-opacity: 0.35;
+}
+
+.sun-curve.is-night {
+  stroke: var(--glyph);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 2 4;
+}
+
+.sun-horizon {
+  stroke: var(--glyph);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.sun-dot .sun-core {
+  fill: var(--wx-sun);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.sun-dot .sun-halo {
+  fill: var(--wx-sun);
+  opacity: 0.22;
+  animation: sun-pulse 3s var(--ease-out) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sun-dot.is-down .sun-core {
+  fill: var(--surface);
+  stroke: var(--glyph);
+  stroke-width: 1.5;
+}
+
+.sun-dot.is-down .sun-halo {
+  display: none;
+}
+
+@keyframes sun-pulse {
+  50% {
+    scale: 1.35;
+    opacity: 0.1;
+  }
+}
+
+.sun-mark {
+  fill: var(--surface);
+  stroke: var(--glyph);
+  stroke-width: 1.5;
+}
+
+/* times sit under the points where the curve meets the horizon */
+.sun-times {
+  position: relative;
+  height: 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.sun-times span {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  translate: -50% 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
 }

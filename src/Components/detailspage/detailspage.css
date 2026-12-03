@@ -325,6 +325,44 @@
 }
 
 /* ---------- Humidity meter ---------- */
+.dew-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+/* comfort tag: neutral until the air gets heavy */
+.comfort-tag {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--recess);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.comfort-tag[data-tone='dry'] {
+  background: color-mix(in srgb, var(--wx-sun) 14%, transparent);
+  color: color-mix(in srgb, var(--wx-sun) 80%, var(--text-strong));
+}
+
+.comfort-tag[data-tone='humid'] {
+  background: color-mix(in srgb, var(--wx-rain) 14%, transparent);
+  color: color-mix(in srgb, var(--wx-rain) 80%, var(--text-strong));
+}
+
+.comfort-tag[data-tone='harsh'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .humidity-meter {
   display: flex;
   flex-direction: column;

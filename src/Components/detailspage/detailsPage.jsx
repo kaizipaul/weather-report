@@ -10,6 +10,7 @@ import {
 import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
 import SunCard from './datacards/sunCard';
+import { comfortOf, dewPointOf } from './datacards/dewPoint';
 import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
@@ -53,6 +54,9 @@ const WeatherDetails = ({ id }) => {
   const sunUp = current.is_sun_up === 1;
   const temp = Math.round(current.temperature);
   const feels = Math.round(current.heatindex);
+  const dewExact = current.dewpoint ?? dewPointOf(current.temperature, current.humidity);
+  const dew = Math.round(dewExact);
+  const comfort = comfortOf(dewExact);
 
   return (
     <div className="details">
@@ -118,6 +122,10 @@ const WeatherDetails = ({ id }) => {
               <MeterIndicator className="meter-fill" />
             </MeterTrack>
           </Meter>
+          <p className="stat-note dew-note">
+            <span>{`Dew point ${dew}°`}</span>
+            <span className="comfort-tag" data-tone={comfort.tone}>{comfort.label}</span>
+          </p>
         </StatCard>
       </div>
     </div>

@@ -63,6 +63,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       wind_deg: data.current.wind_degree,
       wind_dir: data.current.wind_dir,
       humidity: data.current.humidity,
+      dewpoint: data.current.dewpoint_c,
       heatindex: data.current.feelslike_c,
       visibility: data.current.vis_km,
       precipitation: data.current.precip_mm,

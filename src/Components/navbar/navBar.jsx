@@ -24,54 +24,65 @@ const NavBar = () => {
     });
   };
 
-  return (
-    <header className="navigation">
-      <div className="nav-inner">
-        <Button
-          className="icon-button"
-          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={toggleTheme}
-        >
-          {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        </Button>
+  // Clear over the page at the top; frosted once content scrolls under it.
+  const [scrolled, setScrolled] = React.useState(false);
+  React.useEffect(() => {
+    const check = () => setScrolled(window.scrollY > 4);
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    return () => window.removeEventListener('scroll', check);
+  }, []);
 
+  return (
+    <header className="navigation" data-scrolled={scrolled || undefined}>
+      <div className="nav-inner">
         <Link to="/" className="brand">Weather Report</Link>
 
-        <Menu>
-          <MenuTrigger className="icon-button more-button" aria-label="Open menu">
-            <Ellipsis aria-hidden="true" />
-          </MenuTrigger>
-          <MenuContent className="pop-menu" align="end">
-            <MenuItem render={<NavLink to="/" />}>
-              <Star aria-hidden="true" />
-              My Cities
-            </MenuItem>
-            <MenuItem render={<NavLink to="/search" />}>
-              <Search aria-hidden="true" />
-              Search
-            </MenuItem>
-            <MenuItem render={<NavLink to="/about" />}>
-              <Info aria-hidden="true" />
-              About
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              render={(
-                // Content comes from MenuItem children.
-                // eslint-disable-next-line max-len
-                // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label
-                <a
-                  href="https://github.com/kaizipaul/weather-report"
-                  target="_blank"
-                  rel="noreferrer"
-                />
-              )}
-            >
-              <CodeXml aria-hidden="true" />
-              View source code
-            </MenuItem>
-          </MenuContent>
-        </Menu>
+        <div className="nav-actions">
+          <Button
+            className="icon-button nav-round"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+          >
+            {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+          </Button>
+
+          <Menu>
+            <MenuTrigger className="icon-button nav-round more-button" aria-label="Open menu">
+              <Ellipsis aria-hidden="true" />
+            </MenuTrigger>
+            <MenuContent className="pop-menu" align="end">
+              <MenuItem render={<NavLink to="/" />}>
+                <Star aria-hidden="true" />
+                My Cities
+              </MenuItem>
+              <MenuItem render={<NavLink to="/search" />}>
+                <Search aria-hidden="true" />
+                Search
+              </MenuItem>
+              <MenuItem render={<NavLink to="/about" />}>
+                <Info aria-hidden="true" />
+                About
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem
+                render={(
+                  // Content comes from MenuItem children.
+                  // eslint-disable-next-line max-len
+                  // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label
+                  <a
+                    href="https://github.com/kaizipaul/weather-report"
+                    target="_blank"
+                    rel="noreferrer"
+                  />
+                )}
+              >
+                <CodeXml aria-hidden="true" />
+                View source code
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
       </div>
     </header>
   );

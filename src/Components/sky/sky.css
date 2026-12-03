@@ -40,7 +40,7 @@
     inset 0 0.5px 0 light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 14%));
 }
 
-.has-sky :is(.card, .city-panel, .sheet, .navigation, .pop-menu),
+.has-sky :is(.card, .city-panel, .sheet, .navigation[data-scrolled], .pop-menu),
 .has-sky :is(.search-field, .pill-link, .pill-button) {
   backdrop-filter: var(--frost);
 }
@@ -50,8 +50,13 @@
   backdrop-filter: none;
 }
 
-.has-sky :is(.sheet, .city-panel, .navigation) {
+.has-sky :is(.sheet, .city-panel, .navigation[data-scrolled]) {
   background: var(--glass);
+}
+
+/* at the top, the header is just part of the sky */
+.has-sky .navigation:not([data-scrolled]) {
+  background: transparent;
 }
 
 /* the backdrop under the sheet only dims a little, so the sky still glows through */

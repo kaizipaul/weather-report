@@ -45,7 +45,8 @@ const CityDrawer = ({ city = null, onClose }) => {
   const full = snapPoint === SNAP_POINTS[1];
 
   // each city opens at the lower point
-  React.useEffect(() => { if (city) setSnapPoint(SNAP_POINTS[0]); }, [city?.id]);
+  const cityId = city?.id;
+  React.useEffect(() => { if (cityId != null) setSnapPoint(SNAP_POINTS[0]); }, [cityId]);
 
   const lower = () => {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });

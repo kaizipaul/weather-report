@@ -219,19 +219,30 @@
 }
 
 /* ---------- Wind ---------- */
+
+/* The wrapper takes the tile's full width so the dial's 100% has a definite
+   base: Firefox otherwise sizes a viewBox-only SVG in a shrink-wrapped box
+   down to almost nothing. */
+.compass-wrap {
+  display: grid;
+  place-items: center;
+  justify-self: stretch;
+  width: 100%;
+}
+
 .compass {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
   max-width: 9.5rem;
-  height: auto;
 }
 
 .compass svg {
+  display: block;
   grid-area: 1 / 1;
   width: 100%;
-  height: 100%;
+  height: auto;
   overflow: visible;
 }
 

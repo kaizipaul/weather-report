@@ -76,6 +76,7 @@ const WindSpeedCard = ({
       note={`${calm ? 'Calm' : `${name} from the ${direction}`} · gusts ${Math.round(gusts)} km/h`}
     >
       <div
+        className="compass-wrap"
         role="img"
         aria-label={calm ? 'Calm, no wind direction' : `Wind ${Math.round(speed)} km/h from the ${from}, ${degree} degrees, force ${force}`}
       >

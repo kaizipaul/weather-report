@@ -544,14 +544,14 @@
   background-repeat: no-repeat;
 }
 
-/* Open-Meteo days: a different model, so slightly quieter. The row's
-   children fade, not the row, so the dashed divider keeps full contrast. */
-.day[data-source='open-meteo'] > * {
-  opacity: 0.62;
+/* Open-Meteo days: a different model, so the icon and bar are quieter.
+   Text and numbers stay full strength so they keep their contrast. */
+.day[data-source='open-meteo'] :is(.day-icon svg, .day-bar) {
+  opacity: 0.55;
   transition: opacity 0.2s var(--ease-out);
 }
 
-.day[data-source='open-meteo']:hover > * {
+.day[data-source='open-meteo']:hover :is(.day-icon svg, .day-bar) {
   opacity: 1;
 }
 

@@ -63,7 +63,7 @@ const WeatherDetails = ({ id }) => {
         </p>
       </section>
 
-      <HourlyStrip hours={current.hourly || []} />
+      <HourlyStrip hours={current.hourly || []} events={current.sunEvents || []} />
       <DailyForecast days={current.daily || []} current={current.temperature} />
 
       <div className="stat-grid">

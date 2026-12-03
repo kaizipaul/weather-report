@@ -101,6 +101,14 @@
 }
 
 .result-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--glyph);
+  transition: color 0.15s;
+}
+
+.result.is-selected .result-icon {
   color: var(--accent);
 }
 
@@ -120,6 +128,19 @@
 
 .result-name {
   font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* the typed part reads bold, the rest stays regular */
+.result-name mark {
+  background: none;
+  color: var(--text-strong);
+  font-weight: 700;
+}
+
+.result-list[aria-label='Recent places'] .result-name,
+.result-list[aria-label='Search results'] .result-name:not(:has(mark)) {
   font-weight: 600;
   color: var(--text-strong);
 }
@@ -135,6 +156,155 @@
   color: var(--accent);
   font-size: 0.6875rem;
   font-weight: 600;
+}
+
+/* ---------- Start state: recents and examples ---------- */
+.search-start {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.search-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-label {
+  margin: 0.25rem 0.25rem 0;
+  color: var(--text-muted);
+}
+
+.search-section-head .search-label {
+  margin-top: 0;
+}
+
+.search-start .result-list + .search-label {
+  margin-top: 1rem;
+}
+
+.text-button {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.text-button:hover,
+.text-button:focus-visible {
+  background: var(--recess);
+  color: var(--text-strong);
+}
+
+.example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.example-chip {
+  padding: 0.4rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--ring);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 0.15s, scale 0.2s var(--spring);
+}
+
+.example-chip:hover {
+  background: var(--surface-raised);
+}
+
+.example-chip:active {
+  scale: 0.95;
+}
+
+/* ---------- Loading and no-match ---------- */
+.result-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem;
+  opacity: calc(1 - var(--i) * 0.2);
+}
+
+.result-skeleton-pin {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.result-skeleton-line {
+  display: block;
+  width: 9rem;
+  height: 0.75rem;
+  margin: 0.15rem 0;
+  border-radius: 4px;
+}
+
+.result-skeleton-line.is-short {
+  width: 13rem;
+  height: 0.625rem;
+}
+
+.search-none {
+  padding: 1.5rem 0.25rem;
+}
+
+.search-none .muted {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+
+/* ---------- Desktop preview placeholder ---------- */
+.search-empty-panel {
+  align-content: center;
+  gap: 0.25rem;
+  padding: 2rem;
+}
+
+.search-empty-panel .panel-empty-icon {
+  width: 2rem;
+  height: 2rem;
+  justify-self: center;
+  margin-bottom: 0.5rem;
+  color: var(--glyph);
+}
+
+.kbd-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.kbd-hint kbd {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  background: var(--recess);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text);
+}
+
+/* phones: a quieter focus ring around the field */
+@media (max-width: 1023px) {
+  .search-field:focus-within,
+  .search-field:has(:focus-visible) {
+    box-shadow: 0 0 0 1px var(--hairline), var(--lift);
+  }
 }
 
 @media (min-width: 1024px) {

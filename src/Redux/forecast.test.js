@@ -1,5 +1,5 @@
 import citiesReducer, { addCity, reorderCities } from './cities/cities';
-import { dailyForecast, nextHours } from './weatherdetails/detailsPage';
+import { dailyForecast, nextHours, sunEvents } from './weatherdetails/detailsPage';
 
 test('reorders saved cities and ignores unknown or partial orders', () => {
   let state;
@@ -32,6 +32,29 @@ test('takes 24 hours from the current hour across two days', () => {
   expect(hours[0].temp).toBe(15);
   expect(hours[1].time).toBe('16:00');
   expect(hours[23].time).toBe('14:00');
+  expect(hours.filter((h) => h.day)).toEqual([]); // the fake dates have no weekday
+});
+
+test('labels midnight with the weekday and finds sun events in range', () => {
+  const start = 1_800_000_000 - (1_800_000_000 % 86400);
+  const mk = (d, date) => ({
+    astro: { sunrise: '07:41 AM', sunset: '03:52 PM' },
+    hour: Array.from({ length: 24 }, (_, h) => ({
+      time_epoch: start + d * 86400 + h * 3600,
+      time: `${date} ${String(h).padStart(2, '0')}:00`,
+      temp_c: 5,
+      condition: { code: 1000 },
+      is_day: 1,
+    })),
+  });
+  const days = [mk(0, '2026-12-03'), mk(1, '2026-12-04')];
+  const now = start + 15 * 3600 + 20 * 60;
+  const hours = nextHours(days, now);
+  expect(hours.find((h) => h.time === '00:00').day).toBe('Fri');
+  expect(sunEvents(days, now, now + 24 * 3600)).toEqual([
+    { kind: 'sunset', epoch: start + (15 * 60 + 52) * 60, time: '15:52' },
+    { kind: 'sunrise', epoch: start + 86400 + (7 * 60 + 41) * 60, time: '07:41' },
+  ]);
 });
 
 test('maps each forecast day, using the higher of rain and snow chance', () => {

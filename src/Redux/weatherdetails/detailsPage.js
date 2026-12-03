@@ -10,15 +10,44 @@ export const nextHours = (forecastdays, nowEpoch, count = 24) => {
     .flatMap((day) => day.hour)
     .filter((hour) => hour.time_epoch >= hourStart)
     .slice(0, count)
-    .map((hour, index) => ({
-      epoch: hour.time_epoch,
-      time: index === 0 ? 'Now' : hour.time.split(' ')[1],
-      temp: hour.temp_c,
-      code: hour.condition.code,
-      isDay: hour.is_day === 1,
-      rain: Math.max(hour.chance_of_rain || 0, hour.chance_of_snow || 0),
-    }));
+    .map((hour, index) => {
+      const [date, time] = hour.time.split(' ');
+      const weekday = new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
+      return {
+        epoch: hour.time_epoch,
+        time: index === 0 ? 'Now' : time,
+        // a new day starts: label the column with the weekday
+        day: index > 0 && time === '00:00' && weekday !== 'Invalid Date' ? weekday : null,
+        temp: hour.temp_c,
+        code: hour.condition.code,
+        isDay: hour.is_day === 1,
+        rain: Math.max(hour.chance_of_rain || 0, hour.chance_of_snow || 0),
+      };
+    });
 };
+
+// "07:41 AM" → minutes after midnight, or NaN ("No sunrise" near the poles)
+const clockMinutes = (text) => {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(text || '').trim());
+  if (!m) return NaN;
+  return ((Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
+};
+
+// Sunrises and sunsets that fall between `from` and `to` (epochs), so the
+// hourly strip can slot them in between the hours.
+export const sunEvents = (forecastdays, from, to) => forecastdays.flatMap((day) => {
+  const midnight = day.hour?.[0]?.time_epoch;
+  if (midnight === undefined || !day.astro) return [];
+  return [['sunrise', day.astro.sunrise], ['sunset', day.astro.sunset]]
+    .map(([kind, text]) => ({ kind, minutes: clockMinutes(text) }))
+    .filter(({ minutes }) => !Number.isNaN(minutes))
+    .map(({ kind, minutes }) => ({
+      kind,
+      epoch: midnight + minutes * 60,
+      time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
+    }))
+    .filter((e) => e.epoch > from && e.epoch < to);
+});
 
 // Pressure change over the last 3 hours (or the next 3 when it's too early
 // in the day for the forecast to cover the past), in hPa.
@@ -116,6 +145,13 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
         : [],
       hourly: today.hour
         ? nextHours(data.forecast.forecastday, data.location.localtime_epoch)
+        : [],
+      sunEvents: today.hour
+        ? sunEvents(
+          data.forecast.forecastday,
+          data.location.localtime_epoch,
+          data.location.localtime_epoch + 24 * 3600,
+        )
         : [],
     };
   });

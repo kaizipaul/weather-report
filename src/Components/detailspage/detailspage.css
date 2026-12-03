@@ -401,26 +401,48 @@
 }
 
 .hourly-list {
+  --col: 3.25rem;
+  --top: 0.45rem;
+  --band: 44px;
+
+  position: relative;
   display: flex;
-  gap: 0.125rem;
   width: max-content;
   padding: 0 0.625rem 0.25rem;
 }
 
+/* one curve under every column: rows above are fixed, so it lines up */
+.hourly-curve {
+  position: absolute;
+  top: calc(var(--top) + 16px + 22px + 14px);
+  left: 0.625rem;
+  width: calc(var(--cols) * var(--col));
+  height: var(--band);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hourly-line {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .hour {
+  position: relative;
   display: grid;
-  grid-template-rows: auto 22px 14px 34px auto;
+  grid-template-rows: 16px 22px 14px var(--band) auto;
   justify-items: center;
   align-items: center;
-  width: 3.25rem;
-  padding: 0.45rem 0 0.5rem;
+  width: var(--col);
+  padding: var(--top) 0 0.5rem;
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .hour.is-now {
-  background: var(--surface-raised);
-  box-shadow: var(--lift);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
 }
 
 .hour-time {
@@ -429,10 +451,28 @@
   color: var(--text-muted);
 }
 
-.is-now .hour-time {
+.is-now .hour-time,
+.is-new-day .hour-time {
   font-family: var(--font-sans);
   font-weight: 600;
   color: var(--text-strong);
+}
+
+.is-new-day .hour-time {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.625rem;
+}
+
+/* a hairline marks where the day turns over */
+.is-new-day::before {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0;
+  width: 1px;
+  background: var(--hairline);
 }
 
 .hour-rain {
@@ -441,26 +481,42 @@
   color: var(--wx-rain);
 }
 
-/* a dot on a short vertical track: higher dot = warmer hour */
-.hour-scale {
+/* the dot riding the curve at this column */
+.hour-point {
   position: relative;
-  width: 2px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--recess);
+  align-self: stretch;
+  width: 100%;
 }
 
-.hour-scale::after {
+.hour-point::after {
   content: '';
   position: absolute;
   left: 50%;
-  bottom: calc(var(--t) * (100% - 6px));
-  width: 6px;
-  height: 6px;
-  translate: -50% 0;
+  top: calc(var(--y) * 100%);
+  width: 5px;
+  height: 5px;
+  translate: -50% -50%;
   border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--text-muted);
+}
+
+.is-now .hour-point::after {
+  width: 8px;
+  height: 8px;
   background: var(--accent);
-  transition: bottom 0.6s var(--spring);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+
+.is-event .hour-point::after {
+  background: var(--wx-sun);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.hour-event-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--wx-sun);
 }
 
 .hour-temp {
@@ -468,6 +524,12 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--text-strong);
+}
+
+.is-event .hour-temp {
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .hourly-bar {

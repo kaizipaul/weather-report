@@ -36,6 +36,8 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     high: today.day.maxtemp_c,
     low: today.day.mintemp_c,
     localTime: data.location.localtime.split(' ')[1],
+    sunrise: today.astro?.sunrise,
+    sunset: today.astro?.sunset,
   };
 });
 

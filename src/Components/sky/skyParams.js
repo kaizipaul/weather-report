@@ -36,7 +36,9 @@ const GREY = [null, 0.7, 0.25, 0, 0, 0, 0, 0.3];
 export const skyFor = (code, isDay = true) => {
   const [, ...values] = LOOKS.find(([codes]) => codes.includes(code)) || GREY;
   const sky = Object.fromEntries(KEYS.map((key, i) => [key, values[i]]));
-  return { ...sky, day: isDay ? 1 : 0 };
+  return {
+    ...sky, day: isDay ? 1 : 0, glow: 0, height: isDay ? 0.8 : 0, rising: 0,
+  };
 };
 
 // the sky with nothing in it, before any weather has loaded

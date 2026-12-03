@@ -24,7 +24,7 @@ const SKY_FRAGMENT = /* glsl */`
   precision highp float;
   uniform vec2 uRes;
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
-  uniform float uThemeDark, uMoonPhase, uMoonFlip;
+  uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   uniform vec3 uBg;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -49,47 +49,95 @@ const SKY_FRAGMENT = /* glsl */`
     return smoothstep(edge - 0.12, edge + 0.22, n * (0.55 + cover * 0.6));
   }
 
+  // the film look of the reference photos: soft S-curve, blacks lifted to
+  // a blue-grey, shadows leaning teal and highlights warm, a little faded
+  vec3 grade(vec3 c, vec2 uv) {
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 0.9);
+    c = c * c * (3.0 - 2.0 * c) * 0.35 + c * 0.65;
+    c += vec3(-0.012, 0.004, 0.03) * (1.0 - l) + vec3(0.035, 0.01, -0.025) * l;
+    c = c * 0.93 + vec3(0.035, 0.045, 0.065);
+    float v = length((uv - 0.5) * vec2(1.0, 1.25));
+    return c * (1.0 - 0.22 * smoothstep(0.35, 0.95, v));
+  }
+
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes;
     float aspect = uRes.x / uRes.y;
     vec2 p = vec2(uv.x * aspect, uv.y);
+    float night = 1.0 - uDay;
+    float glow = uGlow;
 
-    // the sky: deeper overhead, paler toward the horizon
-    vec3 dayTop = vec3(0.20, 0.45, 0.86), dayLow = vec3(0.62, 0.79, 0.97);
-    vec3 nightTop = vec3(0.015, 0.025, 0.08), nightLow = vec3(0.08, 0.11, 0.24);
-    vec3 greyTop = mix(vec3(0.05, 0.055, 0.075), vec3(0.42, 0.47, 0.54), uDay);
-    vec3 greyLow = mix(vec3(0.10, 0.11, 0.14), vec3(0.70, 0.73, 0.77), uDay);
+    // ---- the sky's own colour ----
+    // day: a clear, slightly teal blue; night: deep navy, never pure black
+    vec3 dayTop = vec3(0.13, 0.42, 0.74), dayLow = vec3(0.58, 0.77, 0.9);
+    vec3 nightTop = vec3(0.03, 0.045, 0.1), nightLow = vec3(0.1, 0.12, 0.2);
     vec3 top = mix(nightTop, dayTop, uDay), low = mix(nightLow, dayLow, uDay);
+    // a cloud deck greys the sky out
+    vec3 greyTop = mix(vec3(0.07, 0.08, 0.11), vec3(0.36, 0.43, 0.5), uDay);
+    vec3 greyLow = mix(vec3(0.13, 0.13, 0.16), vec3(0.66, 0.7, 0.74), uDay);
     float grey = clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0);
     top = mix(top, greyTop, grey);
     low = mix(low, greyLow, grey);
-    vec3 col = mix(low, top, smoothstep(0.0, 1.0, uv.y));
+    float h = uv.y;
+    vec3 col = mix(low, top, smoothstep(0.0, 0.85, h));
+    // golden hour, in three bands so the colours never meet as mud: slate
+    // teal (dusk) or lavender (dawn) overhead, a dusty rose between, and
+    // orange or peach low down. Under a cloud deck it is mostly hidden.
+    vec3 glowTop = mix(vec3(0.2, 0.29, 0.36), vec3(0.4, 0.44, 0.6), uRising);
+    vec3 glowMid = mix(vec3(0.66, 0.46, 0.44), vec3(0.82, 0.7, 0.74), uRising);
+    vec3 glowLow = mix(vec3(0.97, 0.46, 0.2), vec3(0.97, 0.74, 0.6), uRising);
+    vec3 glowSky = mix(glowLow, glowMid, smoothstep(0.0, 0.42, h));
+    glowSky = mix(glowSky, glowTop, smoothstep(0.38, 0.95, h));
+    glowSky = mix(glowSky, mix(greyTop, greyLow, 0.5) * vec3(1.05, 0.95, 0.95), grey * 0.75);
+    col = mix(col, glowSky, glow);
+    // the band just over the horizon burns brightest at golden hour
+    vec3 band = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.78, 0.64), uRising);
+    col = mix(col, band, glow * exp(-h * 5.0) * 0.75 * (1.0 - grey * 0.7));
+    // the city lights the bottom of the night sky a warm amber
+    col += vec3(0.16, 0.08, 0.03) * night * exp(-h * 3.5) * (0.5 + uCover * 0.8);
 
-    // stars, twinkling, only where the night is clear
+    // ---- stars and the Milky Way, only where the night is clear ----
+    float clear = night * (1.0 - uCover) * (1.0 - glow);
     vec2 sg = p * 90.0;
     vec2 cell = floor(sg);
     float star = hash(cell);
     float twinkle = 0.6 + 0.4 * sin(uTime * (1.0 + star * 3.0) + star * 40.0);
     float dotD = length(fract(sg) - 0.5 - (vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5) * 0.6);
     float stars = step(0.985, star) * smoothstep(0.18, 0.0, dotD) * twinkle;
-    col += stars * (1.0 - uDay) * (1.0 - uCover) * 0.9 * smoothstep(0.2, 0.7, uv.y);
+    vec3 starTint = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.85, 1.0), hash(cell + 1.7));
+    col += stars * starTint * clear * 0.9 * smoothstep(0.15, 0.6, h);
+    // a faint dusty band crossing the sky on a slant
+    vec2 g = vec2(p.x - p.y * 0.55, p.y);
+    float lane = exp(-pow((g.x - aspect * 0.35) * 3.2, 2.0));
+    float dust = fbm(p * 4.0 + 3.0) * fbm(p * 9.0 - 1.0);
+    col += vec3(0.5, 0.48, 0.55) * lane * dust * 0.3 * clear * smoothstep(0.2, 0.7, h);
+    // fine dust of faint stars inside it
+    float faint = step(0.93, hash(floor(p * 260.0))) * lane * 0.25;
+    col += faint * clear * smoothstep(0.2, 0.7, h);
 
-    // the sun, or the moon in tonight's phase, high on the right
-    // on a tall phone screen it sits smaller, tucked into the top corner
+    // ---- the sun, or the moon in tonight's phase ----
+    // on a tall phone screen it sits smaller, tucked into the top corner; at
+    // golden hour the sun sinks toward the horizon, bigger and orange
     float portrait = 1.0 - smoothstep(0.7, 1.2, aspect);
     float body = mix(1.0, 0.72, portrait);
     vec2 sp = vec2(aspect * mix(0.78, 0.84, portrait), mix(0.8, 0.86, portrait));
-    float d = length(p - sp) / body;
+    vec2 sunAt = vec2(sp.x, mix(mix(0.36, 0.42, portrait), sp.y, smoothstep(0.0, 0.5, uHeight)));
     float veiled = 1.0 - uCover * 0.85;
-    vec3 sun = vec3(1.0, 0.93, 0.78) * smoothstep(0.052, 0.046, d)
-      + vec3(1.0, 0.78, 0.45) * exp(-d * 7.0) * 0.55
-      + vec3(1.0, 0.85, 0.6) * exp(-d * 2.2) * 0.18;
-    col += sun * veiled * uDay;
+    float ds = length(p - sunAt) / (body * (1.0 + glow * 0.25));
+    vec3 core = mix(vec3(1.0, 0.95, 0.84), vec3(1.0, 0.86, 0.6), glow);
+    vec3 halo1 = mix(vec3(1.0, 0.78, 0.45), vec3(1.0, 0.5, 0.16), glow);
+    vec3 sun = core * smoothstep(0.052, 0.044, ds)
+      + halo1 * exp(-ds * 7.0) * (0.55 + glow * 0.35)
+      + vec3(1.0, 0.52, 0.3) * exp(-ds * 2.0) * (0.15 + glow * 0.3);
+    // behind a cloud deck the sun is only a bright patch
+    col += sun * mix(veiled, 0.35, uCover) * uDay;
 
     // The moon is a sphere lit by a sun that circles it once a month: at
     // new moon the light is behind it, at full moon behind us. Its edge
     // between day and night (the terminator) then falls where it should.
     // South of the equator the same moon is seen upside down, so mirrored.
+    float d = length(p - sp) / body;
     float mr = 0.058 * body;
     vec2 m = (p - sp) / mr;
     m.x *= uMoonFlip;
@@ -102,58 +150,79 @@ const SKY_FRAGMENT = /* glsl */`
     // grey seas (maria), pocked highlands, darker toward the rim
     float seas = smoothstep(0.42, 0.62, fbm(m * 1.7 + 4.0));
     float pocks = noise(m * 11.0) * 0.5 + noise(m * 23.0) * 0.5;
-    vec3 ground = vec3(0.95, 0.94, 0.9) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
+    vec3 ground = vec3(0.96, 0.93, 0.86) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
     ground *= 0.7 + 0.3 * normal.z;
     // the night side is a shade darker than the sky behind it, faintly lit
     // by sunlight bouncing off the Earth (earthshine)
-    vec3 nightSide = col * 0.55 + ground * vec3(0.05, 0.06, 0.09);
+    // (against a bright twilight sky it simply disappears)
+    vec3 nightSide = mix(col * 0.55 + ground * vec3(0.05, 0.06, 0.09), col, clamp(glow + uDay, 0.0, 1.0));
     vec3 moonCol = mix(nightSide, ground, sunlit);
-    float glowAmt = 0.08 + 0.22 * (1.0 - cos(ang)) * 0.5;
-    vec3 halo = vec3(0.55, 0.62, 1.0) * exp(-max(d - 0.058, 0.0) * 10.0) * glowAmt;
-    float night = 1.0 - uDay;
-    col = mix(col, moonCol, disk * night * veiled);
-    col += halo * night * veiled * (1.0 - disk);
+    float full = (1.0 - cos(ang)) * 0.5;
+    // a big soft halo when the moon shines through thin cloud, as in haze
+    vec3 halo = vec3(0.6, 0.62, 0.8) * exp(-max(d - 0.058, 0.0) * mix(10.0, 4.0, uCover))
+      * (0.06 + 0.24 * full) * (1.0 + uCover);
+    // a crescent can hang in the twilight too, as in the harbour photo
+    float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
+    col = mix(col, moonCol, disk * moonUp * veiled);
+    col += halo * moonUp * (1.0 - disk * sunlit) * mix(1.0, 0.6, uCover);
 
-    // two cloud layers drifting at different speeds, for depth
+    // ---- clouds: two layers drifting at different speeds, for depth ----
     float drift = uTime * (0.006 + uWind * 0.03);
     vec2 cp = p * vec2(1.4, 2.6);
     float far = clouds(cp * 1.6 + 11.0, drift * 0.6, uCover * 0.85);
     float near = clouds(cp, drift, uCover);
     // light from the sun's side: sample toward it to find the clouds' lit edges
-    vec2 toSun = normalize(sp - p) * 0.05;
+    vec2 lightAt = uDay > 0.5 ? sunAt : sp;
+    vec2 toSun = normalize(lightAt - p) * 0.05;
     float shade = clamp(near - clouds(cp + toSun * vec2(1.4, 2.6), drift, uCover), 0.0, 1.0);
-
-    vec3 lit = mix(vec3(0.20, 0.22, 0.30), vec3(0.98, 0.98, 1.0), uDay);
-    vec3 heavy = mix(vec3(0.05, 0.055, 0.07), vec3(0.36, 0.39, 0.45), uDay);
-    vec3 cloudCol = mix(lit, heavy, uDark * 0.8 + shade * 0.7);
-    // billows: even a sky full of cloud has lumps lit and in shadow
     float billow = fbm(cp * 2.2 + vec2(drift * 1.3, uTime * 0.004));
+
+    // by day: bright tops, steel-blue bodies, darker the heavier the weather
+    vec3 lit = mix(vec3(0.2, 0.22, 0.3), vec3(0.97, 0.96, 0.94), uDay);
+    vec3 heavy = mix(vec3(0.05, 0.06, 0.08), vec3(0.3, 0.37, 0.46), uDay);
+    vec3 cloudCol = mix(lit, heavy, uDark * 0.8 + shade * 0.7);
     cloudCol *= 0.72 + 0.6 * billow;
+    // at golden hour: dark slate silhouettes, their sun-side rims lit peach
+    vec3 rim = mix(vec3(1.0, 0.66, 0.42), vec3(0.98, 0.78, 0.7), uRising);
+    vec3 slate = mix(vec3(0.17, 0.2, 0.28), vec3(0.28, 0.3, 0.4), uRising);
+    float rimLit = (1.0 - clamp(shade * 3.0, 0.0, 1.0)) * exp(-length(p - sunAt) * 1.6)
+      * (1.0 - uCover * 0.75);
+    vec3 glowCloud = mix(slate * (0.8 + 0.5 * billow), rim, clamp(rimLit * 1.4, 0.0, 1.0));
+    cloudCol = mix(cloudCol, glowCloud, glow);
+    // at night the city's amber glow lights the clouds from below
+    cloudCol += vec3(0.2, 0.11, 0.05) * night * (1.0 - glow) * smoothstep(0.9, 0.0, h) * 0.8;
     // the undersides sink darker in heavy weather
-    cloudCol *= 1.0 - uDark * 0.35 * smoothstep(0.6, 0.0, uv.y);
-    col = mix(col, mix(cloudCol, lit, 0.25), far * 0.55);
+    cloudCol *= 1.0 - uDark * 0.35 * smoothstep(0.6, 0.0, h);
+    col = mix(col, mix(cloudCol, lit, 0.25 * (1.0 - glow)), far * 0.55);
     col = mix(col, cloudCol, near * (0.75 + uDark * 0.2));
+    // under a cloud deck at golden hour, a thin line of fire on the horizon
+    col += band * glow * uCover * exp(-h * 14.0) * 0.55;
 
     // rain and snow haze the sky a little
-    col = mix(col, greyLow, (uRain * 0.18 + uSnow * 0.12) * (1.0 - uv.y * 0.5));
+    col = mix(col, greyLow, (uRain * 0.18 + uSnow * 0.12) * (1.0 - h * 0.5));
 
     // lightning lights the clouds from within
     col += uFlash * vec3(0.75, 0.8, 1.0) * (0.18 + near * 0.6);
 
-    // low, rolling mist
+    // low, rolling mist, warmed at golden hour
     float mist = fbm(vec2(p.x * 1.1 - uTime * 0.03, p.y * 4.0 + uTime * 0.006));
     float bands = 0.5 + 0.5 * sin(p.y * 14.0 + mist * 6.0 - uTime * 0.15);
-    float fogAmt = uFog * smoothstep(1.15, 0.05, uv.y) * (0.35 + 0.55 * mist + 0.3 * bands);
-    col = mix(col, mix(vec3(0.16, 0.17, 0.2), vec3(0.86, 0.87, 0.9), uDay), clamp(fogAmt, 0.0, 1.0));
+    float fogAmt = uFog * smoothstep(1.15, 0.05, h) * (0.35 + 0.55 * mist + 0.3 * bands);
+    vec3 fogCol = mix(vec3(0.16, 0.17, 0.2), vec3(0.84, 0.85, 0.87), uDay);
+    fogCol = mix(fogCol, vec3(0.9, 0.72, 0.6), glow * 0.6);
+    col = mix(col, fogCol, clamp(fogAmt, 0.0, 1.0));
+
+    col = grade(clamp(col, 0.0, 1.0), uv);
 
     // settle into the page: dimmer in the dark theme, washed paler in the
-    // light one, so text over the sky still reads
-    vec3 darkTheme = mix(col * mix(1.0, 0.55, uDay), uBg, 0.18);
-    vec3 lightTheme = mix(col, uBg, mix(0.72, 0.42, uDay));
+    // light one (less now the surfaces are glass), so text over it reads
+    vec3 darkTheme = mix(col * mix(1.0, 0.6, uDay * (1.0 - glow * 0.5)), uBg, 0.12);
+    vec3 lightTheme = mix(col, uBg, mix(0.5, 0.3, uDay));
     col = mix(lightTheme, darkTheme, uThemeDark);
 
-    // a little grain keeps the gradients from banding
-    col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0 * 2.0;
+    // film grain, finer than a pixel's worth of banding and gently moving
+    float grain = hash(gl_FragCoord.xy * 0.73 + fract(uTime * 7.0) * 91.0) - 0.5;
+    col += grain * mix(0.035, 0.05, night);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -251,7 +320,7 @@ const boltGeometry = () => {
 
 /**
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
- * south), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
+ * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  */
 export default function createSky(canvas, { still = false } = {}) {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
@@ -276,6 +345,10 @@ export default function createSky(canvas, { still = false } = {}) {
       uThemeDark: { value: 0 },
       uMoonPhase: { value: 0.5 },
       uMoonFlip: { value: 1 },
+      uMoonUp: { value: 1 },
+      uGlow: { value: 0 },
+      uHeight: { value: 0.8 },
+      uRising: { value: 0 },
       uBg: { value: new Color(1, 1, 1) },
     },
   });
@@ -350,6 +423,9 @@ export default function createSky(canvas, { still = false } = {}) {
     u.uWind.value = now.wind;
     u.uRain.value = now.rain;
     u.uSnow.value = now.snow;
+    u.uGlow.value = now.glow;
+    u.uHeight.value = now.height;
+    u.uRising.value = now.rising;
     u.uThemeDark.value = themeDark;
     u.uTime.value = clock;
     rainMat.uniforms.uTime.value = clock;
@@ -437,10 +513,12 @@ export default function createSky(canvas, { still = false } = {}) {
         render();
       }
     },
-    // `phase` 0 new, 0.5 full; `south` mirrors it for the southern hemisphere
-    setMoon(phase, south = false) {
+    // `phase` 0 new, 0.5 full; `south` mirrors it for the southern
+    // hemisphere; `up` 0 to 1, whether it is above the horizon
+    setMoon(phase, south = false, up = 1) {
       sky.uniforms.uMoonPhase.value = phase;
       sky.uniforms.uMoonFlip.value = south ? -1 : 1;
+      sky.uniforms.uMoonUp.value = up;
       if (!frame) render();
     },
     setTheme(dark, bg) {

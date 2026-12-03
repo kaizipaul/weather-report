@@ -1,4 +1,6 @@
-import { illumination, moonPhase, phaseName } from './moonPhase';
+import {
+  illumination, moonPhase, moonUp, phaseName,
+} from './moonPhase';
 
 const near = (a, b) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
 
@@ -17,4 +19,16 @@ test('lit share and names follow the phase', () => {
   expect(phaseName(0.5)).toBe('Full moon');
   expect(phaseName(0.3)).toBe('First quarter');
   expect(phaseName(0.15)).toBe('Waxing crescent');
+});
+
+test('the moon keeps its own hours', () => {
+  // a full moon is up all night and down at noon
+  expect(moonUp(0.5, 0)).toBe(1);
+  expect(moonUp(0.5, 12 * 60)).toBe(0);
+  // a waxing crescent hangs in the evening, a waning one before dawn
+  expect(moonUp(0.15, 19 * 60)).toBe(1);
+  expect(moonUp(0.15, 4 * 60)).toBe(0);
+  expect(moonUp(0.85, 5 * 60)).toBe(1);
+  expect(moonUp(0.85, 21 * 60)).toBe(0);
+  expect(moonUp(0.5, undefined)).toBe(1);
 });

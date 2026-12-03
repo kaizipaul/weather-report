@@ -19,3 +19,18 @@ export const phaseName = (phase) => {
     'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
   return names[Math.round(phase * 8) % 8];
 };
+
+// Whether the moon is above the horizon, 0 to 1, at `now` minutes past
+// local midnight. It runs about 50 minutes a day behind the sun: a new moon
+// crosses the sky with it (highest at noon), a full moon opposite it
+// (highest at midnight), so a waxing crescent hangs in the evening and a
+// waning one before dawn. It is up for roughly six hours either side of
+// its highest point.
+export const moonUp = (phase, now) => {
+  if (now === null || now === undefined) return 1;
+  const highest = (720 + phase * 1440) % 1440;
+  const off = Math.abs(((now - highest + 2160) % 1440) - 720);
+  if (off <= 330) return 1;
+  if (off >= 390) return 0;
+  return (390 - off) / 60;
+};

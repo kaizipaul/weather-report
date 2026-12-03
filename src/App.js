@@ -7,6 +7,7 @@ import MyCities from './Components/mycities/myCities';
 import Search from './Components/searchbar/searchBar';
 import WeatherDetails from './Components/detailspage/detailsPage';
 import About from './Components/about/about';
+import Sky from './Components/sky/sky';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
 import { getCityWeather } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
@@ -42,6 +43,7 @@ function App() {
 
   return (
     <div className="app-shell">
+      <Sky />
       <Sidebar />
       <div className="app-body">
         <NavBar />

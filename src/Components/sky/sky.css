@@ -1,0 +1,31 @@
+/* the three.js sky, fixed behind everything in the app */
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+
+.sky.is-ready {
+  opacity: 1;
+}
+
+/* with the sky behind them, surfaces turn to frosted glass */
+.has-sky .card {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+.has-sky .navigation {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.has-sky .city-panel {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  backdrop-filter: blur(20px) saturate(1.3);
+}

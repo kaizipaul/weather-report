@@ -355,7 +355,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(in oklch 90deg, var(--wx-rain), var(--wx-sun) 70%, var(--accent));
+  background: var(--temp-gradient);
   clip-path: inset(0 calc((1 - var(--to)) * 100%) 0 calc(var(--from) * 100%) round 999px);
 }
 

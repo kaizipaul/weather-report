@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { CalendarDays } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
+import tempGradient from '../../lib/tempScale';
 
 const dayName = (date, index) => {
   if (index === 0) return 'Today';
@@ -37,7 +38,11 @@ const DailyForecast = ({ days, current = null }) => {
   const at = (t) => (t - min) / span;
 
   return (
-    <section className="card daily" aria-label={`${days.length}-day forecast`}>
+    <section
+      className="card daily"
+      aria-label={`${days.length}-day forecast`}
+      style={{ '--temp-gradient': tempGradient(min, max) }}
+    >
       <h3 className="stat-card-title">
         <CalendarDays size={13} aria-hidden="true" />
         {`${days.length}-day forecast`}
@@ -53,8 +58,12 @@ const DailyForecast = ({ days, current = null }) => {
           >
             <span className="day-name">{dayName(day.date, index)}</span>
             <span className="day-icon">
-              <WeatherIcon code={day.code} size={20} />
-              <span className="day-rain">{day.rain >= 20 ? `${day.rain}%` : ''}</span>
+              <WeatherIcon code={day.code} size={22} />
+              {day.rain >= 20 && (
+                <span className="day-rain" aria-label={`${day.rain}% chance of precipitation`}>
+                  {`${day.rain}%`}
+                </span>
+              )}
             </span>
             <span className="day-low">{`${Math.round(day.low)}°`}</span>
             <span

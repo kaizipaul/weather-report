@@ -12,6 +12,7 @@ import WeatherIcon, { weatherLook } from '../weathericon/weatherIcon';
 import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
+import tempGradient from '../../lib/tempScale';
 
 // Today's low-high as a bar on a scale shared by all the cards, with a dot
 // at the current temperature.
@@ -24,7 +25,7 @@ const RangeBar = ({
   return (
     <span className="city-range" aria-label={`Low ${Math.round(low)}°, high ${Math.round(high)}°`}>
       <span className="range-value">{`${Math.round(low)}°`}</span>
-      <span className="range-track" aria-hidden="true">
+      <span className="range-track" aria-hidden="true" style={{ '--temp-gradient': tempGradient(min, max) }}>
         <span className="range-bar" style={{ '--from': at(low), '--to': at(high) }} />
         <span className="range-now" style={{ '--at': at(now) }} />
       </span>

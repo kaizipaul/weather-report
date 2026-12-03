@@ -32,7 +32,8 @@ export const sunPath = ({
 }) => {
   const rise = toMinutes(sunrise);
   const set = toMinutes(sunset);
-  const at = toMinutes(now);
+  // `now` is a clock string or minutes after midnight (possibly fractional)
+  const at = typeof now === 'number' ? ((now % DAY) + DAY) % DAY : toMinutes(now);
   const polar = Number.isNaN(rise) || Number.isNaN(set) || set <= rise;
   const noon = polar ? DAY / 2 : (rise + set) / 2;
   // height of the curve at time t, from -1 (midnight) to 1 (solar noon)

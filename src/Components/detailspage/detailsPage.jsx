@@ -33,7 +33,9 @@ const Loading = () => (
 );
 
 const WeatherDetails = ({ id }) => {
-  const { id: loadedId, data: details, status } = useSelector((state) => state.details);
+  const {
+    id: loadedId, data: details, status, updatedAt,
+  } = useSelector((state) => state.details);
   const dispatch = useDispatch();
 
   useEffect(() => {
@@ -97,6 +99,7 @@ const WeatherDetails = ({ id }) => {
           sunrise={current.sunrise}
           sunset={current.sunset}
           localTime={current.localTime}
+          fetchedAt={updatedAt}
           sunUp={sunUp}
         />
 

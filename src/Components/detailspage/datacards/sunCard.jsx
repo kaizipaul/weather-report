@@ -2,8 +2,9 @@ import React, { useId } from 'react';
 import PropTypes from 'prop-types';
 import { Sunrise, Sunset } from 'lucide-react';
 import StatCard from './genericCard';
+import useNow from '../../../hooks/useNow';
 import {
-  DAY, formatMinutes, formatSpan, sunPath,
+  DAY, formatMinutes, formatSpan, sunPath, toMinutes,
 } from './sunPath';
 
 const W = 440;
@@ -13,13 +14,17 @@ const yOf = (h) => H / 2 - h * (H / 2 - PAD);
 const xOf = (t) => (t / DAY) * W;
 
 // The day as a wave: bright above the horizon, faint below it, solid up to
-// now and lighter after. The dot is the sun at the city's local time.
+// now and lighter after. The dot is the sun at the city's local time,
+// gliding forward from the clock reading taken when the data was fetched.
 const SunCard = ({
-  sunrise, sunset, localTime = '', sunUp = false,
+  sunrise, sunset, localTime = '', fetchedAt = null, sunUp = false,
 }) => {
   const id = useId().replace(/:/g, '');
+  const clock = useNow(10000);
+  const fetchedMinutes = toMinutes(localTime.split(' ').pop());
+  const elapsed = fetchedAt ? Math.max(0, clock - fetchedAt) / 60000 : 0;
   const sun = sunPath({
-    sunrise, sunset, now: localTime.split(' ').pop(), sunUp,
+    sunrise, sunset, now: fetchedMinutes + elapsed, sunUp,
   });
 
   const points = Array.from({ length: 97 }, (_, i) => {
@@ -81,7 +86,10 @@ const SunCard = ({
         ))}
 
         {hasNow && (
-          <g className={`sun-dot ${sun.up ? 'is-up' : 'is-down'}`} transform={`translate(${nowX} ${nowY})`}>
+          <g
+            className={`sun-dot ${sun.up ? 'is-up' : 'is-down'}`}
+            style={{ transform: `translate(${nowX}px, ${nowY}px)` }}
+          >
             <circle className="sun-halo" r="9" />
             <circle className="sun-core" r="4.5" />
           </g>
@@ -107,6 +115,7 @@ SunCard.propTypes = {
   sunrise: PropTypes.string.isRequired,
   sunset: PropTypes.string.isRequired,
   localTime: PropTypes.string,
+  fetchedAt: PropTypes.number,
   sunUp: PropTypes.bool,
 };
 

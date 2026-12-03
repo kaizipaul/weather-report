@@ -115,9 +115,9 @@ const GRADE_FN = /* glsl */`
 export const COMPOSITE_FRAGMENT = /* glsl */`
   precision highp float;
   precision highp sampler3D;
-  uniform sampler2D tHdr, tBloom, tExposure;
+  uniform sampler2D tHdr, tBloom, tExposure, tMeter;
   uniform sampler3D tLutA, tLutB, tLutC;
-  uniform float uBloom, uExpoMax, uExpoBias, uLutMix, uLutOver, uVignette;
+  uniform float uBloom, uExpoMax, uExpoBias, uLutMix, uLutOver, uVignette, uMeter;
   uniform int uGradeMode;  // 0 none, 1 function, 2 LUTs
   varying vec2 vUv;
   ${AGX}
@@ -129,9 +129,20 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
   void main() {
     // the bloom chain sums its five levels; divide back to unit energy
     vec3 hdr = mix(texture2D(tHdr, vUv).rgb, texture2D(tBloom, vUv).rgb * 0.2, uBloom);
-    // auto-exposure (log-average to mid-grey, capped so night stays
-    // night), then the theme's offset
-    float expo = min(0.18 / texture2D(tExposure, vec2(0.5)).r, uExpoMax) * uExpoBias;
+    // auto-exposure: the clear sky's log-average (from the atmosphere)
+    // moved part of the way toward the scene's as rendered, clouds and all
+    // (a 4×4 log-average of the smallest bloom mip), as a camera meters;
+    // only part of the way, so a storm still reads darker than a clear
+    // day. Capped so night stays night, then the theme's offset.
+    float clearAvg = texture2D(tExposure, vec2(0.5)).r;
+    float logSum = 0.0;
+    for (int y = 0; y < 4; y++)
+    for (int x = 0; x < 4; x++) {
+      vec3 m = texture2D(tMeter, (vec2(x, y) + 0.5) / 4.0).rgb;
+      logSum += log(max(dot(m, vec3(0.2126, 0.7152, 0.0722)), 1e-7));
+    }
+    float avg = exp(mix(log(clearAvg), logSum / 16.0, uMeter));
+    float expo = min(0.18 / avg, uExpoMax) * uExpoBias;
     vec3 c = agx(hdr * expo);
     if (uGradeMode == 1) c = clamp(gradeFn(c), 0.0, 1.0);
     if (uGradeMode == 2) {

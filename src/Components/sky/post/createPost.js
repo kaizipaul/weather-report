@@ -57,6 +57,10 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     tHdr: { value: hdr.texture },
     tBloom: { value: mips[0].texture },
     tExposure: { value: exposure },
+    // the smallest bloom mip: only ever downsampled, never added to
+    tMeter: { value: mips[MIPS - 1].texture },
+    // how far exposure follows the scene from the clear sky's (log space)
+    uMeter: { value: 0.5 },
     tLutA: { value: identity },
     tLutB: { value: identity },
     tLutC: { value: identity },

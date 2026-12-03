@@ -57,7 +57,7 @@ src/Components/sky/
 |---|---|---|
 | 1 | Physical atmosphere + true sun elevation | ✅ done |
 | 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | ✅ done |
-| 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume | next |
+| 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume (storms first) | ✅ done |
 | 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | |
 | 5 | Height fog with sun in-scattering | |
 | 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | |
@@ -113,3 +113,27 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 3. In Resolve (or any grader), apply `grade_base.cube`, grade on top, and export a 33- or 32-point `.cube`.
 4. `npm run sky:cube-to-strip -- my_golden.cube public/sky/grade_golden.png` converts it. Any cube size is resampled to 32³.
 5. Reload. The LUTs load after first paint, and until then the function grade (same look) runs.
+
+## 6. Stage 3 notes: volumetric clouds, storms first
+
+![Storm at noon, storm at dusk, rain, overcast, partly cloudy, lightning inside the storm](stage3-clouds.png)
+
+- **Noise (`clouds/noise.js`):** two tiling 3D textures generated on the GPU at start-up, one slice per draw (about 100 small draws, once). Shape is 64³: Perlin-Worley in R, Worley fbm at three frequencies in GBA. Detail is 32³ Worley fbm.
+- **Shape (`clouds/shaders.js`):** a shell 1.2–10 km up on the curved Earth. A procedural weather map sets coverage, tower height and an anvil field. Following Schneider (Horizon Zero Dawn / Nubis): Perlin-Worley lumps, a height profile with flat bases and domed tops, then detail erosion (wispy at the base, billowing higher up). Towers taper as they climb.
+- **Storms:** the deck thickens and varies with `dark` (thin patches glow, thick ones loom), and the base sags and lifts. Cumulonimbus towers reach about 9 km with an anvil sheet at 7.6–9.6 km. A storm is drawn as a front: a dark ceiling overhead that breaks up 9–24 km ahead into a bright gap at the horizon.
+- **Light:**
+  - Sunlight (or moonlight) through the air comes from the atmosphere's transmittance, and through the cloud from a 6-step march toward the light.
+  - Dual-lobe Henyey–Greenstein phase, Wrenninge multiple-scattering octaves, and diffuse transmission 1/(1 + 0.11τ) (thick slab).
+  - Skylight from above also diffuses through the cloud. Ground bounce is in the clouds' own shadow (6% under a heavy deck), with the city's amber glow at night.
+  - Hillaire's energy-conserving integration.
+- **Lightning:** a point of light 3–5 km up inside a tower 8–25 km away, diffused by the cloud, at a new place for each strike (plus the 2D bolt). `?freeze=1&flash=1` holds one for screenshots.
+- **Sampling:** coarse steps through clear air. On first contact the march steps back and crosses the cloud's skin in quarter steps; this is what catches the thin sunlit layer under a storm at sunset. Rays near the horizon march up to 70 km in larger steps. The start is jittered per pixel and per frame (animated IGN).
+- **Temporal accumulation:** each frame is blended into history at 0.25 (0.8 during a flash), after clamping the history to the frame's 3×3 neighbourhood. A frozen sky accumulates 32 frames up front.
+- **Resolution:** clouds render at 0.5× the sky texture (`mid`) or 0.75× with 96 steps (`?sky=high`). `?sky=low` keeps the painted 2D clouds.
+- **Exposure:** metering now moves halfway (in log space) from the clear sky's average toward the rendered scene's (a 4×4 log-average of the smallest bloom mip), as a camera meters. Overcast lifts toward mid-grey; a storm stays a stop or so darker than a clear day.
+- **Sea:** below the horizon the clouds are reflected along with the sky.
+
+### Known gaps
+- Lit areas still show a faint fine diagonal texture on a frozen frame. In motion, accumulation hides it.
+- Cloud bases have no rain shafts or scud yet (stage 6 adds the rain curtain).
+- The cloud pass has only been timed under software rendering. It needs profiling on a mid-range phone, which stage 8's quality tiers will handle.

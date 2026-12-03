@@ -12,6 +12,7 @@ import './sky.css';
 //   ?weather=1183 a WeatherAPI condition code  ?moon=0.5   phase (0 new, 0.5 full)
 //   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
 //   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
+//   ?flash=1      (with freeze) a lightning flash inside the clouds
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -23,6 +24,7 @@ const debug = (() => {
     freeze: q.get('freeze') === '1',
     tier: q.get('sky') || 'auto',
     grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
+    flash: q.get('flash') === '1',
   };
 })();
 
@@ -72,6 +74,7 @@ const Sky = () => {
           seed: debug.freeze ? 42 : null,
           tier: debug.tier,
           gradeMode: debug.grade,
+          flash: debug.flash,
           onTone: (lum) => applyTone(lum),
         });
       } catch {

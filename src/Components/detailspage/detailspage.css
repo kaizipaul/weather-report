@@ -544,6 +544,17 @@
   background-repeat: no-repeat;
 }
 
+/* Open-Meteo days: a different model, so slightly quieter. The row's
+   children fade, not the row, so the dashed divider keeps full contrast. */
+.day[data-source='open-meteo'] > * {
+  opacity: 0.62;
+  transition: opacity 0.2s var(--ease-out);
+}
+
+.day[data-source='open-meteo']:hover > * {
+  opacity: 1;
+}
+
 .daily-source {
   padding: 0.4rem 0 0.15rem;
   font-size: 0.6875rem;

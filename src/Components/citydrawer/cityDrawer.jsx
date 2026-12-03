@@ -10,7 +10,8 @@ import './cityDrawer.css';
 
 // The hero below already shows the city name, so headers name the
 // region and country instead (screen readers still hear the city first).
-const regionOf = (city) => [city.region, city.country]
+// WeatherAPI regions can nest ("City of London, Greater London"); keep the broadest part.
+export const regionOf = (city) => [city.region?.split(',').pop().trim(), city.country]
   .filter((part, i, all) => part && all.indexOf(part) === i && part !== city.name)
   .join(' · ') || city.name;
 

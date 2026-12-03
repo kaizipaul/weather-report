@@ -536,6 +536,25 @@
   box-shadow: 0 0 0 2px var(--text-strong);
 }
 
+/* where the data switches to Open-Meteo: a dashed line instead of a hairline */
+.day.source-break {
+  box-shadow: none;
+  background-image: repeating-linear-gradient(to right, var(--glyph) 0 3px, transparent 3px 6px);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+.daily-source {
+  padding: 0.4rem 0 0.15rem;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.daily-source a {
+  color: var(--text);
+  text-underline-offset: 2px;
+}
+
 .skeleton-daily {
   height: 9rem;
 }

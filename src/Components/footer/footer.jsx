@@ -11,7 +11,12 @@ const Footer = () => (
         © Paul Kaizirege
       </p>
       <Separator orientation="vertical" className="footer-sep" />
-      <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">Data source</a>
+      <p>
+        {'Data: '}
+        <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI</a>
+        {' & '}
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+      </p>
     </div>
   </footer>
 );

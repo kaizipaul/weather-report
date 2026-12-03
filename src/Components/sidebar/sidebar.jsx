@@ -86,6 +86,8 @@ const Sidebar = () => {
         <p className="sidebar-credits">
           <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI</a>
           {' · '}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+          {' · '}
           <a href="https://github.com/kaizipaul/weather-report" target="_blank" rel="noreferrer">Source</a>
         </p>
       </div>

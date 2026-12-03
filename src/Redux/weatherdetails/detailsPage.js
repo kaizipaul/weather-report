@@ -1,6 +1,7 @@
 /* eslint-disable no-param-reassign */
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { detailsapi, API_KEY } from '../../api/api';
+import { getOpenMeteoDaily, mergeDaily } from '../../api/openMeteo';
 
 // The next `count` hours from the current local hour, across today and tomorrow.
 export const nextHours = (forecastdays, nowEpoch, count = 24) => {
@@ -19,6 +20,8 @@ export const nextHours = (forecastdays, nowEpoch, count = 24) => {
     }));
 };
 
+export const FORECAST_DAYS = 7;
+
 // One row per forecast day. The free WeatherAPI plan returns 3 days even
 // when more are asked for, so callers render however many come back.
 export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
@@ -27,9 +30,20 @@ export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
   low: day.day.mintemp_c,
   code: day.day.condition.code,
   rain: Math.max(day.day.daily_chance_of_rain || 0, day.day.daily_chance_of_snow || 0),
+  source: 'weatherapi',
 }));
 
-export const FORECAST_DAYS = 7;
+// Tops the forecast up to FORECAST_DAYS with Open-Meteo. If that fails,
+// the WeatherAPI days still show on their own.
+const fullForecast = async (days, location) => {
+  if (days.length >= FORECAST_DAYS || location.lat === undefined) return days;
+  try {
+    const extra = await getOpenMeteoDaily(location.lat, location.lon, FORECAST_DAYS);
+    return mergeDaily(days, extra, FORECAST_DAYS);
+  } catch {
+    return days;
+  }
+};
 
 export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDetails',
   async (id) => {
@@ -57,7 +71,9 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       sunset: today.astro.sunset,
       temp_high: today.day.maxtemp_c,
       temp_low: today.day.mintemp_c,
-      daily: today.day.condition ? dailyForecast(data.forecast.forecastday) : [],
+      daily: today.day.condition
+        ? await fullForecast(dailyForecast(data.forecast.forecastday), data.location)
+        : [],
       hourly: today.hour
         ? nextHours(data.forecast.forecastday, data.location.localtime_epoch)
         : [],

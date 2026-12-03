@@ -46,6 +46,6 @@ test('maps each forecast day, using the higher of rain and snow chance', () => {
     },
   }]);
   expect(days).toEqual([{
-    date: '2026-12-03', high: 8, low: 2, code: 1213, rain: 70,
+    date: '2026-12-03', high: 8, low: 2, code: 1213, rain: 70, source: 'weatherapi',
   }]);
 });

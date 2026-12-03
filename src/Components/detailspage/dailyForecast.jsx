@@ -29,7 +29,11 @@ const DailyForecast = ({ days, current = null }) => {
       </h3>
       <ol className="daily-list">
         {days.map((day, index) => (
-          <li key={day.date} className="day">
+          <li
+            key={day.date}
+            className={`day${day.source === 'open-meteo' && days[index - 1]?.source !== 'open-meteo' ? ' source-break' : ''}`}
+            data-source={day.source}
+          >
             <span className="day-name">{dayName(day.date, index)}</span>
             <span className="day-icon">
               <WeatherIcon code={day.code} size={20} />
@@ -53,6 +57,15 @@ const DailyForecast = ({ days, current = null }) => {
           </li>
         ))}
       </ol>
+      {days.some((d) => d.source === 'open-meteo') && (
+        <p className="daily-source">
+          {'Days after '}
+          {dayName(days.filter((d) => d.source !== 'open-meteo').pop()?.date || days[0].date, 1)}
+          {' from '}
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+          , a different forecast model.
+        </p>
+      )}
     </section>
   );
 };
@@ -64,6 +77,7 @@ DailyForecast.propTypes = {
     low: PropTypes.number.isRequired,
     code: PropTypes.number,
     rain: PropTypes.number,
+    source: PropTypes.oneOf(['weatherapi', 'open-meteo']),
   })).isRequired,
   current: PropTypes.number,
 };

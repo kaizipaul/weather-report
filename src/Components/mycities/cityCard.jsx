@@ -10,7 +10,7 @@ import {
 import Odometer from '../odometer/odometer';
 import WeatherIcon, { weatherLook } from '../weathericon/weatherIcon';
 import { SortableItem, SortableHandle } from './sortable';
-import DitherWash from './ditherWash';
+import AsciiWash from './asciiWash';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 import tempGradient from '../../lib/tempScale';
@@ -56,7 +56,7 @@ const CityCard = ({
 
   return (
     <SortableItem value={String(city.id)} className={classes.join(' ')} data-tone={tone}>
-      {ready && <DitherWash code={weather.code} isDay={weather.isDay} seed={city.id} />}
+      {ready && <AsciiWash code={weather.code} isDay={weather.isDay} seed={city.id} />}
 
       {/* the whole card opens the details; the menu sits above this layer */}
       <button

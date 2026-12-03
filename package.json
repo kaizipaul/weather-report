@@ -65,7 +65,7 @@
   },
   "jest": {
     "transformIgnorePatterns": [
-      "node_modules/(?!@ui-sdk)"
+      "node_modules/(?!@ui-sdk|ascii\\.rest)"
     ],
     "moduleNameMapper": {
       "^@ui-sdk/core/.*\\.css$": "identity-obj-proxy"

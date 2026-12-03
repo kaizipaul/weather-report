@@ -19,9 +19,21 @@ export const nextHours = (forecastdays, nowEpoch, count = 24) => {
     }));
 };
 
+// One row per forecast day. The free WeatherAPI plan returns 3 days even
+// when more are asked for, so callers render however many come back.
+export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
+  date: day.date,
+  high: day.day.maxtemp_c,
+  low: day.day.mintemp_c,
+  code: day.day.condition.code,
+  rain: Math.max(day.day.daily_chance_of_rain || 0, day.day.daily_chance_of_snow || 0),
+}));
+
+export const FORECAST_DAYS = 7;
+
 export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDetails',
   async (id) => {
-    const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=2`);
+    const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=${FORECAST_DAYS}`);
     const data = await response.json();
     if (!data.location) return {};
 
@@ -45,6 +57,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       sunset: today.astro.sunset,
       temp_high: today.day.maxtemp_c,
       temp_low: today.day.mintemp_c,
+      daily: today.day.condition ? dailyForecast(data.forecast.forecastday) : [],
       hourly: today.hour
         ? nextHours(data.forecast.forecastday, data.location.localtime_epoch)
         : [],

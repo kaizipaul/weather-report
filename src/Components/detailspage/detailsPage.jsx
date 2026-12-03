@@ -13,6 +13,7 @@ import WindSpeedCard from './datacards/windSpeedCard';
 import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
+import DailyForecast from './dailyForecast';
 import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import './detailspage.css';
 
@@ -20,6 +21,7 @@ const Loading = () => (
   <div className="details" aria-busy="true" aria-label="Loading weather">
     <div className="skeleton skeleton-hero" />
     <div className="skeleton skeleton-hourly" />
+    <div className="skeleton skeleton-daily" />
     <div className="stat-grid">
       <div className="skeleton skeleton-card span-2" />
       <div className="skeleton skeleton-card" />
@@ -67,6 +69,7 @@ const WeatherDetails = ({ id }) => {
       </section>
 
       <HourlyStrip hours={current.hourly || []} />
+      <DailyForecast days={current.daily || []} current={current.temperature} />
 
       <div className="stat-grid">
         <WindSpeedCard

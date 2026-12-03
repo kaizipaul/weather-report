@@ -1,0 +1,71 @@
+import React from 'react';
+import PropTypes from 'prop-types';
+import { CalendarDays } from 'lucide-react';
+import WeatherIcon from '../weathericon/weatherIcon';
+
+const dayName = (date, index) => {
+  if (index === 0) return 'Today';
+  // dates are the city's local calendar days; read them as UTC so the
+  // viewer's own timezone can't shift them
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString(undefined, {
+    weekday: 'short', timeZone: 'UTC',
+  });
+};
+
+// One row per day. Each bar spans that day's low to high on a scale shared
+// by the whole forecast, so warmer and cooler days line up at a glance.
+const DailyForecast = ({ days, current = null }) => {
+  if (!days.length) return null;
+  const min = Math.min(...days.map((d) => d.low));
+  const max = Math.max(...days.map((d) => d.high));
+  const span = Math.max(1, max - min);
+  const at = (t) => (t - min) / span;
+
+  return (
+    <section className="card daily" aria-label={`${days.length}-day forecast`}>
+      <h3 className="stat-card-title">
+        <CalendarDays size={13} aria-hidden="true" />
+        {`${days.length}-day forecast`}
+      </h3>
+      <ol className="daily-list">
+        {days.map((day, index) => (
+          <li key={day.date} className="day">
+            <span className="day-name">{dayName(day.date, index)}</span>
+            <span className="day-icon">
+              <WeatherIcon code={day.code} size={20} />
+              <span className="day-rain">{day.rain >= 20 ? `${day.rain}%` : ''}</span>
+            </span>
+            <span className="day-low">{`${Math.round(day.low)}°`}</span>
+            <span
+              className="day-range"
+              aria-label={`Low ${Math.round(day.low)}°, high ${Math.round(day.high)}°`}
+              role="img"
+            >
+              <span
+                className="day-bar"
+                style={{ '--from': at(day.low), '--to': at(day.high) }}
+              />
+              {index === 0 && current !== null && (
+                <span className="day-now" style={{ '--at': at(current) }} title="Now" />
+              )}
+            </span>
+            <span className="day-high">{`${Math.round(day.high)}°`}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+};
+
+DailyForecast.propTypes = {
+  days: PropTypes.arrayOf(PropTypes.shape({
+    date: PropTypes.string.isRequired,
+    high: PropTypes.number.isRequired,
+    low: PropTypes.number.isRequired,
+    code: PropTypes.number,
+    rain: PropTypes.number,
+  })).isRequired,
+  current: PropTypes.number,
+};
+
+export default DailyForecast;

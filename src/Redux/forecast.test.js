@@ -1,5 +1,5 @@
 import citiesReducer, { addCity, reorderCities } from './cities/cities';
-import { nextHours } from './weatherdetails/detailsPage';
+import { dailyForecast, nextHours } from './weatherdetails/detailsPage';
 
 test('reorders saved cities and ignores unknown or partial orders', () => {
   let state;
@@ -32,4 +32,20 @@ test('takes 24 hours from the current hour across two days', () => {
   expect(hours[0].temp).toBe(15);
   expect(hours[1].time).toBe('16:00');
   expect(hours[23].time).toBe('14:00');
+});
+
+test('maps each forecast day, using the higher of rain and snow chance', () => {
+  const days = dailyForecast([{
+    date: '2026-12-03',
+    day: {
+      maxtemp_c: 8,
+      mintemp_c: 2,
+      condition: { code: 1213 },
+      daily_chance_of_rain: 10,
+      daily_chance_of_snow: 70,
+    },
+  }]);
+  expect(days).toEqual([{
+    date: '2026-12-03', high: 8, low: 2, code: 1213, rain: 70,
+  }]);
 });

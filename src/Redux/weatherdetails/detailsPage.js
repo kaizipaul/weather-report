@@ -33,6 +33,14 @@ const clockMinutes = (text) => {
   return ((Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(m[2]);
 };
 
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+// "07:41 AM" → "07:41"; null when there's no such event that day
+export const clock24 = (text) => {
+  const minutes = clockMinutes(text);
+  return Number.isNaN(minutes) ? null : hhmm(minutes);
+};
+
 // Sunrises and sunsets that fall between `from` and `to` (epochs), so the
 // hourly strip can slot them in between the hours.
 export const sunEvents = (forecastdays, from, to) => forecastdays.flatMap((day) => {
@@ -44,7 +52,7 @@ export const sunEvents = (forecastdays, from, to) => forecastdays.flatMap((day) 
     .map(({ kind, minutes }) => ({
       kind,
       epoch: midnight + minutes * 60,
-      time: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`,
+      time: hhmm(minutes),
     }))
     .filter((e) => e.epoch > from && e.epoch < to);
 });
@@ -85,6 +93,8 @@ export const FORECAST_DAYS = 7;
 
 // One row per forecast day. The free WeatherAPI plan returns 3 days even
 // when more are asked for, so callers render however many come back.
+const num = (v) => (Number.isFinite(v) ? v : null);
+
 export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
   date: day.date,
   high: day.day.maxtemp_c,
@@ -92,6 +102,23 @@ export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
   code: day.day.condition.code,
   rain: Math.max(day.day.daily_chance_of_rain || 0, day.day.daily_chance_of_snow || 0),
   source: 'weatherapi',
+  // shown when the day is opened
+  details: {
+    text: day.day.condition.text || null,
+    precip: num(day.day.totalprecip_mm),
+    wind: num(day.day.maxwind_kph),
+    uv: num(day.day.uv),
+    humidity: num(day.day.avghumidity),
+    sunrise: clock24(day.astro?.sunrise),
+    sunset: clock24(day.astro?.sunset),
+    // every third hour, for a small strip
+    hours: (day.hour || []).filter((_, h) => h % 3 === 0).map((hour) => ({
+      time: hour.time.split(' ')[1],
+      temp: hour.temp_c,
+      code: hour.condition.code,
+      isDay: hour.is_day === 1,
+    })),
+  },
 }));
 
 // Tops the forecast up to FORECAST_DAYS with Open-Meteo. If that fails,

@@ -4,16 +4,30 @@
   backdrop-filter: blur(2px);
 }
 
+/* Full height, so the top snap point can fill the screen. --drawer-expand
+   runs 0 → 1 as it rises from the lower point to the top: the corners square
+   off, the grip fades and the header clears the status bar. */
 .sheet {
+  --expand: var(--drawer-expand, 0);
+
   display: flex;
   flex-direction: column;
   width: 100%;
   max-width: var(--content-width);
-  height: calc(100dvh - 2.5rem);
+  height: 100dvh;
   margin: 0 auto;
-  border-radius: 24px 24px 0 0;
+  border-radius: calc((1 - var(--expand)) * 24px) calc((1 - var(--expand)) * 24px) 0 0;
   background: var(--bg);
   box-shadow: var(--pop-shadow);
+}
+
+/* beats ui-sdk's bottom-drawer defaults (height: fit-content; max-height: 85dvh) */
+.sheet[data-side='bottom'] {
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  gap: 0;
 }
 
 .sheet:focus-visible {
@@ -26,6 +40,7 @@
   margin: 0.6rem auto 0;
   border-radius: 999px;
   background: var(--recess);
+  opacity: calc(1 - var(--expand));
 }
 
 .sheet-header {
@@ -33,7 +48,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.5rem var(--gutter) 0.25rem;
+  padding: calc(0.5rem + var(--expand) * env(safe-area-inset-top, 0px)) var(--gutter) 0.25rem;
+}
+
+/* at the top, a hairline separates the pinned header from the details */
+.sheet[data-expanded] .sheet-header {
+  box-shadow: 0 1px 0 var(--hairline);
 }
 
 .sheet-title {

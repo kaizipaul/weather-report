@@ -278,6 +278,14 @@
   color: var(--text);
 }
 
+/* Phones: 16px text, or iOS Safari zooms the page in when the field is
+   focused. */
+@media (max-width: 1023px), (pointer: coarse) {
+  .search-field [data-slot='input'] {
+    font-size: 1rem;
+  }
+}
+
 /* phones: a quieter focus ring around the field */
 @media (max-width: 1023px) {
   .search-field:focus-within,

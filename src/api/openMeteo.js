@@ -35,6 +35,21 @@ const WMO_TO_WEATHERAPI = {
 
 export const fromWmo = (code) => WMO_TO_WEATHERAPI[code] ?? 1006;
 
+// Plain words for the WMO codes, for a day's details
+const WMO_TEXT = [
+  [[0, 1], 'Clear'], [[2], 'Partly cloudy'], [[3], 'Overcast'], [[45, 48], 'Fog'],
+  [[51, 53, 55, 56, 57], 'Drizzle'], [[61, 63, 66, 80, 81], 'Rain'], [[65, 67, 82], 'Heavy rain'],
+  [[71, 73, 77, 85], 'Snow'], [[75, 86], 'Heavy snow'], [[95, 96, 99], 'Thunderstorms'],
+];
+export const wmoText = (code) => {
+  const match = WMO_TEXT.find(([codes]) => codes.includes(code));
+  return match ? match[1] : null;
+};
+
+const at = (list, i) => (list && Number.isFinite(list[i]) ? list[i] : null);
+// "2026-12-06T07:43" → "07:43"
+const timeOf = (iso) => (typeof iso === 'string' && iso.includes('T') ? iso.split('T')[1].slice(0, 5) : null);
+
 export const parseOpenMeteoDaily = (json) => {
   const d = json && json.daily;
   if (!d || !Array.isArray(d.time)) return [];
@@ -45,6 +60,16 @@ export const parseOpenMeteoDaily = (json) => {
     code: fromWmo(d.weather_code[i]),
     rain: d.precipitation_probability_max ? (d.precipitation_probability_max[i] ?? 0) : 0,
     source: 'open-meteo',
+    details: {
+      text: wmoText(d.weather_code[i]),
+      precip: at(d.precipitation_sum, i),
+      wind: at(d.wind_speed_10m_max, i),
+      uv: at(d.uv_index_max, i),
+      humidity: null,
+      sunrise: timeOf(d.sunrise?.[i]),
+      sunset: timeOf(d.sunset?.[i]),
+      hours: [],
+    },
   })).filter((day) => Number.isFinite(day.high) && Number.isFinite(day.low));
 };
 
@@ -60,7 +85,10 @@ export async function getOpenMeteoDaily(lat, lon, days = 7) {
   const params = new URLSearchParams({
     latitude: lat,
     longitude: lon,
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    daily: [
+      'weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_probability_max',
+      'precipitation_sum', 'wind_speed_10m_max', 'uv_index_max', 'sunrise', 'sunset',
+    ].join(','),
     timezone: 'auto',
     forecast_days: String(days),
   });

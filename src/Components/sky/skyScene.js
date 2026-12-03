@@ -223,10 +223,13 @@ const SKY_FRAGMENT = /* glsl */`
 
     col = grade(clamp(col, 0.0, 1.0), uv);
 
-    // settle into the page: dimmer in the dark theme, washed paler in the
-    // light one (less now the surfaces are glass), so text over it reads
+    // settle into the page: dimmer in the dark theme. The light one keeps
+    // the day sky's colour, so the white glass stands out against it, and
+    // only pales the night enough for dark text to read
     vec3 darkTheme = mix(col * mix(1.0, 0.6, uDay * (1.0 - glow * 0.5)), uBg, 0.12);
-    vec3 lightTheme = mix(col, uBg, mix(0.5, 0.3, uDay));
+    float lift = 1.0 - max(uDay, glow);
+    vec3 dusk = mix(vec3(0.74, 0.79, 0.92), uBg, 0.2);
+    vec3 lightTheme = mix(mix(col, uBg, 0.06), dusk + col * 0.25, lift * 0.62);
     col = mix(lightTheme, darkTheme, uThemeDark);
 
     gl_FragColor = vec4(col, 1.0);

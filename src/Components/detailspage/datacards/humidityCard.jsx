@@ -15,10 +15,9 @@ const HumidityCard = ({ humidity, temperature, dewPoint = null }) => {
     <StatCard
       icon={Droplets}
       title="Humidity"
-      className="humidity-card"
+      className={`humidity-card is-${comfort.level}`}
       value={`${humidity}%`}
       sub={comfort.label}
-      subTone={comfort.tone}
       note={`The dew point is ${Math.round(exact)}° right now.`}
     >
       <Meter value={humidity} className="humidity-meter" aria-label="Humidity">

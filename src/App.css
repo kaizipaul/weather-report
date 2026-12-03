@@ -32,6 +32,7 @@
   --accent: #fc4c01;
   --accent-soft: light-dark(#ffe9df, #3a1a0c);
   --danger: light-dark(#d92d20, #ff6b5e);
+  --fair: light-dark(#16a34a, #4ade80);
   --wx-sun: light-dark(#e8890c, #fbbf24);
   --wx-moon: light-dark(#6366f1, #a5b4fc);
   --wx-rain: light-dark(#2563eb, #60a5fa);

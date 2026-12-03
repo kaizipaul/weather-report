@@ -9,16 +9,17 @@ export const dewPointOf = (tempC, humidity) => {
 
 // How the air feels at a given dew point (°C). Dew point, unlike relative
 // humidity, doesn't depend on temperature, so it tracks comfort well.
+// [below °C, label, tone (shared text colours), level (this card's own colour)]
 const LEVELS = [
-  [10, 'Dry', 'dry'],
-  [16, 'Comfortable', 'ok'],
-  [18, 'Sticky', 'humid'],
-  [21, 'Muggy', 'humid'],
-  [24, 'Oppressive', 'harsh'],
-  [Infinity, 'Miserable', 'harsh'],
+  [10, 'Dry', 'dry', 'dry'],
+  [16, 'Comfortable', 'ok', 'comfortable'],
+  [18, 'Sticky', 'humid', 'sticky'],
+  [21, 'Muggy', 'humid', 'muggy'],
+  [24, 'Oppressive', 'harsh', 'oppressive'],
+  [Infinity, 'Miserable', 'harsh', 'miserable'],
 ];
 
 export const comfortOf = (dewPoint) => {
-  const [, label, tone] = LEVELS.find(([below]) => Math.round(dewPoint) < below);
-  return { label, tone };
+  const [, label, tone, level] = LEVELS.find(([below]) => Math.round(dewPoint) < below);
+  return { label, tone, level };
 };

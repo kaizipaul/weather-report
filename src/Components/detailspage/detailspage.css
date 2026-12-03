@@ -346,6 +346,39 @@
   transition: width 0.7s var(--ease-out);
 }
 
+/* each comfort level has its own colour, shared by the label and the bar;
+   the two harshest also wash the tile, so they read from across the grid */
+.humidity-card { --comfort: var(--glyph); }
+.humidity-card.is-dry { --comfort: var(--wx-sun); }
+.humidity-card.is-comfortable { --comfort: var(--fair); }
+.humidity-card.is-sticky { --comfort: var(--wx-snow); }
+.humidity-card.is-muggy { --comfort: var(--wx-rain); }
+.humidity-card.is-oppressive { --comfort: var(--accent); }
+.humidity-card.is-miserable { --comfort: var(--danger); }
+
+.humidity-card .tile-sub {
+  color: color-mix(in srgb, var(--comfort) 85%, var(--text-strong));
+}
+
+.humidity-card .meter-fill {
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--comfort) 55%, transparent),
+      var(--comfort)
+    );
+}
+
+.humidity-card:is(.is-oppressive, .is-miserable) {
+  background:
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--comfort) 12%, transparent),
+      transparent 65%
+    ),
+    var(--surface);
+}
+
 /* ---------- Loading ---------- */
 .skeleton-hero {
   height: 12rem;

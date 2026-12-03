@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { Sunrise, Sunset } from 'lucide-react';
 import StatCard from './genericCard';
 import useNow from '../../../hooks/useNow';
+import useIntro from '../../../hooks/useIntro';
 import {
   DAY, formatMinutes, formatSpan, sunPath, toMinutes,
 } from './sunPath';
@@ -23,9 +24,21 @@ const SunCard = ({
   const clock = useNow(10000);
   const fetchedMinutes = toMinutes(localTime.split(' ').pop());
   const elapsed = fetchedAt ? Math.max(0, clock - fetchedAt) / 60000 : 0;
+  const intro = useIntro(1400);
+  const live = fetchedMinutes + elapsed;
+  // On first appearance the sun glides along the curve from sunrise (or
+  // from midnight, before sunrise) to where it is now.
+  const sunriseAt = sunPath({ sunrise, sunset, now: 0 }).rise;
+  const liveOfDay = ((live % DAY) + DAY) % DAY;
+  const from = !Number.isNaN(sunriseAt) && liveOfDay >= sunriseAt ? sunriseAt : 0;
+  const shown = intro < 1 && !Number.isNaN(live) ? from + (liveOfDay - from) * intro : live;
   const sun = sunPath({
-    sunrise, sunset, now: fetchedMinutes + elapsed, sunUp,
+    sunrise, sunset, now: shown, sunUp,
   });
+  // the header and note always describe the real time
+  const real = intro < 1 ? sunPath({
+    sunrise, sunset, now: live, sunUp,
+  }) : sun;
 
   const points = Array.from({ length: 97 }, (_, i) => {
     const t = (i / 96) * DAY;
@@ -36,16 +49,16 @@ const SunCard = ({
   const nowX = hasNow ? xOf(sun.now) : 0;
   const nowY = hasNow ? yOf(sun.height(sun.now)) : 0;
 
-  const nextIsSet = sun.next?.event === 'sunset';
+  const nextIsSet = real.next?.event === 'sunset';
   let value = sunUp ? 'Up all day' : 'Down all day';
   let note = 'No sunrise or sunset today.';
-  if (sun.next) {
-    value = formatMinutes(sun.next.time);
-    note = `${nextIsSet ? 'Sets' : 'Rises'} in ${formatSpan(sun.next.in)} · ${formatSpan(sun.daylight)} of daylight`;
+  if (real.next) {
+    value = formatMinutes(real.next.time);
+    note = `${nextIsSet ? 'Sets' : 'Rises'} in ${formatSpan(real.next.in)} · ${formatSpan(real.daylight)} of daylight`;
   }
-  const label = sun.polar
+  const label = real.polar
     ? `Sun path: ${value.toLowerCase()}.`
-    : `Sun path: sunrise ${formatMinutes(sun.rise)}, sunset ${formatMinutes(sun.set)}${hasNow ? `, now ${formatMinutes(sun.now)}, sun ${sun.up ? 'up' : 'down'}` : ''}.`;
+    : `Sun path: sunrise ${formatMinutes(real.rise)}, sunset ${formatMinutes(real.set)}${hasNow ? `, now ${formatMinutes(real.now)}, sun ${real.up ? 'up' : 'down'}` : ''}.`;
 
   return (
     <StatCard

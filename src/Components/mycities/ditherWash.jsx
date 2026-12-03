@@ -15,7 +15,7 @@ const BAYER = [
   63, 31, 55, 23, 61, 29, 53, 21,
 ].map((v) => (v + 0.5) / 64);
 
-const CELL = 3; // CSS px per dither pixel
+const CELL = 2; // CSS px per dither pixel
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 

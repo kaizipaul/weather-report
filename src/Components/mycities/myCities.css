@@ -211,8 +211,8 @@
 
 /* the weather wash, as a low-res ordered dither drawn on a canvas */
 .dither-wash {
-  --dither-tint-alpha: 0.3;
-  --dither-hard-alpha: 0.55;
+  --dither-tint-alpha: 0.4;
+  --dither-hard-alpha: 0.6;
   --dither-wash: 0.75;
 
   position: absolute;

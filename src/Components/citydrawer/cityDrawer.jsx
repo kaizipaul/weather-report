@@ -31,9 +31,20 @@ export const CityPanel = ({ city }) => (
 
 CityPanel.propTypes = { city: cityShape.isRequired };
 
+// The sheet opens just short of the top. Scrolling the details up first lifts
+// it to full screen, where it sticks; scrolling back to the top and pulling
+// down lowers it again, and a further pull (or the X) closes it.
+const SNAP_POINTS = [0.93, 1];
+
 // Phone and tablet: details open in a bottom sheet.
 const CityDrawer = ({ city = null, onClose }) => (
-  <Drawer open={city !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+  <Drawer
+    open={city !== null}
+    onOpenChange={(open) => { if (!open) onClose(); }}
+    snapPoints={SNAP_POINTS}
+    defaultSnapPoint={SNAP_POINTS[0]}
+    expandOnScroll
+  >
     <DrawerBackdrop className="sheet-backdrop" />
     <DrawerContent className="sheet" initialFocus="content">
       <div className="sheet-grip" aria-hidden="true" />

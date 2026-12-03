@@ -12,7 +12,8 @@ import { WiHumidity } from 'react-icons/wi';
 import convertTo24 from './timeConversion';
 import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
-import { getWeatherDetails, initialState } from '../../Redux/weatherdetails/detailsPage';
+import Odometer from '../odometer/odometer';
+import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import './detailspage.css';
 
 const Loading = () => (
@@ -29,51 +30,50 @@ const Loading = () => (
 );
 
 const WeatherDetails = ({ id }) => {
-  const details = useSelector((state) => state.details);
+  const { id: loadedId, data: details, status } = useSelector((state) => state.details);
   const dispatch = useDispatch();
 
   useEffect(() => {
     if (id) dispatch(getWeatherDetails(id));
   }, [dispatch, id]);
 
-  if (details === initialState) return <Loading />;
-  if (!details.name) {
-    return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;
+  const current = loadedId === String(id) ? details : null;
+  if (!current) {
+    if (status === 'error' && loadedId === String(id)) {
+      return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;
+    }
+    return <Loading />;
   }
 
-  const sunUp = details.is_sun_up === 1;
+  const sunUp = current.is_sun_up === 1;
+  const temp = Math.round(current.temperature);
+  const feels = Math.round(current.heatindex);
 
   return (
     <div className="details">
       <section className="hero">
-        <h2 className="city-heading">{details.name}</h2>
+        <h2 className="city-heading">{current.name}</h2>
         <p className="temperature-main">
-          {Math.round(details.temperature)}
-          <span className="deg">°</span>
+          <Odometer value={current.temperature} suffix="°" />
         </p>
-        <p className="conditions">{details.conditions}</p>
-        <p className="hi-lo muted">
-          {`H: ${Math.round(details.temp_high)}°  ·  L: ${Math.round(details.temp_low)}°`}
+        <p className="conditions">{current.conditions}</p>
+        <p className="hi-lo">
+          {`H ${Math.round(current.temp_high)}°  ·  L ${Math.round(current.temp_low)}°`}
         </p>
       </section>
 
       <div className="stat-grid">
         <WindSpeedCard
-          speed={details.wind}
-          gusts={details.gusts}
-          degree={details.wind_deg}
-          direction={details.wind_dir}
+          speed={current.wind}
+          gusts={current.gusts}
+          degree={current.wind_deg}
+          direction={current.wind_dir}
         />
 
         <StatCard icon={PiThermometerHotDuotone} title="Feels like">
-          <span className="stat-value">
-            {Math.round(details.heatindex)}
-            °
-          </span>
+          <span className="stat-value"><Odometer value={feels} suffix="°" /></span>
           <p className="stat-note">
-            {Math.round(details.heatindex) === Math.round(details.temperature)
-              ? 'Same as the actual temperature.'
-              : `Actual temperature is ${Math.round(details.temperature)}°.`}
+            {feels === temp ? 'Same as the actual temperature.' : `Actual temperature is ${temp}°.`}
           </p>
         </StatCard>
 
@@ -81,31 +81,31 @@ const WeatherDetails = ({ id }) => {
           icon={sunUp ? BsFillSunsetFill : BsFillSunriseFill}
           title={sunUp ? 'Sunset' : 'Sunrise'}
         >
-          <span className="stat-value">
-            {convertTo24(sunUp ? details.sunset : details.sunrise)}
+          <span className="stat-value mono">
+            {convertTo24(sunUp ? current.sunset : current.sunrise)}
           </span>
           <p className="stat-note">
-            {`${sunUp ? 'Sunrise' : 'Sunset'}: ${convertTo24(sunUp ? details.sunrise : details.sunset)}`}
+            {`${sunUp ? 'Sunrise' : 'Sunset'} ${convertTo24(sunUp ? current.sunrise : current.sunset)}`}
           </p>
         </StatCard>
 
         <StatCard icon={FaEye} title="Visibility">
           <span className="stat-value">
-            {details.visibility}
+            {current.visibility}
             <span className="stat-suffix">km</span>
           </span>
         </StatCard>
 
         <StatCard icon={FaDroplet} title="Precipitation">
           <span className="stat-value">
-            {details.precipitation}
+            {current.precipitation}
             <span className="stat-suffix">mm</span>
           </span>
           <p className="stat-note">In the last hour.</p>
         </StatCard>
 
-        <StatCard icon={WiHumidity} title="Humidity" className="span-2">
-          <Meter value={details.humidity} className="humidity-meter" aria-label="Humidity">
+        <StatCard icon={WiHumidity} title="Humidity" className="span-2 humidity-card">
+          <Meter value={current.humidity} className="humidity-meter" aria-label="Humidity">
             <MeterValue className="stat-value" />
             <MeterTrack className="meter-track">
               <MeterIndicator className="meter-fill" />

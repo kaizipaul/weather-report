@@ -1,5 +1,5 @@
 .site-footer {
-  border-top: 1px solid var(--border);
+  box-shadow: 0 -1px 0 var(--hairline);
   color: var(--text-muted);
   font-size: 0.875rem;
 }
@@ -16,9 +16,15 @@
 .footer-sep {
   align-self: stretch;
   width: 1px;
-  background: var(--border);
+  background: var(--hairline);
 }
 
 .site-footer a {
   text-underline-offset: 3px;
+}
+
+@media (min-width: 1024px) {
+  .site-footer {
+    display: none;
+  }
 }

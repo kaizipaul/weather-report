@@ -1,5 +1,5 @@
 import './navbar.css';
-import React, { useSyncExternalStore } from 'react';
+import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
   Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
@@ -9,12 +9,7 @@ import { BsSunFill, BsMoonStarsFill } from 'react-icons/bs';
 import { FiMenu, FiStar, FiSearch } from 'react-icons/fi';
 import { FaGithub } from 'react-icons/fa6';
 import colorScheme from '../../lib/colorScheme';
-
-const useColorScheme = () => useSyncExternalStore(
-  colorScheme.subscribe,
-  colorScheme.get,
-  colorScheme.get,
-);
+import useColorScheme from '../../lib/useColorScheme';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
@@ -36,7 +31,7 @@ const NavBar = () => {
           <MenuTrigger className="icon-button" aria-label="Open menu">
             <FiMenu aria-hidden="true" />
           </MenuTrigger>
-          <MenuContent className="nav-menu">
+          <MenuContent className="pop-menu">
             <MenuItem render={<NavLink to="/" />}>
               <FiStar aria-hidden="true" />
               My Cities

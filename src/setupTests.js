@@ -8,3 +8,12 @@ import '@testing-library/jest-dom';
 if (typeof performance.getEntriesByType !== 'function') {
   performance.getEntriesByType = () => [];
 }
+
+if (typeof window.matchMedia !== 'function') {
+  window.matchMedia = (query) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+}

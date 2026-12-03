@@ -15,7 +15,8 @@
           "apply",
           "variants",
           "responsive",
-          "screen"
+          "screen",
+          "container"
         ]
       }
     ],
@@ -27,7 +28,8 @@
           "apply",
           "variants",
           "responsive",
-          "screen"
+          "screen",
+          "container"
         ]
       }
     ],
@@ -36,7 +38,9 @@
         "font-display",
         "color-scheme",
         "min-height",
-        "font-size"
+        "font-size",
+        "container-type",
+        "height"
       ]
     },
     "unit-no-unknown": [
@@ -52,6 +56,14 @@
       {
         "ignoreKeywords": [
           "srgb"
+        ]
+      }
+    ],
+    "property-no-unknown": [
+      true,
+      {
+        "ignoreProperties": [
+          "container-type"
         ]
       }
     ]

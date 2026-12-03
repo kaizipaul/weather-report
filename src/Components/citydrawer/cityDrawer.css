@@ -1,6 +1,7 @@
 /* ---------- Details sheet (ui-sdk Drawer) ---------- */
 .sheet-backdrop {
-  background: rgb(0 0 0 / 45%);
+  background: rgb(0 0 0 / 40%);
+  backdrop-filter: blur(2px);
 }
 
 .sheet {
@@ -10,9 +11,9 @@
   max-width: var(--content-width);
   height: calc(100dvh - 2.5rem);
   margin: 0 auto;
-  border-radius: 20px 20px 0 0;
+  border-radius: 24px 24px 0 0;
   background: var(--bg);
-  box-shadow: 0 -10px 40px rgb(0 0 0 / 25%);
+  box-shadow: var(--pop-shadow);
 }
 
 .sheet:focus-visible {
@@ -20,11 +21,11 @@
 }
 
 .sheet-grip {
-  width: 2.5rem;
+  width: 2.25rem;
   height: 5px;
   margin: 0.6rem auto 0;
   border-radius: 999px;
-  background: var(--border);
+  background: var(--recess);
 }
 
 .sheet-header {
@@ -40,9 +41,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.9rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-muted);
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .sheet-scroll {
@@ -53,34 +60,46 @@
   padding: 0 var(--gutter) 2rem;
 }
 
-.sheet-actions {
+/* ---------- Desktop panel ---------- */
+.city-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.125rem 1.25rem;
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: var(--ring);
+  animation: panel-in 0.35s var(--ease-out);
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+.panel-header {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.pill-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  height: 2.25rem;
-  padding: 0 0.9rem;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--text);
-  color: var(--bg);
-  font-size: 0.875rem;
-  font-weight: 600;
-  cursor: pointer;
+.panel-place {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.pill-button.is-saved {
-  background: transparent;
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.pill-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.panel-empty {
+  display: grid;
+  place-items: center;
+  min-height: 20rem;
+  border-radius: 20px;
+  box-shadow: var(--ring);
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.8125rem;
 }

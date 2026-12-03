@@ -23,7 +23,7 @@ Reading.propTypes = {
 const WindSpeedCard = ({
   speed, gusts, degree, direction,
 }) => (
-  <StatCard icon={PiWind} title="Wind" className="span-2">
+  <StatCard icon={PiWind} title="Wind" className="span-2 wind-card">
     <div className="wind-layout">
       <div className="wind-readings">
         <Reading value={Math.round(speed)} unit="km/h" label="Wind" />

@@ -1,0 +1,192 @@
+.sidebar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    height: 100dvh;
+    padding: 1.25rem 0.875rem 1rem 1.25rem;
+    box-shadow: 1px 0 0 var(--hairline);
+    overflow-y: auto;
+  }
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+.brand-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.sidebar-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0 0.5rem 0.125rem;
+}
+
+.count {
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+}
+
+/* Hook rail: a faint dashed line along the list, and an accent hook
+   that curls into the active item (Rare UI hook sidebar pattern). */
+.rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background-image: repeating-linear-gradient(to top, transparent 0 2px, var(--hairline) 2px 4px);
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem 0.3rem 1.25rem;
+  border-radius: var(--radius-xs);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.rail-item:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.rail-item::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  bottom: 50%;
+  width: 10px;
+  height: 0;
+  border-left: 1px dashed var(--accent);
+  border-bottom: 1px dashed var(--accent);
+  border-bottom-left-radius: 6px;
+  opacity: 0;
+  transition: height 0.35s var(--ease-swift), opacity 0.2s;
+}
+
+.rail-item.is-active {
+  color: var(--text-strong);
+  font-weight: 500;
+}
+
+.rail-item.is-active::before {
+  height: 50%;
+  opacity: 1;
+}
+
+.rail-city-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-city-temp {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.sidebar-cities {
+  min-height: 0;
+}
+
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: auto;
+}
+
+/* ui-sdk SegmentedControl: recessed track, raised sliding thumb */
+.theme-control {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--recess);
+}
+
+.theme-control [data-slot='segmented-control-item'] {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--glyph);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.theme-control [data-slot='segmented-control-item'][data-checked] {
+  color: var(--text-strong);
+}
+
+.theme-indicator {
+  position: absolute;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--lift);
+  transition: left 0.35s var(--spring), width 0.35s var(--spring);
+}
+
+.sidebar-credits {
+  padding-left: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.sidebar-credits a {
+  text-decoration: none;
+}
+
+.sidebar-credits a:hover {
+  color: var(--text);
+}

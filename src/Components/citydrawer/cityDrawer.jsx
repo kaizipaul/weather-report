@@ -1,66 +1,52 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { useDispatch, useSelector } from 'react-redux';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
-import { Button } from '@ui-sdk/react/button';
-import { FiX, FiPlus, FiCheck } from 'react-icons/fi';
+import { FiX } from 'react-icons/fi';
 import WeatherDetails from '../detailspage/detailsPage';
-import { addCity, removeCity } from '../../Redux/cities/cities';
+import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
 
-// Bottom sheet with a city's full details, plus a button to
-// save it to (or remove it from) My Cities.
-const CityDrawer = ({ city = null, onClose }) => {
-  const dispatch = useDispatch();
-  const saved = useSelector((state) => (
-    city ? state.cities.items.some((c) => c.id === city.id) : false
-  ));
+const placeOf = (city) => [city.name, city.country].filter(Boolean).join(', ');
 
-  const toggleSaved = () => {
-    if (!city) return;
-    dispatch(saved ? removeCity(city.id) : addCity(city));
-  };
+// Desktop: details sit in a panel beside the list.
+export const CityPanel = ({ city }) => (
+  <section className="city-panel" aria-label={`Weather for ${city.name}`}>
+    <header className="panel-header">
+      <p className="eyebrow panel-place">{placeOf(city)}</p>
+      <SaveCityButton city={city} />
+    </header>
+    <WeatherDetails id={city.id} />
+  </section>
+);
 
-  return (
-    <Drawer open={city !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DrawerBackdrop className="sheet-backdrop" />
-      <DrawerContent className="sheet" initialFocus="content">
-        <div className="sheet-grip" aria-hidden="true" />
-        <div className="sheet-header">
-          <DrawerTitle className="sheet-title">
-            {city ? [city.name, city.country].filter(Boolean).join(', ') : ''}
-          </DrawerTitle>
-          <div className="sheet-actions">
-            <Button
-              className={`pill-button${saved ? ' is-saved' : ''}`}
-              aria-pressed={saved}
-              onClick={toggleSaved}
-            >
-              {saved ? <FiCheck aria-hidden="true" /> : <FiPlus aria-hidden="true" />}
-              {saved ? 'In My Cities' : 'Add to My Cities'}
-            </Button>
-            <DrawerClose className="icon-button" aria-label="Close">
-              <FiX aria-hidden="true" />
-            </DrawerClose>
-          </div>
+CityPanel.propTypes = { city: cityShape.isRequired };
+
+// Phone and tablet: details open in a bottom sheet.
+const CityDrawer = ({ city = null, onClose }) => (
+  <Drawer open={city !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
+    <DrawerBackdrop className="sheet-backdrop" />
+    <DrawerContent className="sheet" initialFocus="content">
+      <div className="sheet-grip" aria-hidden="true" />
+      <div className="sheet-header">
+        <DrawerTitle className="sheet-title">{city ? placeOf(city) : ''}</DrawerTitle>
+        <div className="sheet-actions">
+          {city && <SaveCityButton city={city} />}
+          <DrawerClose className="icon-button" aria-label="Close">
+            <FiX aria-hidden="true" />
+          </DrawerClose>
         </div>
-        <div className="sheet-scroll">
-          {city && <WeatherDetails id={city.id} />}
-        </div>
-      </DrawerContent>
-    </Drawer>
-  );
-};
+      </div>
+      <div className="sheet-scroll">
+        {city && <WeatherDetails id={city.id} />}
+      </div>
+    </DrawerContent>
+  </Drawer>
+);
 
 CityDrawer.propTypes = {
-  city: PropTypes.shape({
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    name: PropTypes.string.isRequired,
-    region: PropTypes.string,
-    country: PropTypes.string,
-  }),
+  city: cityShape,
   onClose: PropTypes.func.isRequired,
 };
 

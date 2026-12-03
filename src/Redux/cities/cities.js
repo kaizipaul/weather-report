@@ -66,10 +66,14 @@ export const citiesSlice = createSlice({
         state.weather[action.meta.arg] = { ...prev, status: 'loading' };
       })
       .addCase(getCityWeather.fulfilled, (state, action) => {
-        state.weather[action.meta.arg] = { ...action.payload, status: 'ready' };
+        state.weather[action.meta.arg] = {
+          ...action.payload, status: 'ready', updatedAt: Date.now(),
+        };
       })
       .addCase(getCityWeather.rejected, (state, action) => {
-        state.weather[action.meta.arg] = { status: 'error' };
+        // keep the last good reading if a refresh fails
+        const prev = state.weather[action.meta.arg];
+        state.weather[action.meta.arg] = { ...prev, status: 'error' };
       });
   },
 });

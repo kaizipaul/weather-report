@@ -1,34 +1,43 @@
-/* ---------- Search field ---------- */
+/* ---------- Search field (ui-sdk InputGroup) ---------- */
 .search-field {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0 0.5rem 0 0.9rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  max-width: 40rem;
+  height: auto;
+  padding: 0 0.4rem 0 0.9rem;
+  border: 0;
+  border-radius: 14px;
   background: var(--surface);
-  box-shadow: var(--shadow);
+  box-shadow: var(--lift);
+  transition: box-shadow 0.2s, background-color 0.2s;
 }
 
-.search-field:focus-within {
-  border-color: var(--accent);
-  outline: 3px solid color-mix(in srgb, var(--accent) 20%, transparent);
+.search-field:focus-within,
+.search-field:has(:focus-visible) {
+  outline: none;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px var(--accent-soft);
 }
 
 .search-icon {
-  color: var(--text-muted);
+  color: var(--glyph);
 }
 
 .search-field [data-slot='input'] {
   flex: 1;
   min-width: 0;
-  height: 2.9rem;
+  height: 2.75rem;
   border: 0;
   outline: 0;
   background: transparent;
   box-shadow: none;
-  font-size: 1rem;
-  color: var(--text);
+  font-size: 0.9375rem;
+  color: var(--text-strong);
+}
+
+.search-field [data-slot='input']::placeholder {
+  color: var(--text-muted);
 }
 
 .search-field [data-slot='input']::-webkit-search-cancel-button {
@@ -38,12 +47,18 @@
 .search-clear {
   display: inline-grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border: 0;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--recess);
+  color: var(--glyph);
   cursor: pointer;
+  transition: scale 0.2s var(--spring);
+}
+
+.search-clear:active {
+  scale: 0.88;
 }
 
 /* ---------- Results ---------- */
@@ -53,33 +68,36 @@
 
 .search-hint {
   padding: 0.5rem 0.25rem;
+  font-size: 0.875rem;
 }
 
 .result-list {
   padding: 0.25rem;
 }
 
-.result-list li + li {
-  border-top: 1px solid var(--border);
-}
-
 .result {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.75rem;
   width: 100%;
-  padding: 0.8rem 0.75rem;
+  padding: 0.65rem 0.65rem;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
 
 .result:hover,
 .result:focus-visible {
-  background: var(--surface-2);
+  background: var(--surface-raised);
   outline: none;
+}
+
+.result.is-selected {
+  background: var(--surface-raised);
+  box-shadow: var(--lift);
 }
 
 .result-icon {
@@ -91,10 +109,40 @@
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+}
+
+.result-text .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .result-name {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 600;
+  color: var(--text-strong);
+}
+
+.result-chevron {
+  color: var(--glyph);
+}
+
+.saved-tag {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+@media (min-width: 1024px) {
+  .search-split {
+    margin-top: 1rem;
+  }
+
+  .search-split .results {
+    margin-top: 0;
+  }
 }

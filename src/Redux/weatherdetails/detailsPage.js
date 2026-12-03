@@ -1,3 +1,4 @@
+/* eslint-disable no-param-reassign */
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { detailsapi, API_KEY } from '../../api/api';
 
@@ -33,17 +34,37 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
     return {}; // Returning an empty object for now
   });
 
-export const initialState = {};
+// `data` stays in place while a refresh for the same city runs, so the
+// page updates in place instead of flashing a skeleton.
+export const initialState = {
+  id: null, data: null, status: 'idle', updatedAt: null,
+};
 
 export const detailsSlice = createSlice({
   name: 'details',
   initialState,
   reducers: {},
   extraReducers: (builder) => {
-    builder.addCase(getWeatherDetails.pending, () => initialState);
-    builder.addCase(getWeatherDetails.fulfilled, (state, action) => action.payload);
+    builder
+      .addCase(getWeatherDetails.pending, (state, action) => {
+        const id = String(action.meta.arg);
+        if (state.id !== id) {
+          state.id = id;
+          state.data = null;
+        }
+        state.status = 'loading';
+      })
+      .addCase(getWeatherDetails.fulfilled, (state, action) => {
+        if (state.id !== String(action.meta.arg)) return;
+        state.data = action.payload.name ? action.payload : null;
+        state.status = action.payload.name ? 'ready' : 'error';
+        state.updatedAt = Date.now();
+      })
+      .addCase(getWeatherDetails.rejected, (state, action) => {
+        if (state.id !== String(action.meta.arg)) return;
+        state.status = 'error';
+      });
   },
 });
 
-// export const { addtolist, removefromlist } = detailsSlice.actions;
 export default detailsSlice.reducer;

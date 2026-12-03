@@ -61,6 +61,7 @@ const DitherWash = ({ code, isDay = true, seed = 1 }) => {
       const tintAlpha = Number(style.getPropertyValue('--dither-tint-alpha')) || 0.3;
       const deepAlpha = Number(style.getPropertyValue('--dither-deep-alpha')) || 0.55;
       const hardAlpha = Number(style.getPropertyValue('--dither-hard-alpha')) || 0.55;
+      const brightAlpha = Number(style.getPropertyValue('--dither-bright-alpha')) || 0.9;
       const washMax = Number(style.getPropertyValue('--dither-wash')) || 0.6;
       // keep rain and stars off the card's bottom row
       const row = canvas.parentElement.querySelector('.city-card-bottom');
@@ -78,7 +79,10 @@ const DitherWash = ({ code, isDay = true, seed = 1 }) => {
           const at = y * w + x;
           let px = null;
           let alpha = 0;
-          if (tint && scene.hard[at]) {
+          if (tint && scene.bright[at]) {
+            px = tint;
+            alpha = brightAlpha;
+          } else if (tint && scene.hard[at]) {
             px = tint;
             alpha = hardAlpha;
           } else if (tint && scene.soft[at] * 2 - 1 > t) {

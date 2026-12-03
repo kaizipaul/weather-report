@@ -214,6 +214,7 @@
   --dither-tint-alpha: 0.14;
   --dither-deep-alpha: 0.34;
   --dither-hard-alpha: 0.55;
+  --dither-bright-alpha: 0.95;
   --dither-wash: 0.75;
 
   position: absolute;

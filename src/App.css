@@ -1,40 +1,398 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@100..900&display=swap');
-
-@font-face {
-  font-family: 'MonaSpace Neon';
-  src:
-    local('MonaSpace Neon Regular'),
-    url('./fonts/MonaspaceNeon-Regular.woff') format('woff');
+/* ---------- Color scheme (set by ui-sdk Preferences on <html>) ---------- */
+:root,
+[data-color-scheme='system'] {
+  color-scheme: light dark;
 }
 
-@font-face {
-  font-family: 'MonaSpace Neon Bold';
-  src:
-    local('MonaSpace Neon bold'),
-    url('./fonts/MonaspaceNeon-Bold.woff') format('woff');
+[data-color-scheme='light'] {
+  color-scheme: light;
 }
 
-* {
+[data-color-scheme='dark'] {
+  color-scheme: dark;
+}
+
+/*
+  Design tokens, following Rare UI's design language (rareui.com):
+  neutral greys with a single orange accent, surfaces separated by tone
+  and a soft "lift" shadow rather than borders, hairlines drawn as 1px
+  ring shadows, 50% foreground for secondary text, and springy motion
+  that respects prefers-reduced-motion.
+*/
+:root {
+  --bg: light-dark(#fff, #000);
+  --surface: light-dark(#f4f4f9, #171717);
+  --surface-raised: light-dark(#fafafd, #262626);
+  --recess: light-dark(#e7e7ef, #1b1b1b);
+  --text: light-dark(#3a3a3a, #ebebeb);
+  --text-strong: light-dark(#0a0a0a, #fff);
+  --text-muted: light-dark(rgb(58 58 58 / 55%), rgb(235 235 235 / 55%));
+  --glyph: light-dark(#868593, #9b9aa7);
+  --hairline: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+  --accent: #fc4c01;
+  --accent-soft: light-dark(#ffe9df, #3a1a0c);
+  --danger: light-dark(#d92d20, #ff6b5e);
+  --wx-sun: light-dark(#e8890c, #fbbf24);
+  --wx-moon: light-dark(#6366f1, #a5b4fc);
+  --wx-rain: light-dark(#2563eb, #60a5fa);
+  --wx-snow: light-dark(#0891b2, #67e8f9);
+  --wx-storm: light-dark(#7c3aed, #c4b5fd);
+  --night-wash: light-dark(#ececf6, #10121a);
+  --focus: #868593;
+
+  /* rare ui "lift": two soft drops plus a top inner highlight */
+  --lift:
+    0 0.5px 1px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 35%)),
+    0 1px 3px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 25%)),
+    inset 0 0.5px 0 light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 7%));
+  --ring: 0 0 0 1px var(--hairline);
+  --pop-shadow:
+    0 0 0 1px var(--hairline),
+    0 12px 32px -12px light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 70%));
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-swift: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --radius-xs: 8px;
+  --gutter: 1rem;
+  --content-width: 720px;
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', menlo, monospace;
+  --font-display: var(--font-mono);
+
+  /* Map ui-sdk component tokens onto ours */
+  --ui-background: var(--surface-raised);
+  --ui-foreground: var(--text);
+  --ui-muted: var(--surface);
+  --ui-muted-foreground: var(--text-muted);
+  --ui-border: var(--hairline);
+  --ui-radius: var(--radius-sm);
+  --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
+  --ui-font-size: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --gutter: 1.5rem;
+  }
+}
+
+/* ---------- Base ---------- */
+*,
+*::before,
+*::after {
   box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
   list-style: none;
 }
 
+html,
 body {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    'Inter Tight',
-    'Roboto',
-    'Oxygen',
-    'Ubuntu',
-    'Cantarell',
-    'Fira Sans',
-    'Droid Sans',
-    'Helvetica Neue',
-    sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  flex-shrink: 0;
+}
+
+/* lucide icons size with the text around them unless given a size */
+svg.lucide:not(.wx-icon) {
+  width: 1.1em;
+  height: 1.1em;
+  stroke-width: 1.75;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* ---------- App shell ---------- */
+.app-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 1.5rem var(--gutter) 2.5rem;
+}
+
+/* Dense desktop: sidebar + full-width workspace */
+@media (min-width: 1024px) {
+  :root {
+    --gutter: 1.75rem;
+  }
+
+  body {
+    font-size: 0.875rem;
+  }
+
+  .app-shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    flex-direction: row;
+  }
+
+  .app-main {
+    max-width: 1680px;
+    padding: 1.25rem var(--gutter) 2rem;
+  }
+
+  .page-title {
+    font-size: 1.375rem;
+  }
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.5rem, 5vw, 1.875rem);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+  margin-bottom: 1rem;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* Shared surface: tone + lift, no border */
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--lift);
+  padding: 1rem;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--glyph);
+  cursor: pointer;
+  font-size: 1.05rem;
+  transition: background-color 0.2s, color 0.2s, scale 0.2s var(--spring);
+}
+
+.icon-button:hover {
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.icon-button:active {
+  scale: 0.92;
+}
+
+:is(.icon-button, a, button):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Pill buttons: raised surface with lift, accent when primary */
+.pill-button,
+.pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.125rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--ring), var(--lift);
+  color: var(--text-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.2s, scale 0.2s var(--spring);
+}
+
+.pill-button:hover,
+.pill-link:hover {
+  background: var(--surface);
+}
+
+.pill-button:active,
+.pill-link:active {
+  scale: 0.96;
+}
+
+.pill-button.is-compact {
+  height: 2rem;
+  padding: 0 0.75rem 0 0.625rem;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+}
+
+.pill-button.is-primary {
+  background: var(--accent);
+  box-shadow: var(--lift);
+  color: #fff;
+}
+
+.pill-button.is-primary:hover {
+  background: color-mix(in srgb, var(--accent) 90%, #000);
+}
+
+.pill-button[data-pending] svg {
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* Popover menus (ui-sdk Menu) */
+.pop-menu {
+  min-width: 12rem;
+  padding: 0.3rem;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: var(--pop-shadow);
+  font-size: 0.8125rem;
+  transform-origin: var(--transform-origin, top);
+  transition: opacity 0.15s, scale 0.2s var(--ease-out);
+}
+
+.pop-menu[data-starting-style],
+.pop-menu[data-ending-style] {
+  opacity: 0;
+  scale: 0.96;
+}
+
+.pop-menu [data-slot='menu-item'] {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pop-menu [data-slot='menu-item'] svg {
+  color: var(--glyph);
+}
+
+.pop-menu [data-slot='menu-item'][data-highlighted] {
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.pop-menu [data-slot='menu-item'].active {
+  color: var(--accent);
+}
+
+.pop-menu [data-slot='menu-item'].active svg {
+  color: var(--accent);
+}
+
+.pop-menu [data-slot='menu-item'].danger,
+.pop-menu [data-slot='menu-item'].danger svg {
+  color: var(--danger);
+}
+
+.pop-menu [data-slot='menu-separator'] {
+  height: 1px;
+  margin: 0.3rem 0.4rem;
+  background: var(--hairline);
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton {
+  border-radius: var(--radius);
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-raised) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Example chips (search start, empty My Cities) ---------- */
+.example-chip {
+  padding: 0.4rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--ring);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: background-color 0.15s, scale 0.2s var(--spring);
+}
+
+.example-chip:hover {
+  background: var(--surface-raised);
+}
+
+.example-chip:active {
+  scale: 0.95;
 }

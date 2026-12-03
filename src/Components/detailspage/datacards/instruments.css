@@ -1,0 +1,365 @@
+/* ---------- Pressure dial ---------- */
+.pressure-card .tile-figure {
+  display: flex;
+  flex-direction: column;
+}
+
+.pressure-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 10rem;
+}
+
+.pressure-dial svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.dial-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.25;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.dial-tick.is-lit {
+  stroke: var(--accent);
+  stroke-opacity: 1;
+  animation: sweep-fade 0.35s calc(0.25s + var(--i, 0) * 25ms) var(--ease-out) both;
+}
+
+.dial-marker {
+  stroke: var(--text-strong);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transition: transform 0.9s var(--spring);
+  animation: sweep-dial 1.2s var(--spring) both;
+}
+
+.dial-readout {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 0.75rem;
+  line-height: 1.1;
+}
+
+.dial-trend {
+  color: var(--text-strong);
+  margin-bottom: 0.15rem;
+}
+
+.dial-value {
+  font-family: var(--font-mono);
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-strong);
+}
+
+.dial-unit {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.dial-ends {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 8rem;
+  margin: -0.9rem auto 0;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Rain gauge ---------- */
+.gauge {
+  flex-shrink: 0;
+  width: 4.75rem;
+  height: auto;
+  overflow: visible;
+}
+
+.gauge-glass {
+  fill: none;
+  stroke: var(--glyph);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gauge-foot {
+  fill: var(--glyph);
+  opacity: 0.6;
+}
+
+.gauge-water {
+  fill: color-mix(in srgb, var(--wx-rain) 35%, transparent);
+  stroke: var(--wx-rain);
+  stroke-width: 1;
+}
+
+.gauge-expected {
+  stroke: var(--wx-rain);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 2;
+}
+
+.gauge-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.gauge-tick.is-major {
+  stroke-opacity: 1;
+}
+
+.gauge-label {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 7px;
+  dominant-baseline: central;
+}
+
+/* ---------- Thermometer with a lens ---------- */
+.loupe {
+  flex-shrink: 0;
+  width: 4.25rem;
+  height: auto;
+  overflow: visible;
+}
+
+.loupe-tube {
+  fill: var(--recess);
+  stroke: var(--glyph);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+
+.loupe-tube.is-magnified {
+  fill: var(--surface-raised);
+  stroke: none;
+}
+
+.loupe-lens {
+  fill: var(--surface-raised);
+  stroke: var(--glyph);
+  stroke-opacity: 0.55;
+  stroke-width: 1.25;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 12%));
+}
+
+.loupe-mercury {
+  fill: var(--accent);
+}
+
+.loupe-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.loupe-tick.is-fine {
+  stroke-opacity: 0.45;
+}
+
+.loupe-hatch {
+  stroke-width: 1.4;
+}
+
+.loupe-hatch.is-cooler,
+.loupe-mark.is-cooler {
+  stroke: var(--wx-rain);
+}
+
+.loupe-hatch.is-warmer,
+.loupe-mark.is-warmer {
+  stroke: var(--wx-sun);
+}
+
+.loupe-mark {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.loupe-mark.is-actual {
+  stroke: var(--text-strong);
+}
+
+.loupe-mark.is-range {
+  stroke: var(--glyph);
+  stroke-width: 1;
+}
+
+.loupe-label,
+.loupe-end {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  dominant-baseline: central;
+}
+
+.loupe-end {
+  font-size: 7px;
+  opacity: 0.8;
+}
+
+.loupe-label.is-left {
+  text-anchor: end;
+}
+
+.loupe-label.is-actual {
+  fill: var(--text-strong);
+  font-weight: 600;
+}
+
+.loupe-label.is-cooler {
+  fill: color-mix(in srgb, var(--wx-rain) 85%, var(--text-strong));
+  font-weight: 600;
+}
+
+.loupe-label.is-warmer {
+  fill: color-mix(in srgb, var(--wx-sun) 85%, var(--text-strong));
+  font-weight: 600;
+}
+
+/* ---------- Sweep in from zero when a card first appears ----------
+   Keyframes with only a `from` animate to the element's own value. */
+@keyframes sweep-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes sweep-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes sweep-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sweep-dial {
+  from {
+    transform: rotate(-120deg);
+  }
+}
+
+@keyframes sweep-compass {
+  from {
+    transform: rotate(0deg);
+  }
+}
+
+.loupe-mercury,
+.gauge-water {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: sweep-rise 1.1s var(--ease-out) both;
+}
+
+.loupe-gap,
+.loupe-mark:not(.is-range),
+.loupe-label,
+.gauge-expected {
+  animation: sweep-fade 0.5s 0.7s var(--ease-out) both;
+}
+
+.compass-arrow {
+  animation: sweep-compass 1.2s var(--spring) both;
+}
+
+.meter-fill {
+  transform-origin: left;
+  animation: sweep-fill 1s var(--ease-out) both;
+}
+
+/* ---------- Visibility: bands on a log scale, no labels inside ---------- */
+.vis-scale {
+  width: 100%;
+}
+
+.vis-bands {
+  position: relative;
+  height: 0.5rem;
+}
+
+.vis-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100% - 2px);
+  border-radius: 999px;
+  background: var(--recess);
+}
+
+.vis-band[data-active][data-tone='ok'] {
+  background: color-mix(in srgb, var(--glyph) 45%, transparent);
+}
+
+.vis-band[data-active][data-tone='humid'] {
+  background: color-mix(in srgb, var(--wx-rain) 45%, transparent);
+}
+
+.vis-band[data-active][data-tone='harsh'] {
+  background: var(--accent);
+}
+
+/* a caret under the bands */
+.vis-marker {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: calc(var(--at) * 100%);
+  translate: -50% 0;
+  border: 5px solid transparent;
+  border-top: 0;
+  border-bottom: 6px solid var(--text-strong);
+}
+
+.vis-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  color: var(--text-muted);
+}
+
+/* ---------- UV index ---------- */
+.uv-bar {
+  position: relative;
+  width: 100%;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3fb950, #e3b341 30%, #f0883e 55%, #f85149 75%, #a371f7);
+}
+
+.uv-dot {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  width: 0.75rem;
+  height: 0.75rem;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text-strong);
+  animation: sweep-uv 1s var(--ease-out) both;
+}
+
+@keyframes sweep-uv {
+  from {
+    left: 0;
+  }
+}

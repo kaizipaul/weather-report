@@ -1,27 +1,25 @@
-/* eslint-disable import/no-extraneous-dependencies */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { ChakraProvider, ColorModeScript } from '@chakra-ui/react';
 import { BrowserRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
+import { Preferences } from '@ui-sdk/react/preferences';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
+import '@ui-sdk/core/web.css';
+import './App.css';
 import store from './Redux/configureStore';
+import colorScheme from './lib/colorScheme';
 import App from './App';
-import theme from './theme';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
     <BrowserRouter>
-      <ChakraProvider>
-        <Provider store={store}>
-          <ColorModeScript initialColorMode={theme.config.initialColorMode} />
+      <Provider store={store}>
+        <Preferences preferences={[colorScheme]}>
           <App />
-        </Provider>
-      </ChakraProvider>
+        </Preferences>
+      </Provider>
     </BrowserRouter>
   </React.StrictMode>,
 );
-
-// If you want to start measuring performance in your app, pass a function
-// to log results (for example: reportWebVitals(console.log))
-// or send to an analytics endpoint. Learn more: https://bit.ly/CRA-vitals

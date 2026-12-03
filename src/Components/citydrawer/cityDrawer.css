@@ -1,14 +1,20 @@
 /* ---------- Details sheet (ui-sdk Drawer) ---------- */
 .sheet-backdrop {
+  /* no backdrop-filter: re-blurring the whole page every frame of the
+     slide made phones drop frames */
   background: rgb(0 0 0 / 40%);
-  backdrop-filter: blur(2px);
 }
 
 /* Full height, so the top snap point can fill the screen. --drawer-expand
    runs 0 → 1 as it rises from the lower point to the top: the corners square
-   off, the grip fades and the header clears the status bar. */
+   off, the grip fades and the header clears the status bar.
+   It changes every frame, so it only drives properties that skip layout:
+   the room for the status bar is always there (padding-top), and the
+   contents slide up into it with translate while the sheet sits lower. */
 .sheet {
   --expand: var(--drawer-expand, 0);
+  --status-bar: env(safe-area-inset-top, 0px); /* stylelint-disable-line length-zero-no-unit -- calc needs the unit */
+  --lift: calc((var(--expand) - 1) * var(--status-bar));
 
   display: flex;
   flex-direction: column;
@@ -25,7 +31,7 @@
 .sheet[data-side='bottom'] {
   height: 100dvh;
   max-height: none;
-  padding: 0;
+  padding: var(--status-bar) 0 0;
   border: 0;
   gap: 0;
 }
@@ -41,6 +47,7 @@
   border-radius: 999px;
   background: var(--recess);
   opacity: calc(1 - var(--expand));
+  translate: 0 var(--lift);
 }
 
 .sheet-header {
@@ -48,7 +55,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: calc(0.5rem + var(--expand) * env(safe-area-inset-top, 0px)) var(--gutter) 0.25rem;
+  padding: 0.5rem var(--gutter) 0.25rem;
+  translate: 0 var(--lift);
 }
 
 /* at the top, a hairline separates the pinned header from the details */
@@ -88,6 +96,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 var(--gutter) 2rem;
+  translate: 0 var(--lift);
+
+  /* own layer, so the corners rounding off repaints only the sheet's
+     background, not every card */
+  will-change: transform;
 }
 
 /* ---------- Desktop panel ---------- */

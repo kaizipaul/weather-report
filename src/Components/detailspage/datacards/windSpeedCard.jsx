@@ -1,26 +1,9 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Separator } from '@ui-sdk/react/separator';
 import { Wind } from 'lucide-react';
 import StatCard from './genericCard';
 import { beaufort, directionWords } from './windInfo';
 import './instruments.css';
-
-const Reading = ({ value, unit = '', label }) => (
-  <div className="wind-reading">
-    <span className="stat-value">{value}</span>
-    <span className="stat-unit">
-      {unit}
-      <span className="stat-label">{label}</span>
-    </span>
-  </div>
-);
-
-Reading.propTypes = {
-  value: PropTypes.node.isRequired,
-  unit: PropTypes.string,
-  label: PropTypes.string.isRequired,
-};
 
 const R = 56; // dial radius in the SVG's units
 const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
@@ -29,7 +12,9 @@ const CARDINALS = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
 // The dial: ticks every 5°, longer every 30°, and N/E/S/W. The arrow runs
 // through the middle the way the wind blows, its tail on the side the wind
 // comes from (WeatherAPI's degree), its head downwind.
-const Compass = ({ degree, direction, calm }) => (
+const Compass = ({
+  degree, speed, calm,
+}) => (
   <div className="compass">
     <svg viewBox="-60 -60 120 120" aria-hidden="true">
       <circle className="compass-face" r={R} />
@@ -65,15 +50,15 @@ const Compass = ({ degree, direction, calm }) => (
       )}
     </svg>
     <span className="compass-label">
-      <strong>{calm ? 'Calm' : direction}</strong>
-      {!calm && <span>{`${degree}°`}</span>}
+      <strong>{Math.round(speed)}</strong>
+      <span>km/h</span>
     </span>
   </div>
 );
 
 Compass.propTypes = {
   degree: PropTypes.number.isRequired,
-  direction: PropTypes.string.isRequired,
+  speed: PropTypes.number.isRequired,
   calm: PropTypes.bool.isRequired,
 };
 
@@ -84,23 +69,17 @@ const WindSpeedCard = ({
   const calm = force === 0;
   const from = directionWords(direction);
   return (
-    <StatCard icon={Wind} title="Wind" className="span-2 wind-card">
-      <div className="wind-layout">
-        <div className="wind-readings">
-          <Reading value={Math.round(speed)} unit="km/h" label="Wind" />
-          <Separator className="h-sep" />
-          <Reading value={Math.round(gusts)} unit="km/h" label="Gusts" />
-          <p className="stat-note wind-note">
-            {calm ? 'Calm' : `${name} from the ${from}`}
-            <span className="wind-force">{`Force ${force}`}</span>
-          </p>
-        </div>
-        <div
-          role="img"
-          aria-label={calm ? 'Calm, no wind direction' : `Wind from the ${from}, ${degree} degrees`}
-        >
-          <Compass degree={degree} direction={direction} calm={calm} />
-        </div>
+    <StatCard
+      icon={Wind}
+      title="Wind"
+      className="wind-card"
+      note={`${calm ? 'Calm' : `${name} from the ${direction}`} · gusts ${Math.round(gusts)} km/h`}
+    >
+      <div
+        role="img"
+        aria-label={calm ? 'Calm, no wind direction' : `Wind ${Math.round(speed)} km/h from the ${from}, ${degree} degrees, force ${force}`}
+      >
+        <Compass degree={degree} speed={speed} calm={calm} />
       </div>
     </StatCard>
   );

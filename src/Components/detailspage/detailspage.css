@@ -47,29 +47,21 @@
   color: var(--text-muted);
 }
 
-/* ---------- Card grid ---------- */
+/* ---------- Tile grid ----------
+   Uniform tiles, two across on phones and up to four in the desktop panel.
+   Rows share one height so the grid reads as a calm, even field. */
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: dense;
+  grid-auto-rows: 1fr;
   gap: 0.625rem;
 }
 
-/* two columns: the thermometer and gauge get a full row; dense flow
-   backfills the single cards into the gaps at every size */
-.stat-grid > :is(.feels-card, .precip-card) {
-  grid-column: span 2;
-}
-
-.span-2 {
-  grid-column: span 2;
-}
-
+/* Tile anatomy: header / reading / bold line / instrument / note */
 .stat-card {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  min-height: 8rem;
+  min-height: 11.5rem;
   padding: 0.875rem;
 }
 
@@ -77,6 +69,7 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  margin-bottom: 0.35rem;
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -89,15 +82,8 @@
   color: var(--glyph);
 }
 
-.stat-card-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 0.3rem;
-}
-
 .stat-value {
-  font-size: 1.75rem;
+  font-size: 1.875rem;
   font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -105,9 +91,9 @@
   color: var(--text-strong);
 }
 
-.stat-value.mono {
+.stat-value .mono {
   font-family: var(--font-mono);
-  font-size: 1.5rem;
+  font-size: 1.625rem;
   letter-spacing: -0.03em;
 }
 
@@ -118,10 +104,70 @@
   color: var(--text-muted);
 }
 
+.tile-sub {
+  margin-top: 0.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* a bold line can carry a band's tone: dry/sun, humid/rain, harsh/accent */
+.tile-sub[data-tone='dry'] {
+  color: color-mix(in srgb, var(--wx-sun) 75%, var(--text-strong));
+}
+
+.tile-sub[data-tone='humid'] {
+  color: color-mix(in srgb, var(--wx-rain) 75%, var(--text-strong));
+}
+
+.tile-sub[data-tone='harsh'] {
+  color: var(--accent);
+}
+
+.tile-figure {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 0.5rem 0;
+}
+
+/* bars and curves run the full width of the tile */
+.tile-figure > :is(.sun-path, .vis-scale, .uv-bar, .humidity-meter) {
+  justify-self: stretch;
+}
+
 .stat-note {
   margin-top: auto;
   font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: left;
   color: var(--text-muted);
+}
+
+/* Instrument beside the reading (thermometer, rain gauge) */
+.stat-card.has-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto 1fr auto;
+  column-gap: 0.5rem;
+}
+
+.has-aside > .stat-card-title,
+.has-aside > .tile-note {
+  grid-column: 1 / -1;
+}
+
+.has-aside > .tile-figure {
+  grid-column: 2;
+  grid-row: 2 / 5;
+  align-self: stretch;
+  padding: 0;
+}
+
+.has-aside > .tile-note {
+  grid-row: 5;
+  margin-top: 0.5rem;
 }
 
 /* Wide containers (desktop panel): side-by-side hero and denser grid */
@@ -164,99 +210,22 @@
   .stat-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .stat-grid .span-2 {
-    grid-column: span 3;
-  }
-
-  /* rows: wind + pressure / feels + rain / sun + humidity / visibility */
-  .stat-grid > :is(.wind-card, .sun-card, .feels-card) {
-    grid-column: span 2;
-  }
-
-  .stat-grid > .precip-card {
-    grid-column: span 1;
-  }
 }
 
-@container (min-width: 820px) {
+@container (min-width: 700px) {
   .stat-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  /* rows: wind + feels / pressure + sun + rain / humidity + visibility */
-  .stat-grid > :is(.feels-card, .humidity-card, .visibility-card) {
-    grid-column: span 2;
   }
 }
 
 /* ---------- Wind ---------- */
-.wind-layout {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.wind-readings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  flex: 1;
-  min-width: 0;
-}
-
-.wind-reading {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.wind-reading .stat-value {
-  min-width: 2.5ch;
-}
-
-.stat-unit {
-  display: flex;
-  flex-direction: column;
-  font-size: 0.6875rem;
-  color: var(--text-muted);
-  line-height: 1.2;
-}
-
-.stat-label {
-  font-weight: 600;
-  color: var(--text);
-}
-
-.h-sep {
-  height: 1px;
-  background-image: repeating-linear-gradient(to right, var(--hairline) 0 2px, transparent 2px 4px);
-}
-
-.wind-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 0.5rem;
-  margin-top: 0.15rem;
-}
-
-.wind-force {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
 .compass {
   position: relative;
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-  width: 7.5rem;
-  height: 7.5rem;
+  width: 100%;
+  max-width: 9.5rem;
+  height: auto;
 }
 
 .compass svg {
@@ -333,25 +302,13 @@
 }
 
 .compass-label strong {
-  font-size: 0.875rem;
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  font-weight: 600;
   color: var(--text-strong);
 }
 
 /* ---------- Humidity meter ---------- */
-.visibility-card {
-  grid-column: 1 / -1;
-}
-
-.dew-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem 0.5rem;
-  margin-top: auto;
-  padding-top: 0.5rem;
-}
-
 .humidity-meter {
   display: flex;
   flex-direction: column;
@@ -388,7 +345,7 @@
 }
 
 .skeleton-card {
-  height: 8rem;
+  height: 11.5rem;
 }
 
 /* ---------- Hourly strip (ui-sdk ScrollArea) ---------- */
@@ -658,18 +615,6 @@
 }
 
 /* ---------- Sun path ---------- */
-.sun-card .stat-card-body {
-  gap: 0.5rem;
-}
-
-.sun-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 0.75rem;
-}
-
 .sun-path {
   display: block;
   width: 100%;
@@ -741,23 +686,4 @@
   fill: var(--surface);
   stroke: var(--glyph);
   stroke-width: 1.5;
-}
-
-/* times sit under the points where the curve meets the horizon */
-.sun-times {
-  position: relative;
-  height: 1.1rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.sun-times span {
-  position: absolute;
-  left: calc(var(--at) * 100%);
-  translate: -50% 0;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
 }

@@ -12,43 +12,41 @@ const BANDS = [
   ['Haze', 2, 5, 'humid'],
   ['Clear', 5, 10, 'ok'],
 ];
-const MARKS = [0.1, 1, 2, 5, 10];
 
 const VisibilityCard = ({ km }) => {
   const { label, tone } = visibilityOf(km);
   return (
-    <StatCard icon={Eye} title="Visibility" className="visibility-card">
-      <div className="visibility-layout">
-        <div className="instrument-text">
-          <span className="stat-value">
-            {km}
-            <span className="stat-suffix">km</span>
-            <span className="tone-tag" data-tone={tone}>{label}</span>
-          </span>
-          <p className="stat-note">
-            {km >= 10 ? 'You can see for 10 km or more.' : `You can see about ${km} km.`}
-          </p>
+    <StatCard
+      icon={Eye}
+      title="Visibility"
+      className="visibility-card"
+      value={(
+        <>
+          {km}
+          <span className="stat-suffix">km</span>
+        </>
+      )}
+      sub={label}
+      subTone={tone}
+      note={km >= 10 ? 'You can see for 10 km or more.' : `You can see about ${km} km.`}
+    >
+      <div className="vis-scale" aria-hidden="true">
+        <div className="vis-bands">
+          {BANDS.map(([name, from, to, bandTone]) => (
+            <span
+              key={name}
+              className="vis-band"
+              data-tone={bandTone}
+              data-active={name === label || (name === 'Clear' && label === 'Fair') || undefined}
+              style={{ '--from': visibilityAt(from), '--to': visibilityAt(to) }}
+              title={name}
+            />
+          ))}
+          <span className="vis-marker" style={{ '--at': Math.min(0.99, Math.max(0.01, visibilityAt(km))) }} />
         </div>
-        <div className="vis-scale" aria-hidden="true">
-          <div className="vis-bands">
-            {BANDS.map(([name, from, to, bandTone]) => (
-              <span
-                key={name}
-                className="vis-band"
-                data-tone={bandTone}
-                data-active={name === label || (name === 'Clear' && label === 'Fair') || undefined}
-                style={{ '--from': visibilityAt(from), '--to': visibilityAt(to) }}
-              >
-                {name}
-              </span>
-            ))}
-            <span className="vis-marker" style={{ '--at': Math.min(0.99, Math.max(0.01, visibilityAt(km))) }} />
-          </div>
-          <div className="vis-marks">
-            {MARKS.map((m) => (
-              <span key={m} style={{ '--at': visibilityAt(m) }}>{m < 1 ? `${m * 1000} m` : `${m} km`}</span>
-            ))}
-          </div>
+        <div className="vis-ends">
+          <span>100 m</span>
+          <span>10 km</span>
         </div>
       </div>
     </StatCard>

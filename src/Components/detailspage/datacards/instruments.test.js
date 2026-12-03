@@ -41,3 +41,12 @@ test('frames the thermometer and explains the difference', () => {
   expect(feelsReason(30, 34)).toBe('Humidity makes it feel 4° warmer.');
   expect(feelsReason(10, 10.2)).toBe('Same as the actual temperature.');
 });
+
+test('names UV levels', () => {
+  const { uvLevel, uvAt } = jest.requireActual('./instruments');
+  expect(uvLevel(0)).toBe('Low');
+  expect(uvLevel(5.4)).toBe('Moderate');
+  expect(uvLevel(7)).toBe('High');
+  expect(uvLevel(12)).toBe('Extreme');
+  expect(uvAt(22)).toBe(1);
+});

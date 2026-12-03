@@ -52,7 +52,7 @@ test('maps each forecast day, using the higher of rain and snow chance', () => {
 
 describe('pressure and rain', () => {
   // eslint-disable-next-line global-require
-  const { pressureTrend, precipSoFar } = require('./weatherdetails/detailsPage');
+  const { pressureTrend, precipSoFar, uvAhead } = require('./weatherdetails/detailsPage');
   const day = {
     hour: [1000, 1001, 1003, 1005, 1004].map((p, i) => ({
       time_epoch: i * 3600, pressure_mb: p, precip_mm: i * 0.5,
@@ -65,6 +65,14 @@ describe('pressure and rain', () => {
     // too early for 3 hours back: look ahead instead
     expect(pressureTrend([day], 1800)).toEqual({ change: 5, direction: 'rising', ahead: true });
     expect(pressureTrend([], 0)).toBe(null);
+  });
+
+  test('finds the UV peak still to come', () => {
+    const uvDay = {
+      hour: [1, 5, 7, 3].map((uv, i) => ({ time_epoch: i * 3600, time: `d 0${i}:00`, uv })),
+    };
+    expect(uvAhead(uvDay, 1.5 * 3600)).toEqual({ uv: 7, time: '02:00' });
+    expect(uvAhead(uvDay, 9 * 3600)).toBe(null);
   });
 
   test('adds up rain so far today', () => {

@@ -53,23 +53,26 @@ RainGauge.propTypes = { soFar: PropTypes.number.isRequired, total: PropTypes.num
 
 const PrecipCard = ({ lastHour, soFar, total = null }) => {
   const more = total !== null ? Math.max(0, total - soFar) : 0;
-  let note = `${fmt(lastHour)} mm in the last hour`;
-  if (more >= 0.05) note += ` · ${fmt(more)} mm more expected`;
-  if (soFar === 0 && more < 0.05) note = 'No rain so far today';
+  let note = `${fmt(lastHour)} mm in the last hour.`;
+  if (more >= 0.05) note = `${fmt(more)} mm more expected today.`;
+  else if (soFar === 0) note = 'No rain so far today.';
   return (
-    <StatCard icon={Droplet} title="Precipitation" className="precip-card">
-      <div className="instrument-layout">
-        <div className="instrument-text">
-          <span className="stat-value">
-            {fmt(soFar)}
-            <span className="stat-suffix">mm</span>
-          </span>
-          <span className="instrument-caption">Today so far</span>
-          <p className="stat-note">{note}</p>
-        </div>
-        <div role="img" aria-label={`Rain gauge: ${fmt(soFar)} millimetres so far today${more >= 0.05 ? `, ${fmt(total)} expected in total` : ''}`}>
-          <RainGauge soFar={soFar} total={total} />
-        </div>
+    <StatCard
+      icon={Droplet}
+      title="Precipitation"
+      className="precip-card"
+      aside
+      value={(
+        <>
+          {fmt(soFar)}
+          <span className="stat-suffix">mm</span>
+        </>
+      )}
+      sub="Today"
+      note={note}
+    >
+      <div role="img" aria-label={`Rain gauge: ${fmt(soFar)} millimetres so far today${more >= 0.05 ? `, ${fmt(total)} expected in total` : ''}`}>
+        <RainGauge soFar={soFar} total={total} />
       </div>
     </StatCard>
   );

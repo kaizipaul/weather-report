@@ -51,10 +51,15 @@ const SunCard = ({
 
   const nextIsSet = real.next?.event === 'sunset';
   let value = sunUp ? 'Up all day' : 'Down all day';
-  let note = 'No sunrise or sunset today.';
+  let sub = null;
+  let footer = 'No sunrise or sunset today.';
   if (real.next) {
     value = formatMinutes(real.next.time);
-    note = `${nextIsSet ? 'Sets' : 'Rises'} in ${formatSpan(real.next.in)} · ${formatSpan(real.daylight)} of daylight`;
+    sub = `in ${formatSpan(real.next.in)}`;
+    // the footer names the other event, like a dial's second hand
+    footer = nextIsSet
+      ? `Sunrise ${formatMinutes(real.rise)} · ${formatSpan(real.daylight)} of daylight`
+      : `Sunset ${formatMinutes(real.set)} · ${formatSpan(real.daylight)} of daylight`;
   }
   const label = real.polar
     ? `Sun path: ${value.toLowerCase()}.`
@@ -64,12 +69,11 @@ const SunCard = ({
     <StatCard
       icon={nextIsSet ? Sunset : Sunrise}
       title={nextIsSet ? 'Sunset' : 'Sunrise'}
-      className="span-2 sun-card"
+      className="sun-card"
+      value={<span className="mono">{value}</span>}
+      sub={sub}
+      note={footer}
     >
-      <div className="sun-head">
-        <span className="stat-value mono">{value}</span>
-        <p className="stat-note">{note}</p>
-      </div>
       <svg className="sun-path" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
         <defs>
           <clipPath id={`${id}-sky`}><rect x="0" y="0" width={W} height={horizonY} /></clipPath>
@@ -108,18 +112,6 @@ const SunCard = ({
           </g>
         )}
       </svg>
-      {!sun.polar && (
-        <div className="sun-times" aria-hidden="true">
-          <span style={{ '--at': sun.rise / DAY }}>
-            <Sunrise />
-            {formatMinutes(sun.rise)}
-          </span>
-          <span style={{ '--at': sun.set / DAY }}>
-            <Sunset />
-            {formatMinutes(sun.set)}
-          </span>
-        </div>
-      )}
     </StatCard>
   );
 };

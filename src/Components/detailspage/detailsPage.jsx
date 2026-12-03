@@ -1,18 +1,14 @@
 import React, { useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'react-redux';
-import {
-  Meter, MeterIndicator, MeterTrack, MeterValue,
-} from '@ui-sdk/react/meter';
-import { Droplets } from 'lucide-react';
-import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
 import SunCard from './datacards/sunCard';
 import FeelsLikeCard from './datacards/feelsLikeCard';
 import PressureCard from './datacards/pressureCard';
 import PrecipCard from './datacards/precipCard';
 import VisibilityCard from './datacards/visibilityCard';
-import { comfortOf, dewPointOf } from './datacards/dewPoint';
+import HumidityCard from './datacards/humidityCard';
+import UvCard from './datacards/uvCard';
 import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
@@ -26,11 +22,7 @@ const Loading = () => (
     <div className="skeleton skeleton-hourly" />
     <div className="skeleton skeleton-daily" />
     <div className="stat-grid">
-      <div className="skeleton skeleton-card span-2" />
-      <div className="skeleton skeleton-card" />
-      <div className="skeleton skeleton-card" />
-      <div className="skeleton skeleton-card" />
-      <div className="skeleton skeleton-card" />
+      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
     </div>
   </div>
 );
@@ -54,9 +46,6 @@ const WeatherDetails = ({ id }) => {
   }
 
   const sunUp = current.is_sun_up === 1;
-  const dewExact = current.dewpoint ?? dewPointOf(current.temperature, current.humidity);
-  const dew = Math.round(dewExact);
-  const comfort = comfortOf(dewExact);
 
   return (
     <div className="details">
@@ -78,24 +67,19 @@ const WeatherDetails = ({ id }) => {
       <DailyForecast days={current.daily || []} current={current.temperature} />
 
       <div className="stat-grid">
-        <WindSpeedCard
-          speed={current.wind}
-          gusts={current.gusts}
-          degree={current.wind_deg}
-          direction={current.wind_dir}
-        />
-
         <FeelsLikeCard
           actual={current.temperature}
           feels={current.heatindex}
           low={current.temp_low}
           high={current.temp_high}
         />
-
-        {Number.isFinite(current.pressure) && (
-          <PressureCard pressure={current.pressure} trend={current.pressureTrend} />
-        )}
-
+        {Number.isFinite(current.uv) && <UvCard uv={current.uv} peak={current.uvPeak} />}
+        <WindSpeedCard
+          speed={current.wind}
+          gusts={current.gusts}
+          degree={current.wind_deg}
+          direction={current.wind_dir}
+        />
         <SunCard
           sunrise={current.sunrise}
           sunset={current.sunset}
@@ -103,27 +87,20 @@ const WeatherDetails = ({ id }) => {
           fetchedAt={updatedAt}
           sunUp={sunUp}
         />
-
         <PrecipCard
           lastHour={current.precipitation}
           soFar={current.precipToday ?? current.precipitation}
           total={current.precipDayTotal}
         />
-
-        <StatCard icon={Droplets} title="Humidity" className="humidity-card">
-          <Meter value={current.humidity} className="humidity-meter" aria-label="Humidity">
-            <MeterValue className="stat-value" />
-            <MeterTrack className="meter-track">
-              <MeterIndicator className="meter-fill" />
-            </MeterTrack>
-          </Meter>
-          <p className="stat-note dew-note">
-            <span>{`Dew point ${dew}°`}</span>
-            <span className="tone-tag" data-tone={comfort.tone}>{comfort.label}</span>
-          </p>
-        </StatCard>
-
         <VisibilityCard km={current.visibility} />
+        <HumidityCard
+          humidity={current.humidity}
+          temperature={current.temperature}
+          dewPoint={current.dewpoint}
+        />
+        {Number.isFinite(current.pressure) && (
+          <PressureCard pressure={current.pressure} trend={current.pressureTrend} />
+        )}
       </div>
     </div>
   );

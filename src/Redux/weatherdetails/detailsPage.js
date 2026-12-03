@@ -43,6 +43,15 @@ export const precipSoFar = (today, nowEpoch) => (today.hour || [])
   .filter((h) => h.time_epoch <= nowEpoch)
   .reduce((sum, h) => sum + (h.precip_mm || 0), 0);
 
+// The highest UV index still to come today, and the hour it's reached.
+export const uvAhead = (today, nowEpoch) => {
+  const hours = (today.hour || [])
+    .filter((h) => h.time_epoch + 3600 > nowEpoch && h.uv !== undefined);
+  if (!hours.length) return null;
+  const peak = hours.reduce((best, h) => (h.uv > best.uv ? h : best));
+  return { uv: peak.uv, time: peak.time.split(' ')[1] };
+};
+
 export const FORECAST_DAYS = 7;
 
 // One row per forecast day. The free WeatherAPI plan returns 3 days even
@@ -93,6 +102,8 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       precipToday: precipSoFar(today, data.location.localtime_epoch),
       precipDayTotal: today.day.totalprecip_mm ?? null,
       pressure: data.current.pressure_mb,
+      uv: data.current.uv,
+      uvPeak: uvAhead(today, data.location.localtime_epoch),
       pressureTrend: pressureTrend(data.forecast.forecastday, data.location.localtime_epoch),
       is_sun_up: today.astro.is_sun_up,
       localTime: data.location.localtime,

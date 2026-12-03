@@ -81,3 +81,11 @@ export const feelsReason = (actual, feels) => {
     ? `Wind makes it feel ${by} colder.`
     : `Humidity makes it feel ${by} warmer.`;
 };
+
+// ---- UV index ----
+const UV = [
+  [3, 'Low'], [6, 'Moderate'], [8, 'High'], [11, 'Very high'], [Infinity, 'Extreme'],
+];
+export const uvLevel = (uv) => UV.find(([below]) => Math.round(uv) < below)[1];
+// position on a 0-11+ bar
+export const uvAt = (uv) => Math.min(1, Math.max(0, uv / 11));

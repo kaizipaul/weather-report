@@ -14,11 +14,12 @@ const TOP = 8;
 const BOTTOM = 150;
 const THIN = 4; // tube half-width outside the lens
 const WIDE = 8; // magnified half-width inside the lens
-const LABEL_GAP = 10;
+const LABEL_GAP = 11;
 
 // A tall thermometer over the whole scale, with a lens magnifying today's
-// range. Inside the lens: today's low and high on the right, the actual
-// temperature and how it feels on the left, the gap between them hatched.
+// range. Inside the lens: today's low and high labelled on the right; the
+// actual temperature (dark line) and how it feels (coloured line), with the
+// gap between them hatched. The tile's text gives both numbers.
 const Loupe = ({
   actual, feels, low = null, high = null,
 }) => {
@@ -35,7 +36,6 @@ const Loupe = ({
 
   const ya = y(actual);
   const yf = y(feels);
-  const [la, lf] = spreadLabels([ya, yf], LABEL_GAP);
   const right = [low, high].filter((t) => t !== null);
   const rightYs = spreadLabels(right.map(y), LABEL_GAP);
 
@@ -45,7 +45,7 @@ const Loupe = ({
   for (let t = win[0]; t <= win[1]; t += 1) innerTicks.push(t);
 
   return (
-    <svg className="loupe" viewBox="-14 0 148 158" aria-hidden="true">
+    <svg className="loupe" viewBox="38 0 76 158" aria-hidden="true">
       <defs>
         <pattern id={`${id}-hatch`} width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line className={`loupe-hatch is-${tone}`} x1="0" y1="0" x2="0" y2="3" />
@@ -65,7 +65,7 @@ const Loupe = ({
       <text className="loupe-end" x={CX + THIN + 3} y={y(tube[0])}>{`${tube[0]}°`}</text>
 
       {/* the lens over today's range */}
-      <rect className="loupe-lens" x={CX - 22} y={lensTop - 5} width="44" height={lensBottom - lensTop + 10} rx="9" />
+      <rect className="loupe-lens" x={CX - 14} y={lensTop - 5} width="28" height={lensBottom - lensTop + 10} rx="9" />
       <rect className="loupe-tube is-magnified" x={CX - WIDE} y={lensTop} width={WIDE * 2} height={lensBottom - lensTop} />
       {innerTicks.map((t) => (
         <line key={t} className="loupe-tick is-fine" x1={CX - WIDE} x2={CX - WIDE + (t % 5 ? 3 : 5)} y1={y(t)} y2={y(t)} />
@@ -77,20 +77,16 @@ const Loupe = ({
         )}
       </g>
 
-      {/* marks: actual and feels on the left, low and high on the right */}
-      <line className="loupe-mark is-actual" x1={CX - WIDE - 6} x2={CX + WIDE} y1={ya} y2={ya} />
-      <text className="loupe-label is-left is-actual" x={CX - 26} y={la}>{`Now ${Math.round(actual)}°`}</text>
+      {/* marks: actual (dark) and feels (coloured) across the tube; low and high on the right */}
+      <line className="loupe-mark is-actual" x1={CX - WIDE - 4} x2={CX + WIDE} y1={ya} y2={ya} />
       {differs && (
-        <>
-          <line className={`loupe-mark is-${tone}`} x1={CX - WIDE - 6} x2={CX + WIDE} y1={yf} y2={yf} />
-          <text className={`loupe-label is-left is-${tone}`} x={CX - 26} y={lf}>{`Feels ${Math.round(feels)}°`}</text>
-        </>
+        <line className={`loupe-mark is-${tone}`} x1={CX - WIDE - 4} x2={CX + WIDE} y1={yf} y2={yf} />
       )}
       {right.map((t, i) => (
         <g key={t === low ? 'low' : 'high'}>
-          <line className="loupe-mark is-range" x1={CX - WIDE} x2={CX + WIDE + 6} y1={y(t)} y2={y(t)} />
-          <text className="loupe-label" x={CX + 26} y={rightYs[i]}>
-            {`${t === low && i === 0 ? 'L' : 'H'} ${Math.round(t)}°`}
+          <line className="loupe-mark is-range" x1={CX - WIDE} x2={CX + WIDE + 4} y1={y(t)} y2={y(t)} />
+          <text className="loupe-label" x={CX + 18} y={rightYs[i]}>
+            {`${t === low && i === 0 ? 'L' : 'H'}${Math.round(t)}°`}
           </text>
         </g>
       ))}
@@ -108,19 +104,20 @@ Loupe.propTypes = {
 const FeelsLikeCard = ({
   actual, feels, low = null, high = null,
 }) => (
-  <StatCard icon={Thermometer} title="Feels like" className="feels-card">
-    <div className="instrument-layout">
-      <div className="instrument-text">
-        <span className="stat-value"><Odometer value={Math.round(feels)} suffix="°" /></span>
-        <span className="instrument-caption">{`Actual ${Math.round(actual)}°`}</span>
-        <p className="stat-note">{feelsReason(actual, feels)}</p>
-      </div>
-      <div
-        role="img"
-        aria-label={`Thermometer at ${Math.round(actual)} degrees, feels like ${Math.round(feels)} degrees${low !== null ? `, today ${Math.round(low)} to ${Math.round(high)}` : ''}`}
-      >
-        <Loupe actual={actual} feels={feels} low={low} high={high} />
-      </div>
+  <StatCard
+    icon={Thermometer}
+    title="Feels like"
+    className="feels-card"
+    aside
+    value={<Odometer value={Math.round(feels)} suffix="°" />}
+    sub={`Actual ${Math.round(actual)}°`}
+    note={feelsReason(actual, feels)}
+  >
+    <div
+      role="img"
+      aria-label={`Thermometer at ${Math.round(actual)} degrees, feels like ${Math.round(feels)} degrees${low !== null ? `, today ${Math.round(low)} to ${Math.round(high)}` : ''}`}
+    >
+      <Loupe actual={actual} feels={feels} low={low} high={high} />
     </div>
   </StatCard>
 );

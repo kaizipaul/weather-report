@@ -1,69 +1,15 @@
-/* ---------- Instrument cards: shared ---------- */
-.instrument-layout {
-  display: flex;
-  flex-wrap: wrap;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.instrument-text {
-  flex: 1 1 5.5rem;
+/* ---------- Pressure dial ---------- */
+.pressure-card .tile-figure {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
 }
 
-.instrument-caption {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-/* small pill naming a band: dry/sun, ok/neutral, humid/rain, harsh/accent */
-.tone-tag {
-  align-self: center;
-  margin-left: 0.5rem;
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  background: var(--recess);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  line-height: 1.5;
-  text-transform: uppercase;
-  vertical-align: middle;
-}
-
-.tone-tag[data-tone='dry'] {
-  background: color-mix(in srgb, var(--wx-sun) 14%, transparent);
-  color: color-mix(in srgb, var(--wx-sun) 80%, var(--text-strong));
-}
-
-.tone-tag[data-tone='humid'] {
-  background: color-mix(in srgb, var(--wx-rain) 14%, transparent);
-  color: color-mix(in srgb, var(--wx-rain) 80%, var(--text-strong));
-}
-
-.tone-tag[data-tone='harsh'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-/* ---------- Pressure dial ---------- */
 .pressure-dial {
   position: relative;
   display: grid;
   place-items: center;
   width: 100%;
-  max-width: 11rem;
-  margin: 0 auto;
+  max-width: 10rem;
 }
 
 .pressure-dial svg {
@@ -125,23 +71,16 @@
   display: flex;
   justify-content: space-between;
   width: 100%;
-  max-width: 9rem;
-  margin: -1.1rem auto 0;
+  max-width: 8rem;
+  margin: -0.9rem auto 0;
   font-size: 0.6875rem;
   color: var(--text-muted);
-}
-
-.dial-note {
-  margin-top: auto;
-  padding-top: 0.4rem;
-  text-align: center;
 }
 
 /* ---------- Rain gauge ---------- */
 .gauge {
   flex-shrink: 0;
-  margin-inline: auto;
-  width: 5.25rem;
+  width: 4.75rem;
   height: auto;
   overflow: visible;
 }
@@ -191,9 +130,8 @@
 /* ---------- Thermometer with a lens ---------- */
 .loupe {
   flex-shrink: 0;
-  width: 9rem;
+  width: 4.25rem;
   height: auto;
-  margin-inline: auto;
   overflow: visible;
 }
 
@@ -346,28 +284,14 @@
   animation: sweep-fill 1s var(--ease-out) both;
 }
 
-/* ---------- Visibility ---------- */
-.visibility-layout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 2rem;
-}
-
-.visibility-layout .stat-value {
-  display: inline-flex;
-  align-items: baseline;
-}
-
+/* ---------- Visibility: bands on a log scale, no labels inside ---------- */
 .vis-scale {
-  flex: 1 1 18rem;
-  max-width: 34rem;
+  width: 100%;
 }
 
 .vis-bands {
   position: relative;
-  height: 1.5rem;
+  height: 0.5rem;
 }
 
 .vis-band {
@@ -376,40 +300,26 @@
   bottom: 0;
   left: calc(var(--from) * 100%);
   width: calc((var(--to) - var(--from)) * 100% - 2px);
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--recess);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  overflow: hidden;
-}
-
-.vis-band[data-active] {
-  color: var(--text-strong);
-  font-weight: 600;
 }
 
 .vis-band[data-active][data-tone='ok'] {
-  background: color-mix(in srgb, var(--glyph) 28%, transparent);
+  background: color-mix(in srgb, var(--glyph) 45%, transparent);
 }
 
 .vis-band[data-active][data-tone='humid'] {
-  background: color-mix(in srgb, var(--wx-rain) 22%, transparent);
+  background: color-mix(in srgb, var(--wx-rain) 45%, transparent);
 }
 
 .vis-band[data-active][data-tone='harsh'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
 }
 
-/* a caret under the bands, so it never covers a band's name */
+/* a caret under the bands */
 .vis-marker {
   position: absolute;
-  top: calc(100% + 2px);
+  top: calc(100% + 3px);
   left: calc(var(--at) * 100%);
   translate: -50% 0;
   border: 5px solid transparent;
@@ -417,26 +327,39 @@
   border-bottom: 6px solid var(--text-strong);
 }
 
-.vis-marks {
-  position: relative;
-  height: 1rem;
-  margin-top: 0.6rem;
+.vis-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.8rem;
   font-family: var(--font-mono);
   font-size: 0.625rem;
   color: var(--text-muted);
 }
 
-.vis-marks span {
+/* ---------- UV index ---------- */
+.uv-bar {
+  position: relative;
+  width: 100%;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3fb950, #e3b341 30%, #f0883e 55%, #f85149 75%, #a371f7);
+}
+
+.uv-dot {
   position: absolute;
+  top: 50%;
   left: calc(var(--at) * 100%);
-  translate: -50% 0;
-  white-space: nowrap;
+  width: 0.75rem;
+  height: 0.75rem;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--text-strong);
+  animation: sweep-uv 1s var(--ease-out) both;
 }
 
-.vis-marks span:first-child {
-  translate: 0 0;
-}
-
-.vis-marks span:last-child {
-  translate: -100% 0;
+@keyframes sweep-uv {
+  from {
+    left: 0;
+  }
 }

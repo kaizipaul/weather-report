@@ -25,12 +25,12 @@ const PressureCard = ({ pressure, trend = null }) => {
     const window = trend.ahead ? 'next 3h' : 'last 3h';
     note = trend.direction === 'steady'
       ? `Steady over the ${window}`
-      : `${trend.direction === 'rising' ? 'Rising' : 'Falling'} ${change} over the ${window}`;
+      : `${trend.direction === 'rising' ? 'Rising' : 'Falling'} ${change} in the ${window}`;
   }
   const value = Math.round(pressure).toLocaleString();
 
   return (
-    <StatCard icon={Gauge} title="Pressure" className="pressure-card">
+    <StatCard icon={Gauge} title="Pressure" className="pressure-card" note={note || null}>
       <div
         className="pressure-dial"
         role="img"
@@ -67,7 +67,6 @@ const PressureCard = ({ pressure, trend = null }) => {
         <span>Low</span>
         <span>High</span>
       </div>
-      {note && <p className="stat-note dial-note">{note}</p>}
     </StatCard>
   );
 };

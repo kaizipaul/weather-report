@@ -4,7 +4,8 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import {
-  EXPOSURE_FRAGMENT, LUT_VERTEX, MULTISCATTER_FRAGMENT, SKYVIEW_FRAGMENT, TRANSMITTANCE_FRAGMENT,
+  EXPOSURE_FRAGMENT, LIGHT_FRAGMENT, LUT_VERTEX, MULTISCATTER_FRAGMENT, SKYVIEW_FRAGMENT,
+  TRANSMITTANCE_FRAGMENT,
 } from './shaders';
 
 const SIZES = {
@@ -36,8 +37,9 @@ const target = ([w, h], wrapS = ClampToEdgeWrapping, filter = LinearFilter) => {
 /**
  * The atmosphere's lookup tables, rebuilt only when what they depend on
  * changes: transmittance and multi-scattering when the haze changes, the
- * sky-view tables when the sun, moon or haze move, the exposure with them.
- * Returns { textures, update({ sunDir, moonDir, sunLight, moonLight, haze }), dispose }.
+ * sky-view tables when the sun, moon or haze move, the exposure and shared
+ * light with them. Returns { textures, update({ sunDir, moonDir, camFwd,
+ * sunLight, moonLight, haze }), dispose }.
  */
 export default function createAtmosphere(renderer) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -51,6 +53,7 @@ export default function createAtmosphere(renderer) {
   const skySun = target(SIZES.skyView, RepeatWrapping);
   const skyMoon = target(SIZES.skyView, RepeatWrapping);
   const exposure = target([1, 1], ClampToEdgeWrapping, NearestFilter);
+  const light = target([4, 1], ClampToEdgeWrapping, NearestFilter);
 
   const material = (fragmentShader, uniforms) => new ShaderMaterial({
     vertexShader: LUT_VERTEX,
@@ -83,6 +86,17 @@ export default function createAtmosphere(renderer) {
     uFloor: { value: 2e-5 },
   });
 
+  const lightMat = material(LIGHT_FRAGMENT, {
+    tTransmittance: { value: transmittance.texture },
+    tSkySun: { value: skySun.texture },
+    tSkyMoon: { value: skyMoon.texture },
+    uSunDir: { value: new Vector3(0, 1, 0) },
+    uMoonDir: { value: new Vector3(0, 1, 0) },
+    uCamFwd: { value: new Vector3(0, 0, -1) },
+    uSunLight: { value: 1 },
+    uMoonLight: { value: 0 },
+  });
+
   const draw = (mat, into) => {
     quad.material = mat;
     renderer.setRenderTarget(into);
@@ -93,6 +107,7 @@ export default function createAtmosphere(renderer) {
   const lastSun = new Vector3(9, 9, 9);
   const lastMoon = new Vector3(9, 9, 9);
   let lastMoonLight = -1;
+  const lastFwd = new Vector3(9, 9, 9);
 
   return {
     textures: {
@@ -100,17 +115,19 @@ export default function createAtmosphere(renderer) {
       skySun: skySun.texture,
       skyMoon: skyMoon.texture,
       exposure: exposure.texture,
+      light: light.texture,
     },
     // returns true if anything was redrawn
     update({
-      sunDir, moonDir, sunLight = 1, moonLight = 0, haze: h = 1,
+      sunDir, moonDir, camFwd, sunLight = 1, moonLight = 0, haze: h = 1,
     }) {
       const prev = renderer.getRenderTarget();
       const hazeMoved = Math.abs(h - lastHaze) > 0.005;
       const sunMoved = hazeMoved || sunDir.distanceToSquared(lastSun) > 1e-7;
       const moonMoved = hazeMoved || moonDir.distanceToSquared(lastMoon) > 1e-7
         || Math.abs(moonLight - lastMoonLight) > 1e-9;
-      if (!sunMoved && !moonMoved) return false;
+      const turned = camFwd.distanceToSquared(lastFwd) > 1e-7;
+      if (!sunMoved && !moonMoved && !turned) return false;
       haze.value = h;
       if (hazeMoved) {
         draw(transMat, transmittance);
@@ -133,12 +150,20 @@ export default function createAtmosphere(renderer) {
       expoMat.uniforms.uSunLight.value = sunLight;
       expoMat.uniforms.uMoonLight.value = moonLight;
       draw(expoMat, exposure);
+      const lu = lightMat.uniforms;
+      lu.uSunDir.value.copy(sunDir);
+      lu.uMoonDir.value.copy(moonDir);
+      lu.uCamFwd.value.copy(camFwd);
+      lu.uSunLight.value = sunLight;
+      lu.uMoonLight.value = moonLight;
+      draw(lightMat, light);
+      lastFwd.copy(camFwd);
       renderer.setRenderTarget(prev);
       return true;
     },
     dispose() {
-      [transmittance, multiScatter, skySun, skyMoon, exposure].forEach((t) => t.dispose());
-      [transMat, multiMat, skyMat, expoMat].forEach((m) => m.dispose());
+      [transmittance, multiScatter, skySun, skyMoon, exposure, light].forEach((t) => t.dispose());
+      [transMat, multiMat, skyMat, expoMat, lightMat].forEach((m) => m.dispose());
       quad.geometry.dispose();
     },
   };

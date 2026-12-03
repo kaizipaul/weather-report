@@ -4,13 +4,14 @@ import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
+import { applyTone } from './textTone';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
 //   ?weather=1183 a WeatherAPI condition code  ?moon=0.5   phase (0 new, 0.5 full)
 //   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
-//   ?grade=0      skip the colour grade
+//   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -21,7 +22,7 @@ const debug = (() => {
     moon: num('moon'),
     freeze: q.get('freeze') === '1',
     tier: q.get('sky') || 'auto',
-    grade: q.get('grade') !== '0',
+    grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
   };
 })();
 
@@ -67,7 +68,11 @@ const Sky = () => {
       let sky;
       try {
         sky = createSky(canvas, {
-          still, seed: debug.freeze ? 42 : null, tier: debug.tier, grade: debug.grade,
+          still,
+          seed: debug.freeze ? 42 : null,
+          tier: debug.tier,
+          gradeMode: debug.grade,
+          onTone: (lum) => applyTone(lum),
         });
       } catch {
         return; // no WebGL after all
@@ -100,6 +105,7 @@ const Sky = () => {
         media?.removeEventListener?.('change', theme);
         document.removeEventListener('visibilitychange', play);
         document.documentElement.classList.remove('has-sky');
+        delete document.documentElement.dataset.skyTone;
         sky.dispose();
         skyRef.current = null;
       };
@@ -120,13 +126,14 @@ const Sky = () => {
   // and the sun's true elevation, for the physical sky
   const pos = sunPosition(weather?.localTime, weather?.sunrise, weather?.sunset, weather?.lat ?? 0);
   const sunKey = sun && pos
-    ? [sun.day, sun.glow, sun.height, sun.rising, pos.elevation].map((v) => v.toFixed(4)).join()
+    ? [sun.day, sun.glow, sun.height, sun.rising, pos.elevation, pos.morning ? 1 : 0]
+      .map((v) => v.toFixed(4)).join()
     : '';
   useEffect(() => {
     if (!ready || code === undefined) return;
-    const [day, glow, height, rising, elev] = sunKey ? sunKey.split(',').map(Number) : [];
+    const [day, glow, height, rising, elev, morning] = sunKey ? sunKey.split(',').map(Number) : [];
     const timed = sunKey ? {
-      day, glow, height, rising, elev,
+      day, glow, height, rising, elev, morning,
     } : {};
     skyRef.current?.set({ ...skyFor(code, isDay), ...timed }, !shown.current);
     shown.current = true;

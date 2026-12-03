@@ -46,6 +46,8 @@ export const skyFor = (code, isDay = true) => {
     // the sun's elevation in radians, for the physical sky: a guess until
     // the city's own clock and sun times give the real one
     elev: isDay ? 0.8 : -0.6,
+    // before solar noon (1) or after (0): picks dawn or golden-hour grading
+    morning: 0,
   };
 };
 

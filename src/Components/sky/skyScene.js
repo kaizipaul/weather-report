@@ -17,6 +17,11 @@ import { illumination } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
 import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
+import createPost from './post/createPost';
+import { gradeWeights } from './post/gradeLuts';
+
+// how often the sky behind the text is measured, for its tone (seconds)
+const TONE_EVERY = 1.5;
 
 const KEYS = Object.keys(EMPTY_SKY);
 
@@ -31,49 +36,23 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   uniform vec3 uBg;
   uniform float uGradeAmt;
+  // This shader writes HDR radiance (relative to sunlight = 1) on the
+  // physical path, and finished display colour on the painted one. Layers
+  // designed in display terms (stars, moon, lightning) are scaled by
+  // toHdr = 1 / exposure on the physical path, so they land where they
+  // were meant to after tone mapping.
+  float toHdr = 1.0;
 
   #ifdef PHYSICAL
   ${ATMOSPHERE_COMMON}
   ${SKYVIEW_LOOKUP}
-  uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure;
+  uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure, tLight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
   uniform float uSunLight, uMoonLight, uExpoMax;
-  float uExpo;
 
-  // AgX tone mapping (Troy Sobotka; the Filament/three.js form, with
-  // Blender's "punchy" look): it compresses highlights toward white without
-  // the hue skews of per-channel curves, so a sunset stays orange instead
-  // of sliding to olive. Out comes display-referred sRGB; everything after
-  // works in that space. (Moves to the HDR post pass in stage 2.)
-  vec3 agx(vec3 c) {
-    const mat3 toRec2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880),
-                                vec3(0.0433, 0.0113, 0.8956));
-    const mat3 fromRec2020 = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006),
-                                  vec3(-0.0728, -0.0083, 1.1187));
-    const mat3 inset = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995),
-                            vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903),
-                            vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
-    const mat3 outset = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826),
-                             vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294),
-                             vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
-    const float minEv = -12.47393, maxEv = 4.026069;
-    c = inset * (toRec2020 * c);
-    c = clamp((log2(max(c, 1e-10)) - minEv) / (maxEv - minEv), 0.0, 1.0);
-    vec3 x2 = c * c, x4 = x2 * x2;
-    c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
-    // the look: a little more contrast and saturation than AgX's neutral base
-    float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    c = pow(max(c, 0.0), vec3(1.2));
-    luma = pow(max(luma, 0.0), 1.2);
-    c = luma + 1.3 * (c - luma);
-    c = outset * c;
-    c = pow(max(c, 0.0), vec3(2.2));
-    c = clamp(fromRec2020 * c, 0.0, 1.0);
-    // linear to sRGB
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  }
-  vec3 display(vec3 hdr) { return agx(hdr * uExpo); }
+  // the shared light (see atmosphere LIGHT_FRAGMENT)
+  vec3 sharedLight(float i) { return texture2D(tLight, vec2((i + 0.5) / 4.0, 0.5)).rgb; }
 
   // what keeps a moonless night from being black: airglow high up, and the
   // city's sodium/LED glow low down (more of it reflected off cloud)
@@ -151,25 +130,26 @@ const SKY_FRAGMENT = /* glsl */`
   #ifdef PHYSICAL
     // auto-exposure: bring the sky's log-average luminance to mid-grey, but
     // only so far, so that night stays dark
-    uExpo = min(0.18 / texture2D(tExposure, vec2(0.5)).r, uExpoMax);
+    float expo = min(0.18 / texture2D(tExposure, vec2(0.5)).r, uExpoMax);
+    toHdr = 1.0 / expo;
     vec2 ndc = uv * 2.0 - 1.0;
     vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
     vec3 radiance = skyRadiance(dir);
     // under a cloud deck the sky is what the deck scatters: the zenith's
     // light, greyed and dimmed by how heavy it is
-    vec3 zenith = skyRadiance(vec3(0.0, 1.0, 0.0));
+    vec3 zenith = sharedLight(0.0) + nightGlow(vec3(0.0, 1.0, 0.0));
     // a deck glows with sunlight diffused through it (its colour kept, so a
     // golden-hour deck stays faintly warm) on top of the skylight
-    vec3 sunAbove = lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, 3.0, 0.0), uSunDir) * uSunLight
-                  + lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, 3.0, 0.0), uMoonDir) * uMoonLight;
+    vec3 sunAbove = sharedLight(2.0);
     vec3 diffuse = sunAbove * 0.1 + zenith * 0.7 + nightGlow(vec3(0.0, 0.2, -1.0));
     float dl = dot(diffuse, vec3(0.2126, 0.7152, 0.0722));
     vec3 deck = mix(vec3(dl), diffuse, 0.35 * (1.0 - uDark * 0.75)) * mix(1.5, 0.35, uDark) * (0.85 + 0.3 * h);
     radiance = mix(radiance, deck, grey);
 
-    // the sun: its true size (0.53°), limb-darkened, as bright as sunlight
-    // through the air in front of it. Until the bloom pass exists, a glare
-    // term stands in for the light spilling round it in the eye and lens.
+    // the sun: its true size (0.53°), limb-darkened, at its true radiance:
+    // sunlight through the air in front of it spread over its tiny disk,
+    // ~15,000× the sky's. Bloom spreads it; the aureole term is Mie forward
+    // scattering too narrow for the sky-view LUT to hold.
     vec3 sunT = lutTransmittance(tTransmittance, VIEW_POS, uSunDir) * uSunLight;
     float ang = safeAcos(dot(dir, uSunDir));
     float pix = 2.0 * uTan.y / uRes.y;
@@ -177,20 +157,24 @@ const SKY_FRAGMENT = /* glsl */`
     float x = clamp(ang / sunR, 0.0, 1.0);
     float limb = 1.0 - 0.6 * (1.0 - sqrt(1.0 - x * x));
     float disk = 1.0 - smoothstep(sunR - pix, sunR + pix, ang);
-    float through = mix(1.0, 0.08, uCover);
-    radiance += sunT * disk * limb * 30.0 * through;
-    radiance += sunT * (0.05 * exp(-ang * 45.0) + 0.012 * exp(-ang * 7.0)) * mix(1.0, 0.5, uCover);
+    // cloud optical depth: the disk is ~15,000× the sky, so even 8% of it
+    // would burn through a deck; it falls off exponentially instead and is
+    // gone under a closed one, as a real sun is
+    float through = exp(-14.0 * uCover * uCover) * (1.0 - uDark);
+    radiance += sunT * disk * limb / (PI * sunR * sunR) * through;
+    radiance += sunT * (0.03 * exp(-ang * 45.0) + 0.006 * exp(-ang * 7.0))
+      * mix(1.0, 0.15, uCover) * (1.0 - uDark);
 
-    vec3 col = display(radiance);
+    vec3 col = radiance;
     // shared light for everything else: what the sun (or moon) and sky lend
     // a cloud 3 km up, and the colour of the horizon haze
     vec3 sunAtCloud = sunAbove;
     // a closed deck shades itself: little direct light reaches the
     // undersides we see, which is why storms stay slate even at sunset
     sunAtCloud *= 1.0 - 0.9 * smoothstep(0.55, 1.0, uCover);
-    vec3 horizonRad = skyRadiance(normalize(vec3(uCamFwd.x, 0.03, uCamFwd.z)));
-    vec3 greyLow = display(mix(horizonRad, deck, grey));
-    vec3 band = display(sunAtCloud * 0.35 + horizonRad);
+    vec3 horizonRad = sharedLight(1.0) + nightGlow(vec3(0.0, 0.03, -1.0));
+    vec3 greyLow = mix(horizonRad, deck, grey);
+    vec3 band = sunAtCloud * 0.35 + horizonRad;
     vec2 sunAt = uSunP;
   #else
     // ---- the sky's own colour ----
@@ -232,12 +216,12 @@ const SKY_FRAGMENT = /* glsl */`
     float dotD = length(fract(sg) - 0.5 - (vec2(hash(cell + 3.1), hash(cell + 7.7)) - 0.5) * 0.6);
     float stars = step(0.985, star) * smoothstep(0.18, 0.0, dotD) * twinkle;
     vec3 starTint = mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.85, 1.0), hash(cell + 1.7));
-    col += stars * starTint * clear * 0.9 * smoothstep(0.15, 0.6, h);
+    col += stars * starTint * clear * 0.9 * smoothstep(0.15, 0.6, h) * toHdr;
     // a faint dusty band crossing the sky on a slant
     vec2 g = vec2(p.x - p.y * 0.55, p.y);
     float lane = exp(-pow((g.x - aspect * 0.35) * 3.2, 2.0));
     float dust = fbm(p * 4.0 + 3.0) * fbm(p * 9.0 - 1.0);
-    col += vec3(0.5, 0.48, 0.55) * lane * dust * 0.3 * clear * smoothstep(0.2, 0.7, h);
+    col += vec3(0.5, 0.48, 0.55) * lane * dust * 0.3 * clear * smoothstep(0.2, 0.7, h) * toHdr;
     }
 
     // ---- the sun, or the moon in tonight's phase ----
@@ -279,7 +263,7 @@ const SKY_FRAGMENT = /* glsl */`
     float seas = smoothstep(0.42, 0.62, fbm(m * 1.7 + 4.0));
     float pocks = noise(m * 11.0) * 0.5 + noise(m * 23.0) * 0.5;
     vec3 ground = vec3(0.96, 0.93, 0.86) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
-    ground *= 0.7 + 0.3 * normal.z;
+    ground *= (0.7 + 0.3 * normal.z) * toHdr;
     // the night side is a shade darker than the sky behind it, faintly lit
     // by sunlight bouncing off the Earth (earthshine)
     // (against a bright twilight sky it simply disappears)
@@ -288,7 +272,7 @@ const SKY_FRAGMENT = /* glsl */`
     float full = (1.0 - cos(ang)) * 0.5;
     // a big soft halo when the moon shines through thin cloud, as in haze
     vec3 halo = vec3(0.6, 0.62, 0.8) * exp(-max(d - 0.058, 0.0) * mix(10.0, 4.0, uCover))
-      * (0.06 + 0.24 * full) * (1.0 + uCover);
+      * (0.06 + 0.24 * full) * (1.0 + uCover) * toHdr;
     // (a crescent can hang in the twilight too, as in the harbour photo)
     col = mix(col, moonCol, disk * moonUp * veiled);
     col += halo * moonUp * (1.0 - disk * sunlit) * mix(1.0, 0.6, uCover);
@@ -312,9 +296,9 @@ const SKY_FRAGMENT = /* glsl */`
   #ifdef PHYSICAL
     // lit by the sun (or moon) through the air, plus the sky above
     vec3 up = vec3(0.0, 1.0, 0.0);
-    vec3 lit = display(sunAtCloud * 0.3 + zenith * 1.3 + nightGlow(up) * 1.5 + deck * uCover * 0.6);
-    vec3 heavy = display(sunAtCloud * 0.035 + zenith * 0.55 + nightGlow(vec3(0.0, 0.1, -1.0)) * 1.2
-                         + deck * uCover * 0.35);
+    vec3 lit = sunAtCloud * 0.3 + zenith * 1.3 + nightGlow(up) * 1.5 + deck * uCover * 0.6;
+    vec3 heavy = sunAtCloud * 0.035 + zenith * 0.55 + nightGlow(vec3(0.0, 0.1, -1.0)) * 1.2
+               + deck * uCover * 0.35;
   #else
     vec3 lit = mix(vec3(0.2, 0.22, 0.3), vec3(0.97, 0.96, 0.94), uDay);
     vec3 heavy = mix(vec3(0.05, 0.06, 0.08), vec3(0.3, 0.37, 0.46), uDay);
@@ -323,7 +307,7 @@ const SKY_FRAGMENT = /* glsl */`
     cloudCol *= 0.72 + 0.6 * billow;
     // at golden hour: dark slate silhouettes, their sun-side rims lit peach
   #ifdef PHYSICAL
-    vec3 rim = display(sunAtCloud * 0.6 + zenith * 0.4);
+    vec3 rim = sunAtCloud * 0.6 + zenith * 0.4;
     vec3 slate = heavy;
   #else
     vec3 rim = mix(vec3(1.0, 0.66, 0.42), vec3(0.98, 0.78, 0.7), uRising);
@@ -348,7 +332,7 @@ const SKY_FRAGMENT = /* glsl */`
     col = mix(col, greyLow, (uRain * 0.18 + uSnow * 0.12) * (1.0 - h * 0.5));
 
     // lightning lights the clouds from within
-    col += uFlash * vec3(0.75, 0.8, 1.0) * (0.18 + near * 0.6);
+    col += uFlash * vec3(0.75, 0.8, 1.0) * (0.18 + near * 0.6) * toHdr * 1.5;
 
     // low, rolling mist, warmed at golden hour
     if (uFog > 0.01) {
@@ -357,7 +341,7 @@ const SKY_FRAGMENT = /* glsl */`
     float fogAmt = uFog * smoothstep(1.15, 0.05, h) * (0.35 + 0.55 * mist + 0.3 * bands);
   #ifdef PHYSICAL
     // mist is lit like the air: the horizon's colour, brighter toward the sun
-    vec3 fogCol = display(horizonRad * 1.15 + sunAtCloud * 0.02 * exp(-length(p - sunAt) * 2.0));
+    vec3 fogCol = horizonRad * 1.15 + sunAtCloud * 0.02 * exp(-length(p - sunAt) * 2.0);
   #else
     vec3 fogCol = mix(vec3(0.16, 0.17, 0.2), vec3(0.84, 0.85, 0.87), uDay);
     fogCol = mix(fogCol, vec3(0.9, 0.72, 0.6), glow * 0.6);
@@ -365,6 +349,10 @@ const SKY_FRAGMENT = /* glsl */`
     col = mix(col, fogCol, clamp(fogAmt, 0.0, 1.0));
     }
 
+  #ifdef PHYSICAL
+    // HDR out: exposure, bloom, tone mapping and the grade follow in post
+    gl_FragColor = vec4(max(col, 0.0), 1.0);
+  #else
     col = mix(clamp(col, 0.0, 1.0), grade(clamp(col, 0.0, 1.0), uv), uGradeAmt);
 
     // settle into the page: dimmer in the dark theme. The light one keeps
@@ -377,6 +365,7 @@ const SKY_FRAGMENT = /* glsl */`
     col = mix(lightTheme, darkTheme, uThemeDark);
 
     gl_FragColor = vec4(col, 1.0);
+  #endif
   }
 `;
 
@@ -506,9 +495,13 @@ const boltGeometry = () => {
 /**
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
  * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
+ * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
+ * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
+ * called every ~1.5 s with the relative luminance of the sky behind the
+ * page's top half, so text over it can pick a readable colour.
  */
 export default function createSky(canvas, {
-  still = false, seed = null, tier = 'auto', grade = true,
+  still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null,
 } = {}) {
   const renderer = new WebGLRenderer({
     canvas, antialias: false, alpha: false, powerPreference: 'low-power',
@@ -518,6 +511,10 @@ export default function createSky(canvas, {
   // textures; otherwise (or with ?sky=low) the painted sky
   const physical = tier !== 'low' && canRenderAtmosphere(renderer);
   const atmosphere = physical ? createAtmosphere(renderer) : null;
+  // HDR sky → bloom → exposure, AgX, LUT grade → screen
+  const post = physical
+    ? createPost(renderer, { exposure: atmosphere.textures.exposure, gradeMode })
+    : null;
   const view = createView();
   const sunDir = new Vector3(0, 1, 0);
   const moonDir = new Vector3(0, 1, 0);
@@ -537,6 +534,7 @@ export default function createSky(canvas, {
       tSkySun: { value: atmosphere?.textures.skySun ?? null },
       tSkyMoon: { value: atmosphere?.textures.skyMoon ?? null },
       tExposure: { value: atmosphere?.textures.exposure ?? null },
+      tLight: { value: atmosphere?.textures.light ?? null },
       uSunDir: { value: sunDir },
       uMoonDir: { value: moonDir },
       uCamFwd: { value: view.fwd },
@@ -639,7 +637,9 @@ export default function createSky(canvas, {
   let last = 0;
   let skyAge = Infinity;
   let clock = seed ?? Math.random() * 100;
-  sky.uniforms.uGradeAmt.value = grade ? 1 : 0;
+  sky.uniforms.uGradeAmt.value = gradeMode === 'none' ? 0 : 1;
+  let toneAge = Infinity;
+  const toneRows = new Uint8Array(4 * 4096);
   let nextStrike = 3;
   let strikeAt = -10;
 
@@ -668,6 +668,12 @@ export default function createSky(canvas, {
       u.uHaze.value = haze;
       u.uMoonLight.value = moonLight;
       u.uSunP.value.set(...view.toP(sunDir));
+      post.setGrade(gradeWeights({
+        elevation: (now.elev * 180) / Math.PI,
+        morning: now.morning > 0.5,
+        cover: now.cover,
+        dark: now.dark,
+      }));
     }
     rainMat.uniforms.uTime.value = clock;
     rainMat.uniforms.uWind.value = now.wind;
@@ -709,23 +715,61 @@ export default function createSky(canvas, {
     boltMat.opacity = Math.min(1, pulse * 1.4);
   };
 
+  // the average relative luminance of the finished sky across the upper
+  // part of the screen (where titles and the hero sit over it), from a few
+  // rows of the 8-bit picture; read rarely, since a read waits on the GPU
+  const measureTone = (shown) => {
+    if (!onTone || toneAge < TONE_EVERY) return;
+    toneAge = 0;
+    const w = Math.min(shown.width, 4096);
+    const lin = (v) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    let sum = 0;
+    let n = 0;
+    [0.45, 0.55, 0.65, 0.75, 0.85].forEach((f) => {
+      renderer.readRenderTargetPixels(shown, 0, Math.floor(shown.height * f), w, 1, toneRows);
+      for (let x = 0; x < w; x += 4) {
+        const i = x * 4;
+        sum += 0.2126 * lin(toneRows[i]) + 0.7152 * lin(toneRows[i + 1])
+          + 0.0722 * lin(toneRows[i + 2]);
+        n += 1;
+      }
+    });
+    onTone(sum / Math.max(1, n));
+  };
+
   const drawSky = () => {
     // the atmosphere's tables follow the sun, moon and haze (and skip the
     // work when none of them moved)
     const u = sky.uniforms;
     atmosphere?.update({
-      sunDir, moonDir, sunLight: 1, moonLight: u.uMoonLight.value, haze: u.uHaze.value,
+      sunDir,
+      moonDir,
+      camFwd: view.fwd,
+      sunLight: 1,
+      moonLight: u.uMoonLight.value,
+      haze: u.uHaze.value,
     });
-    renderer.setRenderTarget(skyTarget);
+    renderer.setRenderTarget(post ? post.hdr : skyTarget);
     renderer.render(back, flat);
+    if (post) post.compose();
+    measureTone(post ? post.display : skyTarget);
     renderer.setRenderTarget(null);
     skyAge = 0;
   };
 
+  // the finished sky on screen
+  const present = () => {
+    renderer.clear();
+    if (post) post.present();
+    else renderer.render(screen, flat);
+  };
+
   const render = () => {
     drawSky();
-    renderer.clear();
-    renderer.render(screen, flat);
+    present();
     renderer.render(front, camera);
   };
 
@@ -735,6 +779,7 @@ export default function createSky(canvas, {
     last = ms;
     clock += dt;
     skyAge += dt;
+    toneAge += dt;
     const ease = 1 - Math.exp(-dt * 1.2);
     KEYS.forEach((k) => { now[k] += (target[k] - now[k]) * ease; });
     strike(dt);
@@ -749,8 +794,7 @@ export default function createSky(canvas, {
     // last picture on screen)
     const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
     if (!fresh && !falling) return;
-    renderer.clear();
-    renderer.render(screen, flat);
+    present();
     if (falling) renderer.render(front, camera);
   };
 
@@ -765,6 +809,7 @@ export default function createSky(canvas, {
     const sw = Math.max(1, Math.round(w * fit));
     const sh = Math.max(1, Math.round(h * fit));
     skyTarget.setSize(sw, sh);
+    post?.setSize(sw, sh);
     sky.uniforms.uRes.value.set(sw, sh);
     view.resize(sw, sh);
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
@@ -800,6 +845,9 @@ export default function createSky(canvas, {
     },
     setTheme(dark, bg) {
       themeDark = dark ? 1 : 0;
+      // the physical sky is the same sky in either theme, a little darker
+      // in the dark one (-½ stop); readability is the text's job
+      if (post) post.uniforms.uExpoBias.value = dark ? 0.7 : 1;
       if (bg) sky.uniforms.uBg.value.setRGB(bg[0] / 255, bg[1] / 255, bg[2] / 255);
       if (!frame) {
         apply();
@@ -824,6 +872,7 @@ export default function createSky(canvas, {
       [sky, blit, rainMat, snowMat, boltMat].forEach((m) => m.dispose());
       skyTarget.dispose();
       atmosphere?.dispose();
+      post?.dispose();
       renderer.dispose();
     },
   };

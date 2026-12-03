@@ -293,3 +293,33 @@ export const EXPOSURE_FRAGMENT = /* glsl */`
     gl_FragColor = vec4(exp(sum / weight), 0.0, 0.0, 1.0);
   }
 `;
+
+// 4×1: the light everything else shares, computed once per update instead
+// of in every pixel: (0) zenith radiance, the ambient skylight; (1) horizon
+// radiance in the camera's direction, for haze and fog; (2) sun and moon
+// light reaching a cloud 3 km up, through the air in front of them.
+export const LIGHT_FRAGMENT = /* glsl */`
+  precision highp float;
+  ${ATMOSPHERE_COMMON}
+  ${SKYVIEW_LOOKUP}
+  uniform sampler2D tTransmittance, tSkySun, tSkyMoon;
+  uniform vec3 uSunDir, uMoonDir, uCamFwd;
+  uniform float uSunLight, uMoonLight;
+
+  vec3 sky(vec3 dir) {
+    return lutSkyView(tSkySun, dir, uSunDir) * uSunLight + lutSkyView(tSkyMoon, dir, uMoonDir) * uMoonLight;
+  }
+
+  void main() {
+    float i = floor(gl_FragCoord.x);
+    vec3 c = vec3(0.0);
+    if (i < 0.5) c = sky(vec3(0.0, 1.0, 0.0));
+    else if (i < 1.5) c = sky(normalize(vec3(uCamFwd.x, 0.03, uCamFwd.z)));
+    else if (i < 2.5) {
+      vec3 cloud = VIEW_POS + vec3(0.0, 3.0, 0.0);
+      c = lutTransmittance(tTransmittance, cloud, uSunDir) * uSunLight
+        + lutTransmittance(tTransmittance, cloud, uMoonDir) * uMoonLight;
+    }
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;

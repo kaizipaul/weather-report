@@ -56,8 +56,8 @@ src/Components/sky/
 | # | Stage | Status |
 |---|---|---|
 | 1 | Physical atmosphere + true sun elevation | ✅ done |
-| 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | next |
-| 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume | |
+| 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | ✅ done |
+| 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume | next |
 | 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | |
 | 5 | Height fog with sun in-scattering | |
 | 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | |
@@ -75,10 +75,41 @@ src/Components/sky/
 - **Shared light:** clouds, rim light, fog, rain haze and overcast decks all derive from the atmosphere: transmittance at 3 km, zenith and horizon radiance, and light diffused through the deck.
 - **Fallback:** without half-float render targets, or with `?sky=low`, the painted sky is compiled instead (`#ifndef PHYSICAL`).
 - **Cost:** the tables rebuild only when sun, moon or haze change (about every 5 minutes with fresh data, every sky frame during a city transition). The sky pass adds roughly 8 texture reads per pixel at 0.75× resolution.
-- **Debug URL:** `?time=HH:MM&lat=-6.8&weather=1183&moon=0.5&freeze=1&sky=low&grade=0`.
+- **Debug URL:** `?time=HH:MM&lat=-6.8&weather=1183&moon=0.5&freeze=1&sky=low&grade=fn|0`.
 
 ### Known gaps, deferred to their stage
 - The sun disk is a few pixels across with no bloom yet (stage 2).
 - Below the horizon is a dimmed reflection of the horizon haze, not terrain or sea.
 - Light theme still lifts the night sky and dark theme still dims the day (stage 2 makes theme an exposure offset).
 - Zenith and horizon radiance are looked up per pixel. They are constant per frame, so they move to uniforms in stage 2.
+
+## 5. Stage 2 notes
+
+![Dawn, day, golden hour, moonlit night, overcast, storm, then the UI by day and night](stage2-cycle.png)
+
+- **Pipeline (`post/`):** the sky renders linear HDR into a half-float target. Then bloom, then a composite pass (auto-exposure, AgX, LUT grade, vignette) into an 8-bit target at sky resolution. Last, a full-screen blit adds film grain and a ±½-step dither. The composite runs only when the sky changes; the blit runs every frame and costs one texture read.
+- **Bloom:** Jimenez (CoD: Advanced Warfare, 2014). A 13-tap downsample over 5 mips, Karis-averaged on the first so the sun can't flicker, then a 3×3 tent upsample added back up the chain. There is no threshold: the sun's ~15,000× radiance blooms on its own, and everything else blooms in proportion (`uBloom` 0.045).
+- **Sun under cloud:** the disk fades with optical depth (`exp(-14·cover²)`), so it glows through thin cloud and is gone under a closed deck.
+- **Shared light** (zenith, horizon, sun at 3 km) is computed once per atmosphere update into a 4×1 texture, not per pixel.
+- **Theme = exposure only:** dark theme sets `uExpoBias` 0.7 over the same sky and LUTs. Readability belongs to the glass and the text layer.
+- **Text on the sky:** every 1.5 s the composite's luminance is read back (5 rows, 45–85% height). It sets `html[data-sky-tone=light|dark]` with hysteresis (0.16 / 0.21). Titles, the bare header and the mobile hero follow it; glass keeps the theme colours. In development, a console warning fires below 4.5:1 (`textTone.js`).
+- **LUT check:** at dawn, day and golden hour, the LUT grade (default) matches the function grade (`?grade=fn`) to within 1/255 on 99.9% of pixels, with a maximum of 2/255 on a handful (8-bit storage plus trilinear interpolation).
+
+### Colour grade LUTs: authoring workflow
+
+The grade is five 32³ LUTs in `public/sky/`, stored as 1024×32 PNG strips. Blue runs across the 32 slices, red across each slice and green down. They are applied after tone mapping, to display-referred sRGB.
+
+| Slot | Used when |
+|---|---|
+| `night` | sun below −10° |
+| `dawn` / `golden` | twilight (−4° to 6°), morning and evening |
+| `day` | sun above 15° |
+| `overcast` | mixed in by `cover × darkness` |
+
+At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetches per pixel).
+
+1. `npm run sky:bake-lut` writes the neutral base grade to `scripts/sky/luts/grade_base.cube` (and seeds all five strips from it).
+2. Grab a frame to grade with `?freeze=1&grade=0&time=…`, which gives the tone-mapped image with no grade.
+3. In Resolve (or any grader), apply `grade_base.cube`, grade on top, and export a 33- or 32-point `.cube`.
+4. `npm run sky:cube-to-strip -- my_golden.cube public/sky/grade_golden.png` converts it. Any cube size is resampled to 32³.
+5. Reload. The LUTs load after first paint, and until then the function grade (same look) runs.

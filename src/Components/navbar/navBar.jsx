@@ -6,7 +6,7 @@ import {
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  CodeXml, Menu as MenuIcon, Moon, Search, Star, Sun,
+  CodeXml, Ellipsis, Info, Moon, Search, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
@@ -27,11 +27,21 @@ const NavBar = () => {
   return (
     <header className="navigation">
       <div className="nav-inner">
+        <Button
+          className="icon-button"
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={toggleTheme}
+        >
+          {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+        </Button>
+
+        <Link to="/" className="brand">Weather Report</Link>
+
         <Menu>
-          <MenuTrigger className="icon-button" aria-label="Open menu">
-            <MenuIcon aria-hidden="true" />
+          <MenuTrigger className="icon-button more-button" aria-label="Open menu">
+            <Ellipsis aria-hidden="true" />
           </MenuTrigger>
-          <MenuContent className="pop-menu">
+          <MenuContent className="pop-menu" align="end">
             <MenuItem render={<NavLink to="/" />}>
               <Star aria-hidden="true" />
               My Cities
@@ -39,6 +49,10 @@ const NavBar = () => {
             <MenuItem render={<NavLink to="/search" />}>
               <Search aria-hidden="true" />
               Search
+            </MenuItem>
+            <MenuItem render={<NavLink to="/about" />}>
+              <Info aria-hidden="true" />
+              About
             </MenuItem>
             <MenuSeparator />
             <MenuItem
@@ -58,16 +72,6 @@ const NavBar = () => {
             </MenuItem>
           </MenuContent>
         </Menu>
-
-        <Link to="/" className="brand">Weather Report</Link>
-
-        <Button
-          className="icon-button"
-          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={toggleTheme}
-        >
-          {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-        </Button>
       </div>
     </header>
   );

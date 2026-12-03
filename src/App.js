@@ -6,7 +6,7 @@ import Sidebar from './Components/sidebar/sidebar';
 import MyCities from './Components/mycities/myCities';
 import Search from './Components/searchbar/searchBar';
 import WeatherDetails from './Components/detailspage/detailsPage';
-import Footer from './Components/footer/footer';
+import About from './Components/about/about';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
 import { getCityWeather } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
@@ -50,9 +50,9 @@ function App() {
             <Route path="/" element={<MyCities />} />
             <Route path="/details/:id" element={<DetailsRoute />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/about" element={<About />} />
           </Routes>
         </main>
-        <Footer />
       </div>
     </div>
   );

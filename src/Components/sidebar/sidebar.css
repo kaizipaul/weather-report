@@ -178,17 +178,3 @@
   box-shadow: var(--lift);
   transition: left 0.35s var(--spring), width 0.35s var(--spring);
 }
-
-.sidebar-credits {
-  padding-left: 0.125rem;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.sidebar-credits a {
-  text-decoration: none;
-}
-
-.sidebar-credits a:hover {
-  color: var(--text);
-}

@@ -10,5 +10,6 @@ test('labels comfort by dew point', () => {
   expect(comfortOf(-3).label).toBe('Dry');
   expect(comfortOf(9.6).label).toBe('Comfortable');
   expect(comfortOf(19).label).toBe('Muggy');
-  expect(comfortOf(26)).toEqual({ label: 'Miserable', tone: 'harsh' });
+  expect(comfortOf(26)).toEqual({ label: 'Miserable', tone: 'harsh', level: 'miserable' });
+  expect(comfortOf(17).level).toBe('sticky');
 });

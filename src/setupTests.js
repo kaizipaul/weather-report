@@ -2,9 +2,9 @@
 // allows you to do things like:
 // expect(element).toHaveTextContent(/react/i)
 // learn more: https://github.com/testing-library/jest-dom
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
-// CRA's jsdom predates APIs that ui-sdk's Drawer reads.
+// Fallbacks for APIs jsdom lacks that ui-sdk's Drawer reads.
 if (typeof performance.getEntriesByType !== 'function') {
   performance.getEntriesByType = () => [];
 }

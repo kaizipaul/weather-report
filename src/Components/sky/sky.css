@@ -1,11 +1,17 @@
 /* the three.js sky, fixed behind everything in the app */
 .sky {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   z-index: -1;
   display: block;
   width: 100%;
-  height: 100%;
+
+  /* the tallest the viewport gets, so the canvas does not resize (and
+     redraw) each time a phone's address bar slides in or out */
+  height: 100vh;
+  /* stylelint-disable-next-line unit-no-unknown -- the large viewport unit */
+  height: 100lvh;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.8s ease;
@@ -56,5 +62,13 @@
   .has-sky .sidebar {
     background: var(--glass);
     backdrop-filter: var(--frost);
+  }
+}
+
+/* on phones, a lighter frost: each blur is redone whenever the sky behind
+   it moves, and their cost grows with the radius */
+@media (pointer: coarse) {
+  :root.has-sky {
+    --frost: blur(12px) saturate(1.4);
   }
 }

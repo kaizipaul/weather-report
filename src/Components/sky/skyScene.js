@@ -10,7 +10,7 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
   Mesh, NormalBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
-  ShaderMaterial, Vector2, WebGLRenderer,
+  ShaderMaterial, Vector2, WebGLRenderTarget, WebGLRenderer, LinearFilter,
 } from 'three';
 import { EMPTY_SKY } from './skyParams';
 
@@ -27,7 +27,13 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   uniform vec3 uBg;
 
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // a hash without sin(): sin of large numbers is imprecise on phone GPUs
+  // and turns into visible garbage (after Dave Hoskins' "hash without sine")
+  float hash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
@@ -36,14 +42,14 @@ const SKY_FRAGMENT = /* glsl */`
   }
   float fbm(vec2 p) {
     float v = 0.0, a = 0.5;
-    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; }
     return v;
   }
 
   // a cloud layer: billowing fbm, its edges sharpened by how much sky is cloud
   float clouds(vec2 p, float drift, float cover) {
     vec2 q = p + vec2(drift, 0.0);
-    q += 0.35 * vec2(fbm(q * 0.8 + uTime * 0.01), fbm(q * 0.8 - 7.3));
+    q += 0.35 * vec2(noise(q * 0.8 + uTime * 0.01), noise(q * 0.8 - 7.3)) - 0.17;
     float n = fbm(q);
     float edge = 1.0 - cover;
     return smoothstep(edge - 0.12, edge + 0.22, n * (0.55 + cover * 0.6));
@@ -99,6 +105,7 @@ const SKY_FRAGMENT = /* glsl */`
 
     // ---- stars and the Milky Way, only where the night is clear ----
     float clear = night * (1.0 - uCover) * (1.0 - glow);
+    if (clear > 0.01) {
     vec2 sg = p * 90.0;
     vec2 cell = floor(sg);
     float star = hash(cell);
@@ -112,9 +119,7 @@ const SKY_FRAGMENT = /* glsl */`
     float lane = exp(-pow((g.x - aspect * 0.35) * 3.2, 2.0));
     float dust = fbm(p * 4.0 + 3.0) * fbm(p * 9.0 - 1.0);
     col += vec3(0.5, 0.48, 0.55) * lane * dust * 0.3 * clear * smoothstep(0.2, 0.7, h);
-    // fine dust of faint stars inside it
-    float faint = step(0.93, hash(floor(p * 260.0))) * lane * 0.25;
-    col += faint * clear * smoothstep(0.2, 0.7, h);
+    }
 
     // ---- the sun, or the moon in tonight's phase ----
     // on a tall phone screen it sits smaller, tucked into the top corner; at
@@ -137,7 +142,9 @@ const SKY_FRAGMENT = /* glsl */`
     // new moon the light is behind it, at full moon behind us. Its edge
     // between day and night (the terminator) then falls where it should.
     // South of the equator the same moon is seen upside down, so mirrored.
+    float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
     float d = length(p - sp) / body;
+    if (moonUp > 0.01 && d < 1.4) {
     float mr = 0.058 * body;
     vec2 m = (p - sp) / mr;
     m.x *= uMoonFlip;
@@ -161,10 +168,10 @@ const SKY_FRAGMENT = /* glsl */`
     // a big soft halo when the moon shines through thin cloud, as in haze
     vec3 halo = vec3(0.6, 0.62, 0.8) * exp(-max(d - 0.058, 0.0) * mix(10.0, 4.0, uCover))
       * (0.06 + 0.24 * full) * (1.0 + uCover);
-    // a crescent can hang in the twilight too, as in the harbour photo
-    float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
+    // (a crescent can hang in the twilight too, as in the harbour photo)
     col = mix(col, moonCol, disk * moonUp * veiled);
     col += halo * moonUp * (1.0 - disk * sunlit) * mix(1.0, 0.6, uCover);
+    }
 
     // ---- clouds: two layers drifting at different speeds, for depth ----
     float drift = uTime * (0.006 + uWind * 0.03);
@@ -205,12 +212,14 @@ const SKY_FRAGMENT = /* glsl */`
     col += uFlash * vec3(0.75, 0.8, 1.0) * (0.18 + near * 0.6);
 
     // low, rolling mist, warmed at golden hour
+    if (uFog > 0.01) {
     float mist = fbm(vec2(p.x * 1.1 - uTime * 0.03, p.y * 4.0 + uTime * 0.006));
     float bands = 0.5 + 0.5 * sin(p.y * 14.0 + mist * 6.0 - uTime * 0.15);
     float fogAmt = uFog * smoothstep(1.15, 0.05, h) * (0.35 + 0.55 * mist + 0.3 * bands);
     vec3 fogCol = mix(vec3(0.16, 0.17, 0.2), vec3(0.84, 0.85, 0.87), uDay);
     fogCol = mix(fogCol, vec3(0.9, 0.72, 0.6), glow * 0.6);
     col = mix(col, fogCol, clamp(fogAmt, 0.0, 1.0));
+    }
 
     col = grade(clamp(col, 0.0, 1.0), uv);
 
@@ -220,12 +229,41 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 lightTheme = mix(col, uBg, mix(0.5, 0.3, uDay));
     col = mix(lightTheme, darkTheme, uThemeDark);
 
-    // film grain, finer than a pixel's worth of banding and gently moving
-    float grain = hash(gl_FragCoord.xy * 0.73 + fract(uTime * 7.0) * 91.0) - 0.5;
-    col += grain * mix(0.035, 0.05, night);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
+
+// Puts the soft, low-resolution sky texture on screen at full sharpness,
+// with a fixed whisper of dither so its smooth gradients never band.
+const BLIT_VERTEX = /* glsl */`
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const BLIT_FRAGMENT = /* glsl */`
+  precision mediump float;
+  uniform sampler2D tSky;
+  varying vec2 vUv;
+  float hash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  void main() {
+    vec3 col = texture2D(tSky, vUv).rgb;
+    col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+// The sky is soft, so its costly shader runs on a small texture: about
+// three texture pixels for every four CSS pixels, and never more than
+// this many in all (a big desktop window).
+const SKY_SCALE = 0.75;
+const SKY_MAX_PIXELS = 900000;
+// it changes slowly, so ~20 updates a second look continuous; rain, snow
+// and the screen itself still move at the display's own rate
+const SKY_EVERY = 1 / 20;
 
 // Rain: each drop is a short line, two vertices, falling through a box in
 // front of the camera and wrapping round to the top.
@@ -323,8 +361,13 @@ const boltGeometry = () => {
  * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  */
 export default function createSky(canvas, { still = false } = {}) {
-  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
+  const renderer = new WebGLRenderer({
+    canvas, antialias: false, alpha: false, powerPreference: 'low-power',
+  });
   renderer.autoClear = false;
+  const skyTarget = new WebGLRenderTarget(1, 1, {
+    minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
+  });
 
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
@@ -355,6 +398,15 @@ export default function createSky(canvas, { still = false } = {}) {
   const back = new Scene();
   back.add(new Mesh(new PlaneGeometry(2, 2), sky));
   const flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const blit = new ShaderMaterial({
+    vertexShader: BLIT_VERTEX,
+    fragmentShader: BLIT_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { tSky: { value: skyTarget.texture } },
+  });
+  const screen = new Scene();
+  screen.add(new Mesh(new PlaneGeometry(2, 2), blit));
 
   const camera = new PerspectiveCamera(60, 1, 0.1, 100);
   const front = new Scene();
@@ -410,6 +462,7 @@ export default function createSky(canvas, { still = false } = {}) {
   let themeDark = 0;
   let frame = 0;
   let last = 0;
+  let skyAge = Infinity;
   let clock = Math.random() * 100;
   let nextStrike = 3;
   let strikeAt = -10;
@@ -468,33 +521,57 @@ export default function createSky(canvas, { still = false } = {}) {
     boltMat.opacity = Math.min(1, pulse * 1.4);
   };
 
-  const render = () => {
-    renderer.clear();
+  const drawSky = () => {
+    renderer.setRenderTarget(skyTarget);
     renderer.render(back, flat);
+    renderer.setRenderTarget(null);
+    skyAge = 0;
+  };
+
+  const render = () => {
+    drawSky();
+    renderer.clear();
+    renderer.render(screen, flat);
     renderer.render(front, camera);
   };
 
   const tick = (ms) => {
     frame = requestAnimationFrame(tick);
-    // about 30 frames a second is plenty for a sky and halves the battery cost
-    if (ms - last < 32) return;
-    const dt = Math.min(0.1, (ms - last) / 1000 || 0.03);
+    const dt = last ? Math.min(0.1, (ms - last) / 1000) : 1 / 60;
     last = ms;
     clock += dt;
+    skyAge += dt;
     const ease = 1 - Math.exp(-dt * 1.2);
     KEYS.forEach((k) => { now[k] += (target[k] - now[k]) * ease; });
     strike(dt);
     apply();
-    render();
+    // a lightning flash needs every frame; otherwise the sky texture is
+    // refreshed ~20 times a second
+    const flashing = sky.uniforms.uFlash.value > 0.002;
+    const fresh = flashing || skyAge >= SKY_EVERY;
+    if (fresh) drawSky();
+    // falling rain and snow need every frame; a still sky only needs the
+    // screen redrawn when its texture changed (an undrawn frame keeps the
+    // last picture on screen)
+    const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
+    if (!fresh && !falling) return;
+    renderer.clear();
+    renderer.render(screen, flat);
+    if (falling) renderer.render(front, camera);
   };
 
   const resize = () => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    // a soft sky needs few pixels: draw at about one pixel per CSS pixel at most
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25) * 0.75);
+    // the screen at the display's own sharpness (up to 2x), the costly sky
+    // shader on a small texture that is smoothly scaled up
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    renderer.getDrawingBufferSize(sky.uniforms.uRes.value);
+    const fit = Math.min(SKY_SCALE, Math.sqrt(SKY_MAX_PIXELS / (w * h)));
+    const sw = Math.max(1, Math.round(w * fit));
+    const sh = Math.max(1, Math.round(h * fit));
+    skyTarget.setSize(sw, sh);
+    sky.uniforms.uRes.value.set(sw, sh);
     snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -544,7 +621,8 @@ export default function createSky(canvas, { still = false } = {}) {
       cancelAnimationFrame(frame);
       frame = 0;
       [rainGeo, snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
-      [sky, rainMat, snowMat, boltMat].forEach((m) => m.dispose());
+      [sky, blit, rainMat, snowMat, boltMat].forEach((m) => m.dispose());
+      skyTarget.dispose();
       renderer.dispose();
     },
   };

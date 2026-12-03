@@ -89,23 +89,43 @@ const lines = (c, box, amount, pitch = 4) => {
   }
 };
 
-// a ball lit from the upper left, as a line halftone, its rules running a
-// little past the edge
+// A ball lit from the upper left, as a soft line halftone: fine rules,
+// one or two cells thick, that break into stipple towards the rim and on
+// the shaded side, with hairlines trailing past the edge and a faint
+// dithered glow around it.
 const sphere = (c, cx, cy, r, { bite = null, reach = 1.2 } = {}) => {
-  lines(c, {
-    left: cx - r * reach, right: cx + r * reach, top: cy - r, bottom: cy + r,
-  }, (x, y) => {
-    const dx = (x - cx) / r;
-    const dy = (y - cy) / r;
-    const d = Math.hypot(dx, dy);
-    if (bite && Math.hypot((x - bite.x) / r, (y - bite.y) / r) < bite.r) return 0;
-    if (d <= 1) {
-      const lit = Math.sqrt(1 - d * d) * (1.1 - (0.35 * (dx + dy)) / 1.4);
-      return clamp(lit);
+  const pitch = 3;
+  const bitten = (x, y) => bite && Math.hypot((x - bite.x) / r, (y - bite.y) / r) < bite.r;
+  const y0 = Math.max(0, Math.floor(cy - r * 1.4));
+  const y1 = Math.min(c.floor - 1, cy + r * 1.4);
+  const x0 = Math.max(0, Math.floor(cx - r * Math.max(reach, 1.4)));
+  const x1 = Math.min(c.w - 1, cx + r * Math.max(reach, 1.4));
+  for (let y = y0; y <= y1; y += 1) {
+    const band = Math.floor(y / pitch) * pitch;
+    const off = y - band;
+    const dy = (band + pitch / 2 - cy) / r;
+    for (let x = x0; x <= x1; x += 1) {
+      const dx = (x - cx) / r;
+      const d = Math.hypot(dx, dy);
+      const grain = hash(x, y);
+      if (!bitten(x, y)) {
+        // glow
+        const g = Math.hypot(dx, (y - cy) / r);
+        if (g > 0.95) c.shade(x, y, 0.13 * clamp(1 - (g - 0.95) / 0.4));
+        if (d <= 1) {
+          const lit = Math.sqrt(1 - d * d) * (1 - (0.3 * (dx + dy)) / 1.4);
+          const thick = lit > 0.78 ? 2 : 1;
+          const rim = clamp((d - 0.78) / 0.22) * 0.65;
+          const shadow = clamp((0.3 - lit) / 0.3) * 0.6;
+          if (off < thick && grain > Math.max(rim, shadow)) c.dot(x, y);
+        } else if (off === 0 && Math.abs(dy) < 1 && Math.hypot(dx / reach, dy) <= 1) {
+          const edge = Math.sqrt(1 - dy * dy);
+          const keep = 0.75 * clamp((reach - Math.abs(dx)) / (reach - edge));
+          if (grain < keep) c.dot(x, y);
+        }
+      }
     }
-    // hairline rules running on past the edge, to a wider circle
-    return Math.hypot(dx / reach, dy) <= 1 ? 0.01 : 0;
-  }, 4);
+  }
 };
 
 // A cumulus cloud: overlapping puffs lit from the upper left, with ragged

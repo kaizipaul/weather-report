@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- a command-line script */
 // Bakes the sky's current colour grade into LUTs (step 0 of the LUT grade:
 // no visual change). Writes the base grade as a .cube for grading tools and
 // as the PNG strips the app loads, one per time-of-day slot; re-grade any

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- a command-line script */
 // Packs the Yale Bright Star Catalogue (5th ed., Hoffleit & Warren; public
 // domain) into public/sky/stars.bin for the night sky: every star down to
 // magnitude 6.0, the naked-eye limit under a dark sky, about 5,000 of them.

@@ -58,8 +58,8 @@ src/Components/sky/
 | 1 | Physical atmosphere + true sun elevation | ✅ done |
 | 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | ✅ done |
 | 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume (storms first) | ✅ done |
-| 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | |
-| 5 | Height fog with sun in-scattering | |
+| 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | ✅ done (volumetric god rays move to 5) |
+| 5 | Height fog with sun in-scattering, shadowed by the clouds (volumetric god rays) | next |
 | 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | |
 | 7 | Snow: instanced, curl-noise turbulence, near bokeh | |
 | 8 | WeatherState, presets, lil-gui, quality tiers, context-loss handling | |
@@ -138,3 +138,25 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 - Lit areas still show a faint fine diagonal texture on a frozen frame. In motion, accumulation hides it.
 - Cloud bases have no rain shafts or scud yet (stage 6 adds the rain curtain).
 - The cloud pass has only been timed under software rendering. It needs profiling on a mid-range phone, which stage 8's quality tiers will handle.
+
+## 7. Stage 4 notes: stars, Milky Way, Moon, sun glow
+
+![Moonless night over Dar es Salaam, the Milky Way's core from the south, a quarter moon](stage4-night.png)
+
+- **Stars:**
+  - The Yale Bright Star Catalogue (5th ed., Hoffleit & Warren; public domain) down to magnitude 6: 5,080 stars, packed by `scripts/sky/bake-stars.js` into `public/sky/stars.bin` (40 KB, 8 bytes per star).
+  - Placed for the city's latitude and local solar time (`celestial/skyOrientation.js`). The sun's hour angle (from solar noon) plus its right ascension gives the local sidereal time. No longitude or time zone is needed, and `?time=` moves the stars too. The sun's declination now comes from the same maths.
+  - Coloured by spectral class (O–M), dimmed by airmass, and twinkling most near the horizon.
+- **Long-exposure look (by request):** star brightness on a compressed scale (10^(−0.28Δm) instead of 10^(−0.4Δm)), plus a dense field of faint stars beyond the catalogue gathered along the galactic plane.
+- **Milky Way:** drawn along the true galactic plane (IAU J2000 rotation). It is brighter and warmer toward the centre in Sagittarius, with fbm star clouds and a dark rift down the middle. Kept bold, by request.
+- The stars and Milky Way are drawn into a half-float texture at sky resolution, only when the view or the time moves, then composited behind the air and the clouds.
+- **Moon:**
+  - NASA SVS CGI Moon Kit (LRO LROC colour mosaic and LOLA elevation, public domain): `public/sky/moon.jpg` (1024×512) and `moon_height.jpg` (512×256). The near side faces us.
+  - Lommel–Seeliger shading, the terrain's slopes catching light along the terminator, and earthshine on the night side.
+  - Kept larger than life (the true 0.52° would be about 7 px), by request.
+- **Sun glow through cloud gaps:** a screen-space pass (after Mitchell, GPU Gems 3). The air close round the sun, weighted by how much light the clouds let through on each line, is smeared outward from the sun. With these soft, half-resolution clouds it reads as a glow more than as distinct beams. Defined beams need the cloud shadows marched through the air itself, which is stage 5.
+- Cloud transmittance is squared after the cut-off, so the sun's disk never shows through a cloud as a dot.
+
+### Known gaps
+- The Moon is placed for the design, not at its true position among the stars.
+- Distinct god-ray beams wait for stage 5.

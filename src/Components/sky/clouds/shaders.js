@@ -248,7 +248,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float fade = exp(-mean * 0.006 * uHaze);
     // the march stops once almost nothing gets through; call that nothing,
     // or the sun (15,000× the sky) would still shine through as a dot
+    // (squared beyond that: a thin cloud still dims the sun a lot more
+    // than its look suggests, and its disk must not show through as a dot)
     T = clamp((T - 0.004) / 0.996, 0.0, 1.0);
+    T *= T;
     // (that haze is in the storm's shadow too, so it barely glows)
     scat = scat * fade + horizon * shadow * (1.0 - T) * (1.0 - fade);
     // the shell ends at MAX_DIST: fade what is left there into the sky

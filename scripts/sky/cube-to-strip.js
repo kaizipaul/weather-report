@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* eslint-disable no-console -- a command-line script */
 // Converts a 32³ .cube (exported from Resolve, Photoshop or Affinity) into
 // the PNG strip the app loads.
 //

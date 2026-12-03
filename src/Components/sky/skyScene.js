@@ -363,7 +363,7 @@ const SKY_FRAGMENT = /* glsl */`
       lit = open / 32.0 * ratio * ratio;
       // brighter toward the sun (forward scattering), stronger in hazy air
       float glowAt = 0.25 + 0.75 * exp(-len * 2.0);
-      col += sunT * lit * glowAt * 0.18 * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
+      col += sunT * lit * glowAt * 0.04 * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
            * smoothstep(-0.03, 0.04, uSunDir.y) * mix(1.0, 0.3, uDark);
     }
   #else

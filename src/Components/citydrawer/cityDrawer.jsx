@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/detailsPage';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
@@ -36,36 +36,65 @@ CityPanel.propTypes = { city: cityShape.isRequired };
 // down lowers it again, and a further pull (or the X) closes it.
 const SNAP_POINTS = [0.93, 1];
 
-// Phone and tablet: details open in a bottom sheet.
-const CityDrawer = ({ city = null, onClose }) => (
-  <Drawer
-    open={city !== null}
-    onOpenChange={(open) => { if (!open) onClose(); }}
-    snapPoints={SNAP_POINTS}
-    defaultSnapPoint={SNAP_POINTS[0]}
-    expandOnScroll
-  >
-    <DrawerBackdrop className="sheet-backdrop" />
-    <DrawerContent className="sheet" initialFocus="content">
-      <div className="sheet-grip" aria-hidden="true" />
-      <div className="sheet-header">
-        <DrawerTitle className="eyebrow sheet-title">
-          {city && <span className="sr-only">{`${city.name}, `}</span>}
-          {city ? regionOf(city) : ''}
-        </DrawerTitle>
-        <div className="sheet-actions">
-          {city && <SaveCityButton city={city} compact />}
-          <DrawerClose className="icon-button sheet-close" aria-label="Close">
-            <X aria-hidden="true" />
-          </DrawerClose>
+// Phone and tablet: details open in a bottom sheet. At full screen the
+// header goes compact: the place and save button fade away and the X turns
+// into a chevron that lowers the sheet again, bringing them back.
+const CityDrawer = ({ city = null, onClose }) => {
+  const [snapPoint, setSnapPoint] = React.useState(SNAP_POINTS[0]);
+  const scrollRef = React.useRef(null);
+  const full = snapPoint === SNAP_POINTS[1];
+
+  // each city opens at the lower point
+  React.useEffect(() => { if (city) setSnapPoint(SNAP_POINTS[0]); }, [city?.id]);
+
+  const lower = () => {
+    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    setSnapPoint(SNAP_POINTS[0]);
+  };
+
+  return (
+    <Drawer
+      open={city !== null}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      snapPoints={SNAP_POINTS}
+      snapPoint={snapPoint}
+      onSnapPointChange={setSnapPoint}
+      expandOnScroll
+    >
+      <DrawerBackdrop className="sheet-backdrop" />
+      <DrawerContent className="sheet" initialFocus="content">
+        <div className="sheet-grip" aria-hidden="true" />
+        <div className="sheet-header">
+          <DrawerTitle className="eyebrow sheet-title">
+            {city && <span className="sr-only">{`${city.name}, `}</span>}
+            {city ? regionOf(city) : ''}
+          </DrawerTitle>
+          <div className="sheet-actions">
+            {city && (
+              <div className="sheet-save" inert={full}>
+                <SaveCityButton city={city} compact />
+              </div>
+            )}
+            {full ? (
+              <button type="button" className="icon-button sheet-close" aria-label="Lower details" onClick={lower}>
+                <X className="sheet-close-x" aria-hidden="true" />
+                <ChevronDown className="sheet-close-down" aria-hidden="true" />
+              </button>
+            ) : (
+              <DrawerClose className="icon-button sheet-close" aria-label="Close">
+                <X className="sheet-close-x" aria-hidden="true" />
+                <ChevronDown className="sheet-close-down" aria-hidden="true" />
+              </DrawerClose>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="sheet-scroll">
-        {city && <WeatherDetails id={city.id} />}
-      </div>
-    </DrawerContent>
-  </Drawer>
-);
+        <div className="sheet-scroll" ref={scrollRef}>
+          {city && <WeatherDetails id={city.id} />}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+};
 
 CityDrawer.propTypes = {
   city: cityShape,

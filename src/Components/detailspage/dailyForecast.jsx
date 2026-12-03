@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import PropTypes from 'prop-types';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, ChevronDown } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
 import tempGradient from '../../lib/tempScale';
+import DayDetails from './dayDetails';
 
 const dayName = (date, index) => {
   if (index === 0) return 'Today';
@@ -16,21 +17,10 @@ const dayName = (date, index) => {
 // One row per day. Each bar spans that day's low to high on a scale shared
 // by the whole forecast, so warmer and cooler days line up at a glance.
 const DailyForecast = ({ days, current = null }) => {
-  // Open-Meteo rows tapped to full strength (touch screens have no hover).
-  // The fade is decorative and the text never fades, so no keyboard path is needed.
-  const [revealed, setRevealed] = useState(() => new Set());
+  // one day open at a time; tapping it again closes it
+  const [open, setOpen] = useState(null);
+  const baseId = useId().replace(/:/g, '');
   if (!days.length) return null;
-
-  const toggle = (event) => {
-    if (event.pointerType === 'mouse') return; // mouse users have hover
-    const date = event.target.closest('[data-source="open-meteo"]')?.dataset.date;
-    if (!date) return;
-    setRevealed((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(date)) next.add(date);
-      return next;
-    });
-  };
 
   const min = Math.min(...days.map((d) => d.low));
   const max = Math.max(...days.map((d) => d.high));
@@ -47,41 +37,67 @@ const DailyForecast = ({ days, current = null }) => {
         <CalendarDays size={13} aria-hidden="true" />
         {`${days.length}-day forecast`}
       </h3>
-      <ol className="daily-list" onPointerUp={toggle}>
-        {days.map((day, index) => (
-          <li
-            key={day.date}
-            className={`day${day.source === 'open-meteo' && days[index - 1]?.source !== 'open-meteo' ? ' source-break' : ''}`}
-            data-source={day.source}
-            data-date={day.date}
-            data-revealed={revealed.has(day.date) || undefined}
-          >
-            <span className="day-name">{dayName(day.date, index)}</span>
-            <span className="day-icon">
-              <WeatherIcon code={day.code} size={22} />
-              {day.rain >= 20 && (
-                <span className="day-rain" aria-label={`${day.rain}% chance of precipitation`}>
-                  {`${day.rain}%`}
-                </span>
-              )}
-            </span>
-            <span className="day-low">{`${Math.round(day.low)}°`}</span>
-            <span
-              className="day-range"
-              aria-label={`Low ${Math.round(day.low)}°, high ${Math.round(day.high)}°`}
-              role="img"
+      <ol className="daily-list">
+        {days.map((day, index) => {
+          const isOpen = open === day.date;
+          const panelId = `${baseId}-${day.date}`;
+          const classes = ['day'];
+          if (day.source === 'open-meteo' && days[index - 1]?.source !== 'open-meteo') classes.push('source-break');
+          if (isOpen) classes.push('is-open');
+          return (
+            <li
+              key={day.date}
+              className={classes.join(' ')}
+              data-source={day.source}
+              data-revealed={isOpen || undefined}
             >
-              <span
-                className="day-bar"
-                style={{ '--from': at(day.low), '--to': at(day.high) }}
-              />
-              {index === 0 && current !== null && (
-                <span className="day-now" style={{ '--at': at(current) }} title="Now" />
-              )}
-            </span>
-            <span className="day-high">{`${Math.round(day.high)}°`}</span>
-          </li>
-        ))}
+              <button
+                type="button"
+                className="day-row"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpen(isOpen ? null : day.date)}
+              >
+                <span className="day-name">{dayName(day.date, index)}</span>
+                <span className="day-icon">
+                  <WeatherIcon code={day.code} size={22} />
+                  {day.rain >= 20 && (
+                    <span className="day-rain" aria-label={`${day.rain}% chance of precipitation`}>
+                      {`${day.rain}%`}
+                    </span>
+                  )}
+                </span>
+                <span className="day-low">{`${Math.round(day.low)}°`}</span>
+                <span
+                  className="day-range"
+                  aria-label={`Low ${Math.round(day.low)}°, high ${Math.round(day.high)}°`}
+                  role="img"
+                >
+                  <span
+                    className="day-bar"
+                    style={{ '--from': at(day.low), '--to': at(day.high) }}
+                  />
+                  {index === 0 && current !== null && (
+                    <span className="day-now" style={{ '--at': at(current) }} title="Now" />
+                  )}
+                </span>
+                <span className="day-high">{`${Math.round(day.high)}°`}</span>
+                <ChevronDown aria-hidden="true" className="day-chevron" />
+              </button>
+              <div
+                id={panelId}
+                className="day-details"
+                role="region"
+                aria-label={`${dayName(day.date, index)} details`}
+                inert={!isOpen}
+              >
+                <div className="day-details-clip">
+                  <DayDetails day={day} />
+                </div>
+              </div>
+            </li>
+          );
+        })}
       </ol>
       {days.some((d) => d.source === 'open-meteo') && (
         <p className="daily-source">
@@ -104,6 +120,8 @@ DailyForecast.propTypes = {
     code: PropTypes.number,
     rain: PropTypes.number,
     source: PropTypes.oneOf(['weatherapi', 'open-meteo']),
+    // eslint-disable-next-line react/forbid-prop-types -- shape lives in DayDetails
+    details: PropTypes.object,
   })).isRequired,
   current: PropTypes.number,
 };

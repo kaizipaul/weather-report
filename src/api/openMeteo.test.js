@@ -14,6 +14,20 @@ const omJson = (dates) => ({
 });
 const week = ['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'];
 
+test('reads extra daily fields for a day\'s details', () => {
+  const json = omJson(week);
+  Object.assign(json.daily, {
+    precipitation_sum: week.map(() => 2.4),
+    wind_speed_10m_max: week.map(() => 31),
+    uv_index_max: week.map(() => 1.5),
+    sunrise: week.map((d) => `${d}T07:43`),
+    sunset: week.map((d) => `${d}T15:51`),
+  });
+  expect(parseOpenMeteoDaily(json)[0].details).toEqual({
+    text: 'Clear', precip: 2.4, wind: 31, uv: 1.5, humidity: null, sunrise: '07:43', sunset: '15:51', hours: [],
+  });
+});
+
 test('translates WMO codes to WeatherAPI codes', () => {
   expect(fromWmo(0)).toBe(1000);
   expect(fromWmo(61)).toBe(1183);
@@ -23,9 +37,10 @@ test('translates WMO codes to WeatherAPI codes', () => {
 
 test('parses daily data and merges only the days after the primary forecast', () => {
   const extra = parseOpenMeteoDaily(omJson(week));
-  expect(extra[1]).toEqual({
+  expect(extra[1]).toMatchObject({
     date: '2026-12-04', high: 11, low: 3, code: 1183, rain: 10, source: 'open-meteo',
   });
+  expect(extra[1].details).toMatchObject({ text: 'Rain', wind: null, hours: [] });
   const primary = week.slice(0, 3).map((date) => ({ date, source: 'weatherapi' }));
   const merged = mergeDaily(primary, extra, 7);
   expect(merged.map((d) => d.source)).toEqual([

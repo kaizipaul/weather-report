@@ -1,5 +1,7 @@
 import citiesReducer, { addCity, reorderCities } from './cities/cities';
-import { dailyForecast, nextHours, sunEvents } from './weatherdetails/detailsPage';
+import {
+  clock24, dailyForecast, nextHours, sunEvents,
+} from './weatherdetails/detailsPage';
 
 test('reorders saved cities and ignores unknown or partial orders', () => {
   let state;
@@ -68,9 +70,10 @@ test('maps each forecast day, using the higher of rain and snow chance', () => {
       daily_chance_of_snow: 70,
     },
   }]);
-  expect(days).toEqual([{
+  expect(days).toMatchObject([{
     date: '2026-12-03', high: 8, low: 2, code: 1213, rain: 70, source: 'weatherapi',
   }]);
+  expect(days[0].details).toMatchObject({ precip: null, sunrise: null, hours: [] });
 });
 
 describe('pressure and rain', () => {
@@ -101,4 +104,11 @@ describe('pressure and rain', () => {
   test('adds up rain so far today', () => {
     expect(precipSoFar(day, 2 * 3600 + 10)).toBeCloseTo(1.5);
   });
+});
+
+test('reads 12-hour clock times as 24-hour', () => {
+  expect(clock24('07:41 AM')).toBe('07:41');
+  expect(clock24('03:52 PM')).toBe('15:52');
+  expect(clock24('12:05 AM')).toBe('00:05');
+  expect(clock24('No sunset')).toBe(null);
 });

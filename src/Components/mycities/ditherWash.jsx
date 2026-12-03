@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
+import { drawScene } from './ditherScenes';
 
 // 8×8 Bayer matrix: each cell's threshold, so a smooth amount turns into an
 // ordered pattern of on/off pixels.
@@ -18,9 +19,7 @@ const CELL = 3; // CSS px per dither pixel
 
 const clamp = (v) => Math.min(1, Math.max(0, v));
 
-// The two washes the cards used to paint as gradients, as 0–1 amounts.
-// tint: a glow from the top-right corner; wash: night shading from the top-left.
-const tintAt = (x, y) => clamp(1 - Math.hypot((1 - x) / 1.2, y / 1.4) / 0.62) ** 1.35;
+// night shading from the top-left, as a 0–1 amount
 const washAt = (x, y) => clamp(1 - (x * 0.34 + y * 0.94) / 0.75);
 
 const rgba = (color) => {
@@ -29,10 +28,10 @@ const rgba = (color) => {
   return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
 };
 
-// Paints the card's weather wash as a low-res ordered dither. Colours and
-// strengths come from CSS (color, outline-color, --dither-*), so themes
-// stay in the stylesheet.
-const DitherWash = ({ tone = undefined, night = false }) => {
+// Paints a little scene for the card's weather (a rain cloud, a starry
+// night...) as a low-res ordered dither. Colours and strengths come from
+// CSS (color, outline-color, --dither-*), so themes stay in the stylesheet.
+const DitherWash = ({ code, isDay = true, seed = 1 }) => {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -58,10 +57,16 @@ const DitherWash = ({ tone = undefined, night = false }) => {
 
       const style = getComputedStyle(canvas);
       const tint = rgba(style.color);
-      const wash = night ? rgba(style.outlineColor) : null;
-      const tintMax = Number(style.getPropertyValue('--dither-tint')) || 0.5;
+      const wash = isDay ? null : rgba(style.outlineColor);
       const tintAlpha = Number(style.getPropertyValue('--dither-tint-alpha')) || 0.3;
+      const hardAlpha = Number(style.getPropertyValue('--dither-hard-alpha')) || 0.55;
       const washMax = Number(style.getPropertyValue('--dither-wash')) || 0.6;
+      // keep rain and stars off the card's bottom row
+      const row = canvas.parentElement.querySelector('.city-card-bottom');
+      const bottom = row ? row.offsetTop / cell : undefined;
+      const scene = drawScene(w, h, {
+        code, isDay, seed, bottom,
+      });
 
       const img = ctx.createImageData(w, h);
       for (let y = 0; y < h; y += 1) {
@@ -69,9 +74,13 @@ const DitherWash = ({ tone = undefined, night = false }) => {
           const t = BAYER[(y % 8) * 8 + (x % 8)];
           const u = (x + 0.5) / w;
           const v = (y + 0.5) / h;
+          const at = y * w + x;
           let px = null;
           let alpha = 0;
-          if (tint && tintAt(u, v) * tintMax > t) {
+          if (tint && scene.hard[at]) {
+            px = tint;
+            alpha = hardAlpha;
+          } else if (tint && scene.soft[at] > t) {
             px = tint;
             alpha = tintAlpha;
           } else if (wash && washAt(u, v) * washMax > t) {
@@ -106,14 +115,15 @@ const DitherWash = ({ tone = undefined, night = false }) => {
       scheme.disconnect();
       media?.removeEventListener?.('change', schedule);
     };
-  }, [tone, night]);
+  }, [code, isDay, seed]);
 
   return <canvas ref={ref} className="dither-wash" aria-hidden="true" />;
 };
 
 DitherWash.propTypes = {
-  tone: PropTypes.string,
-  night: PropTypes.bool,
+  code: PropTypes.number.isRequired,
+  isDay: PropTypes.bool,
+  seed: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
 };
 
 export default DitherWash;

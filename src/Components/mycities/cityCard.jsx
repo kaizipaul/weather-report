@@ -56,7 +56,7 @@ const CityCard = ({
 
   return (
     <SortableItem value={String(city.id)} className={classes.join(' ')} data-tone={tone}>
-      <DitherWash tone={tone} night={ready && !weather.isDay} />
+      {ready && <DitherWash code={weather.code} isDay={weather.isDay} seed={city.id} />}
 
       {/* the whole card opens the details; the menu sits above this layer */}
       <button

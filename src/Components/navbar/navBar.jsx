@@ -5,9 +5,9 @@ import {
   Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
-import { BsSunFill, BsMoonStarsFill } from 'react-icons/bs';
-import { FiMenu, FiStar, FiSearch } from 'react-icons/fi';
-import { FaGithub } from 'react-icons/fa6';
+import {
+  CodeXml, Menu as MenuIcon, Moon, Search, Star, Sun,
+} from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 
@@ -29,15 +29,15 @@ const NavBar = () => {
       <div className="nav-inner">
         <Menu>
           <MenuTrigger className="icon-button" aria-label="Open menu">
-            <FiMenu aria-hidden="true" />
+            <MenuIcon aria-hidden="true" />
           </MenuTrigger>
           <MenuContent className="pop-menu">
             <MenuItem render={<NavLink to="/" />}>
-              <FiStar aria-hidden="true" />
+              <Star aria-hidden="true" />
               My Cities
             </MenuItem>
             <MenuItem render={<NavLink to="/search" />}>
-              <FiSearch aria-hidden="true" />
+              <Search aria-hidden="true" />
               Search
             </MenuItem>
             <MenuSeparator />
@@ -53,7 +53,7 @@ const NavBar = () => {
                 />
               )}
             >
-              <FaGithub aria-hidden="true" />
+              <CodeXml aria-hidden="true" />
               View source code
             </MenuItem>
           </MenuContent>
@@ -66,7 +66,7 @@ const NavBar = () => {
           aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
           onClick={toggleTheme}
         >
-          {isDark ? <BsSunFill aria-hidden="true" /> : <BsMoonStarsFill aria-hidden="true" />}
+          {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
         </Button>
       </div>
     </header>

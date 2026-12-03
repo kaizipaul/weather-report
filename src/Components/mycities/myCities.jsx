@@ -1,14 +1,46 @@
-import React from 'react';
-import { useSelector } from 'react-redux';
+import React, { useRef } from 'react';
+import PropTypes from 'prop-types';
+import { useDispatch, useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
-import { FiSearch, FiPlus } from 'react-icons/fi';
+import { Plus, Search } from 'lucide-react';
 import CityCard from './cityCard';
+import { SortableList } from './sortable';
+import useFlip from '../../hooks/useFlip';
+import { reorderCities } from '../../Redux/cities/cities';
+import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
 import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import './myCities.css';
 
+// Renders the cards in the list's current (possibly mid-drag) order.
+const Cards = ({
+  order, cities, listRef, selectedId, onOpen,
+}) => {
+  useFlip(listRef, order.join(','));
+  const byId = new Map(cities.map((c) => [String(c.id), c]));
+  return order.map((key) => byId.get(key)).filter(Boolean).map((city) => (
+    <CityCard
+      key={city.id}
+      city={city}
+      selected={selectedId === city.id}
+      onOpen={onOpen}
+    />
+  ));
+};
+
+Cards.propTypes = {
+  order: PropTypes.arrayOf(PropTypes.string).isRequired,
+  cities: PropTypes.arrayOf(cityShape).isRequired,
+  // eslint-disable-next-line react/forbid-prop-types
+  listRef: PropTypes.object.isRequired,
+  selectedId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onOpen: PropTypes.func.isRequired,
+};
+
 const MyCities = () => {
+  const dispatch = useDispatch();
+  const listRef = useRef(null);
   const cities = useSelector((state) => state.cities.items);
   const isDesktop = useMediaQuery(DESKTOP);
   const [params, setParams] = useSearchParams();
@@ -29,7 +61,7 @@ const MyCities = () => {
           <div className="page-actions">
             <RefreshStatus />
             <Link to="/search" className="pill-link">
-              <FiPlus aria-hidden="true" />
+              <Plus aria-hidden="true" />
               Add city
             </Link>
           </div>
@@ -41,22 +73,33 @@ const MyCities = () => {
           <p className="empty-title">No cities added yet</p>
           <p className="muted">Search for a city, then choose “Add to My Cities”.</p>
           <Link to="/search" className="pill-button is-primary empty-cta">
-            <FiSearch aria-hidden="true" />
+            <Search aria-hidden="true" />
             Find a city
           </Link>
         </div>
       ) : (
         <div className="split">
-          <ul className="city-grid" aria-label="Saved cities">
-            {cities.map((city) => (
-              <CityCard
-                key={city.id}
-                city={city}
-                selected={isDesktop && selected !== null && selected.id === city.id}
+          <SortableList
+            ref={listRef}
+            className="city-grid"
+            aria-label="Saved cities"
+            value={cities.map((c) => String(c.id))}
+            onValueChange={(order) => dispatch(reorderCities(order))}
+            label={(key) => (cities.find((c) => String(c.id) === key) || {}).name}
+          >
+            {({ order }) => (
+              <Cards
+                order={order}
+                cities={cities}
+                listRef={listRef}
+                selectedId={isDesktop && selected ? selected.id : null}
                 onOpen={open}
               />
-            ))}
-          </ul>
+            )}
+          </SortableList>
+          <p id="reorder-help" className="sr-only">
+            Press Space to pick up a city, the arrow keys to move it, and Space again to drop it.
+          </p>
           {isDesktop && selected && (
             <div className="split-detail">
               <CityPanel key={selected.id} city={selected} />

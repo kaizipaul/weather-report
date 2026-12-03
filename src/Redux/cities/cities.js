@@ -30,7 +30,7 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
   return {
     temperature: data.current.temp_c,
     conditions: data.current.condition.text,
-    icon: `https:${data.current.condition.icon}`,
+    code: data.current.condition.code,
     isDay: data.current.is_day === 1,
     high: today.day.maxtemp_c,
     low: today.day.mintemp_c,
@@ -44,6 +44,12 @@ export const citiesSlice = createSlice({
   name: 'cities',
   initialState,
   reducers: {
+    reorderCities: (state, action) => {
+      // action.payload: the new order, as string ids
+      const byId = new Map(state.items.map((city) => [String(city.id), city]));
+      const next = action.payload.map((id) => byId.get(id)).filter(Boolean);
+      if (next.length === state.items.length) state.items = next;
+    },
     addCity: (state, action) => {
       const {
         id, name, region, country,
@@ -78,5 +84,5 @@ export const citiesSlice = createSlice({
   },
 });
 
-export const { addCity, removeCity } = citiesSlice.actions;
+export const { addCity, removeCity, reorderCities } = citiesSlice.actions;
 export default citiesSlice.reducer;

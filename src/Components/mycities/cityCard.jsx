@@ -4,8 +4,12 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   Menu, MenuContent, MenuItem, MenuTrigger,
 } from '@ui-sdk/react/menu';
-import { FiMoreHorizontal, FiTrash2, FiMaximize2 } from 'react-icons/fi';
+import {
+  Ellipsis, GripVertical, Maximize2, Trash2,
+} from 'lucide-react';
 import Odometer from '../odometer/odometer';
+import WeatherIcon from '../weathericon/weatherIcon';
+import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 
@@ -19,7 +23,7 @@ const CityCard = ({ city, selected = false, onOpen }) => {
   if (selected) classes.push('is-selected');
 
   return (
-    <li className={classes.join(' ')}>
+    <SortableItem value={String(city.id)} className={classes.join(' ')}>
       {/* the whole card opens the details; the menu sits above this layer */}
       <button
         type="button"
@@ -53,13 +57,7 @@ const CityCard = ({ city, selected = false, onOpen }) => {
         {ready && (
           <>
             <p className="city-conditions">
-              <img
-                src={weather.icon}
-                alt=""
-                width="24"
-                height="24"
-                onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
-              />
+              <WeatherIcon code={weather.code} isDay={weather.isDay} size={18} />
               <span>{weather.conditions}</span>
             </p>
             <p className="city-hilo">
@@ -75,6 +73,10 @@ const CityCard = ({ city, selected = false, onOpen }) => {
         )}
       </div>
 
+      <SortableHandle className="icon-button city-card-grip" aria-label={`Reorder ${city.name}`}>
+        <GripVertical aria-hidden="true" />
+      </SortableHandle>
+
       <Menu
         onAction={(value) => {
           if (value === 'open') onOpen(city);
@@ -82,20 +84,20 @@ const CityCard = ({ city, selected = false, onOpen }) => {
         }}
       >
         <MenuTrigger className="icon-button city-card-menu" aria-label={`More options for ${city.name}`}>
-          <FiMoreHorizontal aria-hidden="true" />
+          <Ellipsis aria-hidden="true" />
         </MenuTrigger>
         <MenuContent className="pop-menu">
           <MenuItem value="open">
-            <FiMaximize2 aria-hidden="true" />
+            <Maximize2 aria-hidden="true" />
             Show details
           </MenuItem>
           <MenuItem value="remove" className="danger">
-            <FiTrash2 aria-hidden="true" />
+            <Trash2 aria-hidden="true" />
             Remove
           </MenuItem>
         </MenuContent>
       </Menu>
-    </li>
+    </SortableItem>
   );
 };
 

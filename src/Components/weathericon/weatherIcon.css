@@ -1,0 +1,24 @@
+/* subtle semantic tints; everything else stays neutral grey */
+.wx-icon {
+  color: var(--glyph);
+}
+
+.wx-icon[data-tone='sun'] {
+  color: var(--wx-sun);
+}
+
+.wx-icon[data-tone='moon'] {
+  color: var(--wx-moon);
+}
+
+.wx-icon[data-tone='rain'] {
+  color: var(--wx-rain);
+}
+
+.wx-icon[data-tone='snow'] {
+  color: var(--wx-snow);
+}
+
+.wx-icon[data-tone='storm'] {
+  color: var(--wx-storm);
+}

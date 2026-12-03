@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input';
-import { FiSearch, FiX, FiChevronRight } from 'react-icons/fi';
-import { FaLocationArrow } from 'react-icons/fa6';
+import {
+  ChevronRight, MapPin, Search as SearchIcon, X,
+} from 'lucide-react';
 import { getCityName, clearResults } from '../../Redux/search/searchBar';
 import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
@@ -45,7 +46,7 @@ function Search() {
               aria-current={selectedCity && selectedCity.id === city.id ? 'true' : undefined}
               onClick={() => setSelectedCity(city)}
             >
-              <FaLocationArrow aria-hidden="true" className="result-icon" />
+              <MapPin aria-hidden="true" className="result-icon" />
               <span className="result-text">
                 <span className="result-name">{city.name}</span>
                 <span className="muted">
@@ -53,7 +54,7 @@ function Search() {
                 </span>
               </span>
               {savedIds.includes(city.id) && <span className="saved-tag">Saved</span>}
-              <FiChevronRight aria-hidden="true" className="result-chevron" />
+              <ChevronRight aria-hidden="true" className="result-chevron" />
             </button>
           </li>
         ))}
@@ -66,7 +67,7 @@ function Search() {
       <h1 className="page-title">Search</h1>
 
       <InputGroup className="search-field">
-        <FiSearch aria-hidden="true" className="search-icon" />
+        <SearchIcon aria-hidden="true" className="search-icon" />
         <Input
           type="search"
           aria-label="Search for a city or airport"
@@ -76,7 +77,7 @@ function Search() {
           onValueChange={(value) => setSearchTerm(value)}
         />
         <InputClear aria-label="Clear search" className="search-clear">
-          <FiX aria-hidden="true" />
+          <X aria-hidden="true" />
         </InputClear>
       </InputGroup>
 

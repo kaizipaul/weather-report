@@ -4,21 +4,22 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   Meter, MeterIndicator, MeterTrack, MeterValue,
 } from '@ui-sdk/react/meter';
-import { BsFillSunriseFill, BsFillSunsetFill } from 'react-icons/bs';
-import { PiThermometerHotDuotone } from 'react-icons/pi';
-import { FaEye } from 'react-icons/fa';
-import { FaDroplet } from 'react-icons/fa6';
-import { WiHumidity } from 'react-icons/wi';
+import {
+  Droplet, Droplets, Eye, Sunrise, Sunset, Thermometer,
+} from 'lucide-react';
 import convertTo24 from './timeConversion';
 import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
 import Odometer from '../odometer/odometer';
+import WeatherIcon from '../weathericon/weatherIcon';
+import HourlyStrip from './hourlyStrip';
 import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import './detailspage.css';
 
 const Loading = () => (
   <div className="details" aria-busy="true" aria-label="Loading weather">
     <div className="skeleton skeleton-hero" />
+    <div className="skeleton skeleton-hourly" />
     <div className="stat-grid">
       <div className="skeleton skeleton-card span-2" />
       <div className="skeleton skeleton-card" />
@@ -56,11 +57,16 @@ const WeatherDetails = ({ id }) => {
         <p className="temperature-main">
           <Odometer value={current.temperature} suffix="°" />
         </p>
-        <p className="conditions">{current.conditions}</p>
+        <p className="conditions">
+          <WeatherIcon code={current.code} isDay={current.isDay} size={22} />
+          {current.conditions}
+        </p>
         <p className="hi-lo">
           {`H ${Math.round(current.temp_high)}°  ·  L ${Math.round(current.temp_low)}°`}
         </p>
       </section>
+
+      <HourlyStrip hours={current.hourly || []} />
 
       <div className="stat-grid">
         <WindSpeedCard
@@ -70,7 +76,7 @@ const WeatherDetails = ({ id }) => {
           direction={current.wind_dir}
         />
 
-        <StatCard icon={PiThermometerHotDuotone} title="Feels like">
+        <StatCard icon={Thermometer} title="Feels like">
           <span className="stat-value"><Odometer value={feels} suffix="°" /></span>
           <p className="stat-note">
             {feels === temp ? 'Same as the actual temperature.' : `Actual temperature is ${temp}°.`}
@@ -78,7 +84,7 @@ const WeatherDetails = ({ id }) => {
         </StatCard>
 
         <StatCard
-          icon={sunUp ? BsFillSunsetFill : BsFillSunriseFill}
+          icon={sunUp ? Sunset : Sunrise}
           title={sunUp ? 'Sunset' : 'Sunrise'}
         >
           <span className="stat-value mono">
@@ -89,14 +95,14 @@ const WeatherDetails = ({ id }) => {
           </p>
         </StatCard>
 
-        <StatCard icon={FaEye} title="Visibility">
+        <StatCard icon={Eye} title="Visibility">
           <span className="stat-value">
             {current.visibility}
             <span className="stat-suffix">km</span>
           </span>
         </StatCard>
 
-        <StatCard icon={FaDroplet} title="Precipitation">
+        <StatCard icon={Droplet} title="Precipitation">
           <span className="stat-value">
             {current.precipitation}
             <span className="stat-suffix">mm</span>
@@ -104,7 +110,7 @@ const WeatherDetails = ({ id }) => {
           <p className="stat-note">In the last hour.</p>
         </StatCard>
 
-        <StatCard icon={WiHumidity} title="Humidity" className="span-2 humidity-card">
+        <StatCard icon={Droplets} title="Humidity" className="span-2 humidity-card">
           <Meter value={current.humidity} className="humidity-meter" aria-label="Humidity">
             <MeterValue className="stat-value" />
             <MeterTrack className="meter-track">

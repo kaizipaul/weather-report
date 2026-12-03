@@ -5,7 +5,7 @@ import { NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import {
   SegmentedControl, SegmentedControlIndicator, SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
-import { FiMonitor, FiSun, FiMoon } from 'react-icons/fi';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import './sidebar.css';
@@ -79,9 +79,9 @@ const Sidebar = () => {
           className="theme-control"
         >
           <SegmentedControlIndicator className="theme-indicator" />
-          <SegmentedControlItem value="system" aria-label="System theme"><FiMonitor aria-hidden="true" /></SegmentedControlItem>
-          <SegmentedControlItem value="light" aria-label="Light theme"><FiSun aria-hidden="true" /></SegmentedControlItem>
-          <SegmentedControlItem value="dark" aria-label="Dark theme"><FiMoon aria-hidden="true" /></SegmentedControlItem>
+          <SegmentedControlItem value="system" aria-label="System theme"><Monitor aria-hidden="true" /></SegmentedControlItem>
+          <SegmentedControlItem value="light" aria-label="Light theme"><Sun aria-hidden="true" /></SegmentedControlItem>
+          <SegmentedControlItem value="dark" aria-label="Dark theme"><Moon aria-hidden="true" /></SegmentedControlItem>
         </SegmentedControl>
         <p className="sidebar-credits">
           <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI</a>

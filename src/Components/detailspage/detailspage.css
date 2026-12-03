@@ -32,6 +32,9 @@
 }
 
 .conditions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
   font-size: 1.05rem;
   font-weight: 600;
   color: var(--text-strong);
@@ -293,6 +296,152 @@
   height: 12rem;
 }
 
+.skeleton-hourly {
+  height: 9.5rem;
+}
+
 .skeleton-card {
   height: 8rem;
+}
+
+/* ---------- Hourly strip (ui-sdk ScrollArea) ---------- */
+.hourly {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 0 0.5rem;
+}
+
+.hourly .stat-card-title {
+  padding: 0 0.875rem;
+}
+
+.hourly-scroll {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+}
+
+.hourly-scroll [data-slot='scroll-area-content'] {
+  padding: 0;
+}
+
+.hourly-viewport {
+  overflow-x: auto;
+  scrollbar-width: none;
+  outline: none;
+
+  /* fade the edges only while there is more to scroll that way */
+  --fade-start: min(2rem, var(--scroll-area-overflow-x-start, 0px));
+  --fade-end: min(2rem, var(--scroll-area-overflow-x-end, 0px));
+
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent 100%
+    );
+}
+
+.hourly-scroll .hourly-viewport {
+  --scroll-area-overflow-x-start: inherit;
+  --scroll-area-overflow-x-end: inherit;
+}
+
+.hourly-viewport:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-xs);
+}
+
+.hourly-list {
+  display: flex;
+  gap: 0.125rem;
+  width: max-content;
+  padding: 0 0.625rem 0.25rem;
+}
+
+.hour {
+  display: grid;
+  grid-template-rows: auto 22px 14px 34px auto;
+  justify-items: center;
+  align-items: center;
+  width: 3.25rem;
+  padding: 0.45rem 0 0.5rem;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hour.is-now {
+  background: var(--surface-raised);
+  box-shadow: var(--lift);
+}
+
+.hour-time {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.is-now .hour-time {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.hour-rain {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--wx-rain);
+}
+
+/* a dot on a short vertical track: higher dot = warmer hour */
+.hour-scale {
+  position: relative;
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--recess);
+}
+
+.hour-scale::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--t) * (100% - 6px));
+  width: 6px;
+  height: 6px;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: bottom 0.6s var(--spring);
+}
+
+.hour-temp {
+  margin-top: 0.15rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.hourly-bar {
+  display: flex;
+  height: 4px;
+  margin: 0.25rem 0.875rem 0;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.hourly:hover .hourly-bar {
+  opacity: 1;
+}
+
+.hourly-thumb {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--recess);
 }

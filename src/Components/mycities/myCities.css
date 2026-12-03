@@ -88,7 +88,7 @@
   justify-content: space-between;
   gap: 1rem;
   min-height: 8.5rem;
-  padding: 0.875rem 0.875rem 0.75rem;
+  padding: 0.875rem 0.875rem 0.75rem 1.6rem;
   transition: box-shadow 0.2s, scale 0.25s var(--spring), background-color 0.2s;
 }
 
@@ -234,7 +234,7 @@
   .city-card {
     gap: 0.5rem;
     min-height: 0;
-    padding: 0.7rem 0.75rem;
+    padding: 0.7rem 0.75rem 0.7rem 1.5rem;
   }
 
   .city-temp {
@@ -269,4 +269,52 @@
   .split .city-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ---------- Drag to reorder (ui-sdk createReorder) ---------- */
+.city-card-grip {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.25rem;
+  height: 2.25rem;
+  translate: 0 -50%;
+  border-radius: 6px;
+  cursor: grab;
+}
+
+.city-card-grip svg.lucide {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+@media (hover: hover) {
+  .city-card-grip {
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .city-card-grip:focus-visible,
+  .city-card:hover .city-card-grip,
+  .city-card[data-moving] .city-card-grip {
+    opacity: 1;
+  }
+}
+
+/* the picked-up card lifts and follows the pointer */
+.city-card[data-moving] {
+  z-index: 2;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1.5px var(--accent), var(--pop-shadow);
+  scale: 1.02;
+}
+
+.city-card[data-dragging] {
+  translate: var(--drag-x, 0) var(--drag-y, 0);
+  transition: scale 0.2s var(--spring), box-shadow 0.2s;
+  cursor: grabbing;
+}
+
+.city-card[data-dragging] .city-card-grip {
+  cursor: grabbing;
 }

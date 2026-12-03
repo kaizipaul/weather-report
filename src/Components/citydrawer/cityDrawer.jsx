@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
-import { FiX } from 'react-icons/fi';
+import { X } from 'lucide-react';
 import WeatherDetails from '../detailspage/detailsPage';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
@@ -34,7 +34,7 @@ const CityDrawer = ({ city = null, onClose }) => (
         <div className="sheet-actions">
           {city && <SaveCityButton city={city} />}
           <DrawerClose className="icon-button" aria-label="Close">
-            <FiX aria-hidden="true" />
+            <X aria-hidden="true" />
           </DrawerClose>
         </div>
       </div>

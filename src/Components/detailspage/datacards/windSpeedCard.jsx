@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import { Separator } from '@ui-sdk/react/separator';
-import { PiWind } from 'react-icons/pi';
+import { Wind } from 'lucide-react';
 import StatCard from './genericCard';
 
 const Reading = ({ value, unit = '', label }) => (
@@ -23,7 +23,7 @@ Reading.propTypes = {
 const WindSpeedCard = ({
   speed, gusts, degree, direction,
 }) => (
-  <StatCard icon={PiWind} title="Wind" className="span-2 wind-card">
+  <StatCard icon={Wind} title="Wind" className="span-2 wind-card">
     <div className="wind-layout">
       <div className="wind-readings">
         <Reading value={Math.round(speed)} unit="km/h" label="Wind" />

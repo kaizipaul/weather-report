@@ -2,7 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '@ui-sdk/react/button';
-import { FiPlus, FiCheck } from 'react-icons/fi';
+import { Check, Plus } from 'lucide-react';
 import { addCity, removeCity } from '../../Redux/cities/cities';
 
 export const cityShape = PropTypes.shape({
@@ -23,7 +23,7 @@ const SaveCityButton = ({ city }) => {
       aria-pressed={saved}
       onClick={() => dispatch(saved ? removeCity(city.id) : addCity(city))}
     >
-      {saved ? <FiCheck aria-hidden="true" /> : <FiPlus aria-hidden="true" />}
+      {saved ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
       {saved ? 'Saved' : 'Add to My Cities'}
     </Button>
   );

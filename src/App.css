@@ -32,6 +32,11 @@
   --accent: #fc4c01;
   --accent-soft: light-dark(#ffe9df, #3a1a0c);
   --danger: light-dark(#d92d20, #ff6b5e);
+  --wx-sun: light-dark(#e8890c, #fbbf24);
+  --wx-moon: light-dark(#6366f1, #a5b4fc);
+  --wx-rain: light-dark(#2563eb, #60a5fa);
+  --wx-snow: light-dark(#0891b2, #67e8f9);
+  --wx-storm: light-dark(#7c3aed, #c4b5fd);
   --night-wash: light-dark(#ececf6, #10121a);
   --focus: #868593;
 
@@ -113,6 +118,13 @@ button {
 
 svg {
   flex-shrink: 0;
+}
+
+/* lucide icons size with the text around them unless given a size */
+svg.lucide:not(.wx-icon) {
+  width: 1.1em;
+  height: 1.1em;
+  stroke-width: 1.75;
 }
 
 ::selection {

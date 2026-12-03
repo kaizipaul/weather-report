@@ -1,0 +1,35 @@
+import citiesReducer, { addCity, reorderCities } from './cities/cities';
+import { nextHours } from './weatherdetails/detailsPage';
+
+test('reorders saved cities and ignores unknown or partial orders', () => {
+  let state;
+  [1, 2, 3].forEach((id) => {
+    state = citiesReducer(state, addCity({ id, name: `C${id}` }));
+  });
+  state = citiesReducer(state, reorderCities(['3', '1', '2']));
+  expect(state.items.map((c) => c.id)).toEqual([3, 1, 2]);
+  state = citiesReducer(state, reorderCities(['2', '9']));
+  expect(state.items.map((c) => c.id)).toEqual([3, 1, 2]);
+});
+
+test('takes 24 hours from the current hour across two days', () => {
+  const day = (start) => ({
+    hour: Array.from({ length: 24 }, (_, h) => ({
+      time_epoch: start + h * 3600,
+      time: `2026-12-0x ${String(h).padStart(2, '0')}:00`,
+      temp_c: h,
+      condition: { code: 1000 },
+      is_day: 1,
+      chance_of_rain: 10,
+      chance_of_snow: 0,
+    })),
+  });
+  const start = 1_800_000_000 - (1_800_000_000 % 86400);
+  const now = start + 15 * 3600 + 25 * 60; // 15:25 local
+  const hours = nextHours([day(start), day(start + 86400)], now);
+  expect(hours).toHaveLength(24);
+  expect(hours[0].time).toBe('Now');
+  expect(hours[0].temp).toBe(15);
+  expect(hours[1].time).toBe('16:00');
+  expect(hours[23].time).toBe('14:00');
+});

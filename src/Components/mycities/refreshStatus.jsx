@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '@ui-sdk/react/button';
-import { FiRefreshCw } from 'react-icons/fi';
+import { RefreshCw } from 'lucide-react';
 import { getCityWeather } from '../../Redux/cities/cities';
 import { REFRESH_MS } from '../../hooks/useAutoRefresh';
 
@@ -44,7 +44,7 @@ const RefreshStatus = () => {
         pendingAnnouncement="Refreshing"
         onClick={refresh}
       >
-        <FiRefreshCw aria-hidden="true" />
+        <RefreshCw aria-hidden="true" />
       </Button>
     </div>
   );

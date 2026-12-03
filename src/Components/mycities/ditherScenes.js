@@ -70,25 +70,6 @@ const makeCanvas = (w, h, floor) => {
   };
 };
 
-// Line halftone: horizontal rules every `pitch` cells, each 1 to pitch-1
-// cells thick as `amount(x, y)` (0–1) rises, like an engraved print.
-const lines = (c, box, amount, pitch = 4) => {
-  const y1 = Math.min(c.h - 1, box.bottom);
-  const x1 = Math.min(c.w - 1, box.right);
-  for (let y = Math.max(0, Math.floor(box.top)); y <= y1; y += 1) {
-    const band = Math.floor(y / pitch) * pitch;
-    const off = y - band;
-    for (let x = Math.max(0, Math.floor(box.left)); x <= x1; x += 1) {
-      const a = amount(x, band + pitch / 2);
-      if (a > 0) {
-        const t = Math.max(1, Math.min(pitch - 1, Math.round(a * (pitch - 1))));
-        const start = Math.floor((pitch - t) / 2);
-        if (off >= start && off < start + t) c.dot(x, y);
-      }
-    }
-  }
-};
-
 // A ball lit from the upper left, as a soft line halftone: fine rules,
 // one or two cells thick, that break into stipple towards the rim and on
 // the shaded side, with hairlines trailing past the edge and a faint
@@ -169,15 +150,17 @@ const cloud = (c, cx, cy, r, rand, { light = 1, dark = 0.06 } = {}) => {
   return { left: cx - 1.5 * r, right: cx + 1.4 * r, base };
 };
 
-// Slanted rule screen under the cloud, broken up by noise and thinning out
-// as it falls.
+// Slanted streaks under the cloud: a fine rule screen that noise breaks
+// into streaks, stippling out at their ends and thinning as they fall.
 const rain = (c, from, { pitch, amount }) => {
   for (let y = Math.ceil(from.base); y < c.floor; y += 1) {
     const fall = clamp(1 - (y - from.base) / (c.floor - from.base));
     for (let x = Math.floor(from.left - 6); x <= from.right; x += 1) {
       const lane = (((x + y * 0.4) % pitch) + pitch) % pitch;
-      const broken = fbm(x * 0.7, y * 0.07) * (0.35 + 0.65 * fall) * amount;
-      if (lane < 1 && broken > 0.22) c.dot(x, y);
+      if (lane < 1) {
+        const streak = clamp((fbm(x * 0.7, y * 0.07) * amount - 0.22) * 2.6);
+        if (hash(x, y) < streak * (0.25 + 0.75 * fall)) c.dot(x, y);
+      }
     }
   }
 };
@@ -200,18 +183,35 @@ const snow = (c, from, rand, { pitch, size }) => {
   }
 };
 
-// a filled zigzag bolt, tapering as it falls
+// Lightning: a hairline zigzag with a stippled glow around it and a faint
+// dithered haze, fading out as it falls.
 const bolt = (c, x, y, len) => {
-  const pts = [[0, 0], [-0.32, 0.5], [0.05, 0.5], [-0.3, 1]];
-  for (let i = 0; i < pts.length - 1; i += 1) {
-    const [ax, ay] = pts[i];
-    const [bx, by] = pts[i + 1];
-    const steps = Math.ceil(len);
-    for (let k = 0; k <= steps; k += 1) {
-      const fy = ay + ((by - ay) * k) / steps;
-      const px = x + (ax + ((bx - ax) * k) / steps) * len;
-      const thick = 1.6 * (1 - fy * 0.6);
-      for (let t = -thick; t <= thick; t += 0.5) c.dot(px + t, y + fy * len);
+  const path = [[0, 0], [-0.3, 0.45], [0.06, 0.5], [-0.28, 1]]
+    .map(([px, py]) => [x + px * len, y + py * len]);
+  const near = (px, py) => {
+    let best = { d: Infinity, t: 0 };
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const [ax, ay] = path[i];
+      const [bx, by] = path[i + 1];
+      const vx = bx - ax;
+      const vy = by - ay;
+      const k = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy));
+      const d = Math.hypot(px - (ax + vx * k), py - (ay + vy * k));
+      if (d < best.d) best = { d, t: (ay + vy * k - y) / len };
+    }
+    return best;
+  };
+  const x0 = Math.floor(x - len * 0.45 - 6);
+  const x1 = Math.ceil(x + len * 0.25 + 6);
+  for (let py = Math.floor(y); py <= Math.min(c.floor - 1, y + len); py += 1) {
+    for (let px = x0; px <= x1; px += 1) {
+      const { d, t } = near(px, py);
+      const fade = 1 - 0.6 * t;
+      // clear a channel through the rain and cloud so the bolt reads
+      if (d < 3.5) c.cover(px, py, 0);
+      if (d < 0.8) c.dot(px, py);
+      else if (d < 3.5 && hash(px, py) < 0.32 * fade * (1 - d / 3.5)) c.dot(px, py);
+      else if (d >= 3.5) c.shade(px, py, 0.28 * fade * clamp(1 - (d - 3.5) / 3));
     }
   }
 };
@@ -240,14 +240,22 @@ const stars = (c, rand, density = 1) => {
   }
 };
 
-// fog: horizontal rules swelling and thinning with drifting noise
-const fog = (c) => lines(c, {
-  left: c.w * 0.35, right: c.w, top: 2, bottom: c.floor,
-}, (x, y) => {
-  const fade = clamp((x / c.w - 0.35) / 0.3) * clamp((c.floor - y) / 6);
-  const swell = clamp(fbm(x * 0.035, y * 0.13) * 1.9 - 0.55);
-  return fade > 0.05 ? 0.01 + swell * fade : 0;
-}, 4);
+// Fog: fine horizontal rules that swell where the mist is thick and
+// stipple away where it thins, over a faint dithered haze.
+const fog = (c) => {
+  const pitch = 3;
+  for (let y = 2; y < c.floor; y += 1) {
+    const band = Math.floor(y / pitch) * pitch;
+    const off = y - band;
+    for (let x = Math.floor(c.w * 0.38); x < c.w; x += 1) {
+      const fade = clamp((x / c.w - 0.38) / 0.3) * clamp((c.floor - y) / 6);
+      const mist = fade * clamp(fbm(x * 0.035, band * 0.13) * 1.9 - 0.5);
+      c.shade(x, y, 0.22 * mist);
+      const thick = mist > 0.65 ? 2 : 1;
+      if (off < thick && hash(x, y) < clamp(mist * 1.7)) c.dot(x, y);
+    }
+  }
+};
 
 // Which scene a condition gets: finer than the colour tone.
 export const SCENES = {
@@ -330,9 +338,9 @@ export const drawScene = (w, h, {
       });
       break;
     case 'thunder': {
-      const under = cloud(c, cx, cy, r * 1.05, rand, { light: 1, dark: 0.3 });
-      rain(c, under, { pitch: 6, amount: 1.1 });
-      bolt(c, cx + r * 0.25, under.base - 1, Math.max(6, c.floor - under.base + 2));
+      const under = cloud(c, cx, cy, r * 1.05, rand, { light: 0.95, dark: 0.15 });
+      rain(c, under, { pitch: 6, amount: 1 });
+      bolt(c, cx + r * 0.25, under.base - r * 0.15, Math.max(6, c.floor - under.base));
       break;
     }
     default:

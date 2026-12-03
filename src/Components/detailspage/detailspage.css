@@ -221,49 +221,106 @@
   background-image: repeating-linear-gradient(to right, var(--hairline) 0 2px, transparent 2px 4px);
 }
 
+.wind-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.wind-force {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 .compass {
   position: relative;
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 6rem;
-  height: 6rem;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, var(--surface-raised) 56%, transparent 57%),
-    repeating-conic-gradient(var(--glyph) 0 1deg, transparent 1deg 30deg);
-  box-shadow: var(--ring), var(--lift);
+  width: 7.5rem;
+  height: 7.5rem;
 }
 
-.compass-needle {
-  position: absolute;
-  inset: 0.35rem;
-  pointer-events: none;
-  transition: transform 0.8s var(--spring);
+.compass svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.compass-needle::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
-  border: 5px solid transparent;
-  border-top: 9px solid var(--accent);
+.compass-face {
+  fill: var(--surface-raised);
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+
+.compass-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.compass-tick.is-major {
+  stroke-opacity: 0.9;
+  stroke-width: 1.25;
+}
+
+.compass-letter {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.compass-letter.is-north {
+  fill: var(--text-strong);
+}
+
+/* rotates from the dial's centre, springing to each new bearing */
+.compass-arrow {
+  transition: transform 0.9s var(--spring);
+}
+
+.arrow-shaft {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.arrow-head {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.arrow-tail {
+  fill: var(--surface-raised);
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 
 .compass-label {
+  grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.625rem;
   line-height: 1.15;
   color: var(--text-muted);
 }
 
 .compass-label strong {
-  font-size: 1rem;
+  font-size: 0.875rem;
   color: var(--text-strong);
 }
 

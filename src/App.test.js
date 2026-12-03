@@ -14,7 +14,7 @@ test('renders the home page', () => {
     </Provider>,
   );
   expect(screen.getByRole('heading', { name: /my cities/i })).toBeInTheDocument();
-  expect(screen.getByText(/no cities added yet/i)).toBeInTheDocument();
+  expect(screen.getByText(/your cities will live here/i)).toBeInTheDocument();
 });
 
 test('adds a city once and removes it', () => {

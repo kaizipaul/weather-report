@@ -2,13 +2,14 @@ import React, { useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import CityCard from './cityCard';
 import { SortableList } from './sortable';
 import useFlip from '../../hooks/useFlip';
 import { reorderCities } from '../../Redux/cities/cities';
 import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
+import EmptyCities from './emptyCities';
 import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import './myCities.css';
@@ -76,14 +77,7 @@ const MyCities = () => {
       </div>
 
       {cities.length === 0 ? (
-        <div className="card empty-state">
-          <p className="empty-title">No cities added yet</p>
-          <p className="muted">Search for a city, then choose “Add to My Cities”.</p>
-          <Link to="/search" className="pill-button is-primary empty-cta">
-            <Search aria-hidden="true" />
-            Find a city
-          </Link>
-        </div>
+        <EmptyCities />
       ) : (
         <div className="split">
           <SortableList

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
+import { useSearchParams } from 'react-router-dom';
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input';
 import {
   ChevronRight, CloudSun, History, MapPin, Search as SearchIcon, X,
@@ -76,7 +77,9 @@ ResultList.propTypes = {
 };
 
 function Search() {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [params] = useSearchParams();
+  // ?q= prefills the field (the My Cities starter chips link here)
+  const [searchTerm, setSearchTerm] = useState(() => params.get('q') || '');
   const [selectedCity, setSelectedCity] = useState(null);
   const [recents, setRecents] = useState(readRecents);
   const isDesktop = useMediaQuery(DESKTOP);

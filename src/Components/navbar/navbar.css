@@ -1,17 +1,33 @@
 .navigation {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem 1.5rem;
-  font-size: 1.2rem;
-  position: fixed;
-  width: 100%;
+  position: sticky;
+  top: 0;
   z-index: 10;
-  background-color: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(500px);
-  box-shadow: rgba(0, 0, 0, 0.02) 0 1px 3px 0, rgba(27, 31, 35, 0.15) 0 0 0 1px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
+  box-shadow: 0 1px 0 var(--hairline);
 }
 
-.theme {
-  padding: 0.5rem;
+.nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  max-width: var(--content-width);
+  margin: 0 auto;
+  padding: 0.5rem calc(var(--gutter) - 0.5rem);
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+@media (min-width: 1024px) {
+  .navigation {
+    display: none;
+  }
 }

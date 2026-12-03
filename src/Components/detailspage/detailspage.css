@@ -1,137 +1,751 @@
-.main-page {
+.details {
+  container-type: inline-size;
   display: flex;
-  padding: 1.5rem 1.5rem;
   flex-direction: column;
-  justify-content: center;
-  width: 100%;
-  align-items: center;
-  font-family: 'Inter Tight', sans-serif;
+  gap: 1rem;
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  text-align: center;
+  padding: 0.5rem 0 0.75rem;
 }
 
 .city-heading {
-  font-size: 1.5rem;
-  font-family: 'MonaSpace Neon Bold', monospace;
-}
-
-.card-header {
+  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.9rem;
-  display: flex;
-  align-items: center;
-  position: relative;
-  left: 2px;
-  gap: 0.2rem;
-}
-
-.flex {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: auto;
-}
-
-.card-subtext {
-  font-size: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  left: 7px;
-}
-
-.card-subtext-sun {
-  font-size: 0.9rem;
-  font-weight: 600;
-  position: relative;
-  bottom: -16px;
-}
-
-.card-subtext-dir {
-  font-size: 0.8rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  position: relative;
-  left: 10px;
-}
-
-.label {
-  font-weight: 800;
-}
-
-.card-details {
-  position: relative;
-  left: 2px;
-  font-size: 1.6rem;
-  font-weight: 600;
-}
-
-.card-details-sun {
-  position: relative;
-  left: 2px;
-  top: -25px;
-  font-size: 1.6rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-
-.card-details-wind {
-  position: relative;
-  left: 10px;
-  top: -20px;
-  font-size: 1.6rem;
-  font-weight: 600;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  font-size: 1.25rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-strong);
 }
 
 .temperature-main {
-  text-align: center;
-  font-size: 8.5rem;
-  font-weight: 500;
   display: flex;
-  align-items: center;
   justify-content: center;
-}
-
-.general-conditions {
-  font-size: 1.2rem;
+  font-size: clamp(5rem, 22vw, 7.5rem);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: var(--text-strong);
+  margin: 0.25rem 0;
 }
 
 .conditions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.hi-lo {
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* ---------- Tile grid ----------
+   Uniform tiles, two across on phones and up to four in the desktop panel.
+   Rows share one height so the grid reads as a calm, even field. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.625rem;
+}
+
+/* Tile anatomy: header / reading / bold line / instrument / note */
+.stat-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  padding: 0 0 1.5rem;
-  font-weight: 500;
+  min-height: 11.5rem;
+  padding: 0.875rem;
 }
 
-.wrapper {
+.stat-card-title {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
+.stat-card-title svg {
+  color: var(--glyph);
+}
+
+.stat-value {
+  font-size: 1.875rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+}
+
+.stat-value .mono {
+  font-family: var(--font-mono);
+  font-size: 1.625rem;
+  letter-spacing: -0.03em;
+}
+
+.stat-suffix {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  margin-left: 0.2rem;
+  color: var(--text-muted);
+}
+
+.tile-sub {
+  margin-top: 0.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* a bold line can carry a band's tone: dry/sun, humid/rain, harsh/accent */
+.tile-sub[data-tone='dry'] {
+  color: color-mix(in srgb, var(--wx-sun) 75%, var(--text-strong));
+}
+
+.tile-sub[data-tone='humid'] {
+  color: color-mix(in srgb, var(--wx-rain) 75%, var(--text-strong));
+}
+
+.tile-sub[data-tone='harsh'] {
+  color: var(--accent);
+}
+
+.tile-figure {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 0.5rem 0;
+}
+
+/* bars and curves run the full width of the tile */
+.tile-figure > :is(.sun-path, .vis-scale, .uv-bar, .humidity-meter) {
+  justify-self: stretch;
+}
+
+.stat-note {
+  margin-top: auto;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--text-muted);
+}
+
+/* Instrument beside the reading (thermometer, rain gauge) */
+.stat-card.has-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto 1fr auto;
+  column-gap: 0.5rem;
+}
+
+.has-aside > .stat-card-title,
+.has-aside > .tile-note {
+  grid-column: 1 / -1;
+}
+
+.has-aside > .tile-figure {
+  grid-column: 2;
+  grid-row: 2 / 5;
+  align-self: stretch;
+  padding: 0;
+}
+
+.has-aside > .tile-note {
+  grid-row: 5;
+  margin-top: 0.5rem;
+}
+
+/* Wide containers (desktop panel): side-by-side hero and denser grid */
+@container (min-width: 560px) {
+  .hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'name name'
+      'temp cond'
+      'temp hilo';
+    align-items: end;
+    column-gap: 1.25rem;
+    text-align: left;
+    padding: 0.25rem 0.25rem 0.5rem;
+  }
+
+  .city-heading {
+    grid-area: name;
+  }
+
+  .temperature-main {
+    grid-area: temp;
+    justify-content: flex-start;
+    font-size: 5.5rem;
+    margin: 0;
+  }
+
+  .conditions {
+    grid-area: cond;
+    align-self: end;
+  }
+
+  .hi-lo {
+    grid-area: hilo;
+    align-self: start;
+    padding-bottom: 0.9rem;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 700px) {
+  .stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Wind ---------- */
 .compass {
   position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  right: 16px;
-  top: -20px;
-  font-size: 1.6rem;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 9.5rem;
+  height: auto;
 }
 
-.wind-deg {
+.compass svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.compass-face {
+  fill: var(--surface-raised);
+  stroke: var(--hairline);
+  stroke-width: 1;
+}
+
+.compass-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.compass-tick.is-major {
+  stroke-opacity: 0.9;
+  stroke-width: 1.25;
+}
+
+.compass-letter {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
   font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
 
-.weatherdata {
-  font-weight: 700;
-  font-size: 1.1rem;
+.compass-letter.is-north {
+  fill: var(--text-strong);
+}
+
+/* rotates from the dial's centre, springing to each new bearing */
+.compass-arrow {
+  transition: transform 0.9s var(--spring);
+}
+
+.arrow-shaft {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.arrow-head {
+  fill: var(--accent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.arrow-tail {
+  fill: var(--surface-raised);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.compass-label {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  line-height: 1.15;
+  color: var(--text-muted);
+}
+
+.compass-label strong {
+  font-family: var(--font-sans);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+/* ---------- Humidity meter ---------- */
+.humidity-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%; /* ui-sdk's default meter is a fixed 12rem */
+  min-width: 0;
+}
+
+.humidity-meter [data-slot='meter-value'] {
+  color: var(--text-strong);
+}
+
+.meter-track {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--recess);
+  overflow: hidden;
+}
+
+.meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.7s var(--ease-out);
+}
+
+/* ---------- Loading ---------- */
+.skeleton-hero {
+  height: 12rem;
+}
+
+.skeleton-hourly {
+  height: 9.5rem;
+}
+
+.skeleton-card {
+  height: 11.5rem;
+}
+
+/* ---------- Hourly strip (ui-sdk ScrollArea) ---------- */
+.hourly {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 0 0.5rem;
+}
+
+.hourly .stat-card-title {
+  padding: 0 0.875rem;
+}
+
+.hourly-scroll {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+}
+
+.hourly-scroll [data-slot='scroll-area-content'] {
+  padding: 0;
+}
+
+.hourly-viewport {
+  overflow-x: auto;
+  scrollbar-width: none;
+  outline: none;
+
+  /* fade the edges only while there is more to scroll that way */
+  --fade-start: min(2rem, var(--scroll-area-overflow-x-start, 0px));
+  --fade-end: min(2rem, var(--scroll-area-overflow-x-end, 0px));
+
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--fade-start),
+      #000 calc(100% - var(--fade-end)),
+      transparent 100%
+    );
+}
+
+.hourly-scroll .hourly-viewport {
+  --scroll-area-overflow-x-start: inherit;
+  --scroll-area-overflow-x-end: inherit;
+}
+
+.hourly-viewport:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-xs);
+}
+
+.hourly-list {
+  --col: 3.25rem;
+  --top: 0.45rem;
+  --band: 44px;
+
+  position: relative;
+  display: flex;
+  width: max-content;
+  padding: 0 0.625rem 0.25rem;
+}
+
+/* one curve under every column: rows above are fixed, so it lines up */
+.hourly-curve {
+  position: absolute;
+  top: calc(var(--top) + 16px + 22px + 14px);
+  left: 0.625rem;
+  width: calc(var(--cols) * var(--col));
+  height: var(--band);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.hourly-line {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.hour {
+  position: relative;
+  display: grid;
+  grid-template-rows: 16px 22px 14px var(--band) auto;
+  justify-items: center;
+  align-items: center;
+  width: var(--col);
+  padding: var(--top) 0 0.5rem;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hour.is-now {
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+}
+
+.hour-time {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.is-now .hour-time,
+.is-new-day .hour-time {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.is-new-day .hour-time {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.625rem;
+}
+
+/* a hairline marks where the day turns over */
+.is-new-day::before {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0;
+  width: 1px;
+  background: var(--hairline);
+}
+
+.hour-rain {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--wx-rain);
+}
+
+/* the dot riding the curve at this column */
+.hour-point {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+}
+
+.hour-point::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(var(--y) * 100%);
+  width: 5px;
+  height: 5px;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--text-muted);
+}
+
+.is-now .hour-point::after {
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--surface);
+}
+
+.is-event .hour-point::after {
+  background: var(--wx-sun);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.hour-event-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--wx-sun);
+}
+
+.hour-temp {
+  margin-top: 0.15rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.is-event .hour-temp {
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.hourly-bar {
+  display: flex;
+  height: 4px;
+  margin: 0.25rem 0.875rem 0;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.hourly:hover .hourly-bar {
+  opacity: 1;
+}
+
+.hourly-thumb {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--recess);
+}
+
+/* ---------- Daily forecast ---------- */
+.daily {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 0.875rem 0.5rem;
+}
+
+.daily-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.day {
+  display: grid;
+  grid-template-columns: 3.25rem 3.25rem 2.25rem minmax(4rem, 1fr) 2.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.day + .day {
+  box-shadow: 0 -1px 0 var(--hairline);
+}
+
+.day-name {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.day-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.day-rain {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: var(--wx-rain);
+}
+
+.day-low,
+.day-high {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-align: right;
+}
+
+.day-low {
+  color: var(--text-muted);
+}
+
+.day-high {
+  color: var(--text-strong);
+}
+
+/* low-to-high bar on a track shared by every day */
+.day-range {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--recess);
+}
+
+.day-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--from) * 100%);
+  right: calc((1 - var(--to)) * 100%);
+  min-width: 6px;
+  border-radius: inherit;
+  background: linear-gradient(in oklch 90deg, var(--wx-rain), var(--wx-sun) 70%, var(--accent));
+  transition: left 0.6s var(--spring), right 0.6s var(--spring);
+}
+
+.day-now {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  width: 10px;
+  height: 10px;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 2px var(--text-strong);
+}
+
+/* where the data switches to Open-Meteo: a dashed line instead of a hairline */
+.day.source-break {
+  box-shadow: none;
+  background-image: repeating-linear-gradient(to right, var(--glyph) 0 3px, transparent 3px 6px);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+/* Open-Meteo days: a different model, so the icon and bar are quieter
+   until hovered or tapped. Text and numbers stay full strength. */
+.day :is(.day-icon svg, .day-bar) {
+  transition: opacity 0.2s var(--ease-out);
+}
+
+/* stylelint-disable-next-line no-descending-specificity -- order is intended */
+.day[data-source='open-meteo']:not(:hover, [data-revealed]) :is(.day-icon svg, .day-bar) {
+  opacity: 0.55;
+}
+
+.daily-source {
+  padding: 0.4rem 0 0.15rem;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+
+.daily-source a {
+  color: var(--text);
+  text-underline-offset: 2px;
+}
+
+.skeleton-daily {
+  height: 9rem;
+}
+
+/* ---------- Sun path ---------- */
+.sun-path {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.sun-curve {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sun-curve.is-day {
+  stroke: var(--wx-sun);
+}
+
+.sun-curve.is-day.is-ahead {
+  stroke-opacity: 0.35;
+}
+
+.sun-curve.is-night {
+  stroke: var(--glyph);
+  stroke-opacity: 0.45;
+  stroke-dasharray: 2 4;
+}
+
+.sun-horizon {
+  stroke: var(--glyph);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.sun-dot .sun-core {
+  fill: var(--wx-sun);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.sun-dot .sun-halo {
+  fill: var(--wx-sun);
+  opacity: 0.22;
+  animation: sun-pulse 3s var(--ease-out) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sun-dot.is-down .sun-core {
+  fill: var(--surface);
+  stroke: var(--glyph);
+  stroke-width: 1.5;
+}
+
+.sun-dot.is-down .sun-halo {
+  display: none;
+}
+
+@keyframes sun-pulse {
+  50% {
+    scale: 1.35;
+    opacity: 0.1;
+  }
+}
+
+.sun-mark {
+  fill: var(--surface);
+  stroke: var(--glyph);
+  stroke-width: 1.5;
 }

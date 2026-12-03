@@ -1,218 +1,113 @@
 import React, { useEffect } from 'react';
-import './detailspage.css';
+import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'react-redux';
-// import { FiDroplet } from 'react-icons/fi';
-// import { PiWaves, PiThermometerHot } from 'react-icons/pi';
-import {
-  Card, CardHeader, CardBody, Grid, GridItem, Skeleton, Divider,
-} from '@chakra-ui/react';
-import { BsFillSunriseFill, BsFillSunsetFill } from 'react-icons/bs';
-import { PiWind, PiThermometerHotDuotone } from 'react-icons/pi';
-import { FaEye } from 'react-icons/fa';
-import { FaDroplet } from 'react-icons/fa6';
-// import { useParams } from 'react-router-dom';
-import convertTo24 from './timeConversion';
-import Footer from '../footer/footer';
-import { getWeatherDetails, initialState } from '../../Redux/weatherdetails/detailsPage';
+import WindSpeedCard from './datacards/windSpeedCard';
+import SunCard from './datacards/sunCard';
+import FeelsLikeCard from './datacards/feelsLikeCard';
+import PressureCard from './datacards/pressureCard';
+import PrecipCard from './datacards/precipCard';
+import VisibilityCard from './datacards/visibilityCard';
+import HumidityCard from './datacards/humidityCard';
+import UvCard from './datacards/uvCard';
+import Odometer from '../odometer/odometer';
+import WeatherIcon from '../weathericon/weatherIcon';
+import HourlyStrip from './hourlyStrip';
+import DailyForecast from './dailyForecast';
+import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
+import './detailspage.css';
 
-// eslint-disable-next-line react/prop-types
+const Loading = () => (
+  <div className="details" aria-busy="true" aria-label="Loading weather">
+    <div className="skeleton skeleton-hero" />
+    <div className="skeleton skeleton-hourly" />
+    <div className="skeleton skeleton-daily" />
+    <div className="stat-grid">
+      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
+    </div>
+  </div>
+);
+
 const WeatherDetails = ({ id }) => {
-  // fetch state from redux store
-  const details = useSelector((state) => state.details);
-  // const id = useParams();
+  const {
+    id: loadedId, data: details, status, updatedAt,
+  } = useSelector((state) => state.details);
   const dispatch = useDispatch();
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        await dispatch(getWeatherDetails(id));
-      } catch (error) {
-        throw error('Error fetching weather details:', error);
-      }
-    };
-
-    fetchData();
+    if (id) dispatch(getWeatherDetails(id));
   }, [dispatch, id]);
 
+  const current = loadedId === String(id) ? details : null;
+  if (!current) {
+    if (status === 'error' && loadedId === String(id)) {
+      return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;
+    }
+    return <Loading />;
+  }
+
+  const sunUp = current.is_sun_up === 1;
+
   return (
-    <>
-      <div>
-        {details === initialState ? (
-          <Skeleton borderRadius="lg">
-            <div className="box" />
-          </Skeleton>
-        ) : (
-          <>
-            <div className="main-page">
-              <h2 className="city-heading">{details.name && details.name.toUpperCase()}</h2>
-              <p className="temperature-main">
-                {Math.round(details.temperature)}
-                °
-              </p>
-              <div className="conditions">
-                <h3 className="general-conditions">{details.conditions}</h3>
-                <p>
-                  H:
-                  {Math.round(details.temp_high)}
-                  °
-                  {'   '}
-                  L:
-                  {Math.round(details.temp_low)}
-                  °
-                </p>
-              </div>
-              <Grid templateColumns="repeat(2, 1fr)" gap={7}>
-                <GridItem colSpan={2} w="100%" h="152">
-                  <Card bg="blackAlpha.200">
-                    <CardHeader>
-                      <p className="card-header">
-                        <PiWind />
-                        WIND
-                      </p>
-                    </CardHeader>
-                    <CardBody padding="3.5" paddingBottom="0" className="wrapper">
-                      <div className="card-details-wind">
-                        <p className="flex">
-                          {Math.round(details.wind)}
-                          <p className="card-subtext">
-                            <p>
-                              KM/H
-                            </p>
-                            <p className="label">
-                              Wind
-                            </p>
-                          </p>
-                        </p>
-                        <Divider color="blackAlpha.900" width="10" />
-                        <p className="flex">
-                          {Math.round(details.gusts)}
-                          <p className="card-subtext">
-                            <p>
-                              KM/H
-                            </p>
-                            <p className="label">
-                              Gusts
-                            </p>
-                          </p>
-                        </p>
-                      </div>
-                      <div className="compass">
-                        <p className="wind-deg">
-                          {details.wind_deg}
-                          °
-                        </p>
-                        <p className="card-subtext-dir">
-                          {details.wind_dir}
-                          <p className="label">
-                            Direction
-                          </p>
-                        </p>
-                      </div>
-                    </CardBody>
-                  </Card>
-                </GridItem>
-                <GridItem w="100%" h="130">
-                  <Card bg="blackAlpha.200">
-                    <CardHeader>
-                      <p className="card-header">
-                        <PiThermometerHotDuotone />
-                        FEELS LIKE
-                      </p>
-                    </CardHeader>
-                    <CardBody>
-                      <p className="card-details">
-                        {Math.round(details.heatindex)}
-                        °
-                      </p>
-                    </CardBody>
-                  </Card>
-                </GridItem>
-                <GridItem w="100%" h="120">
-                  <Card bg="blackAlpha.200">
-                    {details.is_sun_up === 1 && (
-                    <>
-                      <CardHeader>
-                        <p className="card-header">
-                          <BsFillSunriseFill />
-                          SUNRISE
-                        </p>
-                      </CardHeader>
-                      <CardBody paddingBottom="0">
-                        <p className="card-details-sun">
-                          {convertTo24(details.sunrise)}
-                          <p className="card-subtext-sun">
-                            Sunset:
-                            {' '}
-                            {convertTo24(details.sunset)}
-                          </p>
-                        </p>
-                      </CardBody>
-                    </>
-                    )}
-                    {details.is_sun_up === 0 && (
-                    <>
-                      <CardHeader>
-                        <p className="card-header">
-                          <BsFillSunsetFill />
-                          SUNSET
-                        </p>
-                      </CardHeader>
-                      <CardBody paddingBottom="0">
-                        <p className="card-details-sun">
-                          {convertTo24(details.sunset)}
-                          <p className="card-subtext-sun">
-                            Sunrise:
-                            {' '}
-                            {convertTo24(details.sunrise)}
-                          </p>
-                        </p>
-                      </CardBody>
-                    </>
-                    )}
-                  </Card>
-                </GridItem>
-                <GridItem w="100%" h="130">
-                  <Card bg="blackAlpha.200">
-                    <CardHeader>
-                      <p className="card-header">
-                        <FaEye />
-                        VISIBILITY
-                      </p>
-                    </CardHeader>
-                    <CardBody>
-                      <p className="card-details">
-                        {details.visibility}
-                        km
-                      </p>
-                    </CardBody>
-                  </Card>
-                </GridItem>
-                <GridItem w="100%" h="130">
-                  <Card bg="blackAlpha.200">
-                    <CardHeader>
-                      <p className="card-header">
-                        <FaDroplet />
-                        PRECIPITATION
-                      </p>
-                    </CardHeader>
-                    <CardBody>
-                      <p className="card-details">
-                        {details.precipitation}
-                        mm
-                      </p>
-                    </CardBody>
-                  </Card>
-                </GridItem>
-                <GridItem w="100%" h="130" />
-              </Grid>
-            </div>
-            <Divider color="black" />
-            <Footer />
-          </>
+    <div className="details">
+      <section className="hero">
+        <h2 className="city-heading">{current.name}</h2>
+        <p className="temperature-main">
+          <Odometer value={current.temperature} suffix="°" />
+        </p>
+        <p className="conditions">
+          <WeatherIcon code={current.code} isDay={current.isDay} size={22} />
+          {current.conditions}
+        </p>
+        <p className="hi-lo">
+          {`H ${Math.round(current.temp_high)}°  ·  L ${Math.round(current.temp_low)}°`}
+        </p>
+      </section>
+
+      <HourlyStrip hours={current.hourly || []} events={current.sunEvents || []} />
+      <DailyForecast days={current.daily || []} current={current.temperature} />
+
+      <div className="stat-grid">
+        <FeelsLikeCard
+          actual={current.temperature}
+          feels={current.heatindex}
+          low={current.temp_low}
+          high={current.temp_high}
+        />
+        {Number.isFinite(current.uv) && <UvCard uv={current.uv} peak={current.uvPeak} />}
+        <WindSpeedCard
+          speed={current.wind}
+          gusts={current.gusts}
+          degree={current.wind_deg}
+          direction={current.wind_dir}
+        />
+        <SunCard
+          sunrise={current.sunrise}
+          sunset={current.sunset}
+          localTime={current.localTime}
+          fetchedAt={updatedAt}
+          sunUp={sunUp}
+        />
+        <PrecipCard
+          lastHour={current.precipitation}
+          soFar={current.precipToday ?? current.precipitation}
+          total={current.precipDayTotal}
+        />
+        <VisibilityCard km={current.visibility} />
+        <HumidityCard
+          humidity={current.humidity}
+          temperature={current.temperature}
+          dewPoint={current.dewpoint}
+        />
+        {Number.isFinite(current.pressure) && (
+          <PressureCard pressure={current.pressure} trend={current.pressureTrend} />
         )}
       </div>
-    </>
+    </div>
   );
+};
+
+WeatherDetails.propTypes = {
+  id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
 };
 
 export default WeatherDetails;

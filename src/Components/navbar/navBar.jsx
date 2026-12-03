@@ -1,63 +1,75 @@
-/* eslint-disable import/no-extraneous-dependencies */
 import './navbar.css';
-import { NavLink } from 'react-router-dom';
 import React from 'react';
+import { Link, NavLink } from 'react-router-dom';
 import {
-  Menu,
-  MenuButton,
-  MenuList,
-  MenuItem,
-  IconButton,
-  useColorMode,
-  Button,
-} from '@chakra-ui/react';
-import { BsSunFill } from 'react-icons/bs';
+  Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
+} from '@ui-sdk/react/menu';
+import { Button } from '@ui-sdk/react/button';
 import {
-  HamburgerIcon, StarIcon, Search2Icon, SettingsIcon, MoonIcon,
-} from '@chakra-ui/icons';
-
-import { FaGithub } from 'react-icons/fa6';
+  CodeXml, Menu as MenuIcon, Moon, Search, Star, Sun,
+} from 'lucide-react';
+import colorScheme from '../../lib/colorScheme';
+import useColorScheme from '../../lib/useColorScheme';
 
 const NavBar = () => {
-  const { colorMode, toggleColorMode } = useColorMode();
+  const { resolved, system } = useColorScheme();
+  const isDark = resolved === 'dark';
+
+  const toggleTheme = (event) => {
+    const next = isDark ? 'light' : 'dark';
+    // Fall back to "system" when the choice matches the device again.
+    colorScheme.set(next === system ? 'system' : next, {
+      reason: 'toggle-press',
+      event: event.nativeEvent,
+    });
+  };
 
   return (
-    <div className="navigation">
-      <Menu>
-        <MenuButton
-          as={IconButton}
-          aria-label="Options"
-          icon={<HamburgerIcon />}
-          variant="ghost"
-        />
-        <MenuList>
-          <NavLink className="links" to="/">
-            <MenuItem icon={<StarIcon />}>
+    <header className="navigation">
+      <div className="nav-inner">
+        <Menu>
+          <MenuTrigger className="icon-button" aria-label="Open menu">
+            <MenuIcon aria-hidden="true" />
+          </MenuTrigger>
+          <MenuContent className="pop-menu">
+            <MenuItem render={<NavLink to="/" />}>
+              <Star aria-hidden="true" />
               My Cities
             </MenuItem>
-          </NavLink>
-          <NavLink className="links" to="/search">
-            <MenuItem icon={<Search2Icon />}>
+            <MenuItem render={<NavLink to="/search" />}>
+              <Search aria-hidden="true" />
               Search
             </MenuItem>
-          </NavLink>
-          <MenuItem icon={<FaGithub />}>
-            View Source Code
-          </MenuItem>
-          <MenuItem icon={<SettingsIcon />}>
-            Settings
-          </MenuItem>
-        </MenuList>
-      </Menu>
-      <div className="theme">
-        {colorMode === 'light' && (
-        <Button as={IconButton} colorScheme="blackAlpha" variant="ghost" icon={<MoonIcon />} onClick={toggleColorMode} />
-        )}
-        {colorMode === 'dark' && (
-          <Button as={IconButton} icon={<BsSunFill />} colorScheme="white" variant="ghost" onClick={toggleColorMode} />
-        )}
+            <MenuSeparator />
+            <MenuItem
+              render={(
+                // Content comes from MenuItem children.
+                // eslint-disable-next-line max-len
+                // eslint-disable-next-line jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label
+                <a
+                  href="https://github.com/kaizipaul/weather-report"
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              )}
+            >
+              <CodeXml aria-hidden="true" />
+              View source code
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+
+        <Link to="/" className="brand">Weather Report</Link>
+
+        <Button
+          className="icon-button"
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={toggleTheme}
+        >
+          {isDark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+        </Button>
       </div>
-    </div>
+    </header>
   );
 };
 

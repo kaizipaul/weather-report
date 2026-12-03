@@ -1,26 +1,60 @@
-/* eslint-disable import/no-extraneous-dependencies */
-import './App.css';
-import React from 'react';
-import { Route, Routes } from 'react-router-dom';
-import { Divider } from '@chakra-ui/react';
+import React, { useCallback, useEffect } from 'react';
+import { useDispatch, useSelector, useStore } from 'react-redux';
+import { Route, Routes, useParams } from 'react-router-dom';
 import NavBar from './Components/navbar/navBar';
+import Sidebar from './Components/sidebar/sidebar';
 import MyCities from './Components/mycities/myCities';
 import Search from './Components/searchbar/searchBar';
 import WeatherDetails from './Components/detailspage/detailsPage';
 import Footer from './Components/footer/footer';
+import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
+import { getCityWeather } from './Redux/cities/cities';
+import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
+
+function DetailsRoute() {
+  const { id } = useParams();
+  return <WeatherDetails id={id} />;
+}
 
 function App() {
+  const dispatch = useDispatch();
+  const store = useStore();
+
+  // every few minutes, refresh every saved city and the open details
+  const refreshAll = useCallback(() => {
+    const { cities, details } = store.getState();
+    cities.items.forEach((city) => dispatch(getCityWeather(city.id)));
+    if (details.id) dispatch(getWeatherDetails(details.id));
+  }, [dispatch, store]);
+  useAutoRefresh(refreshAll);
+
+  // load any saved city that has no recent reading (on start, and when one is added)
+  const cityIds = useSelector((state) => state.cities.items.map((c) => c.id).join(','));
+  useEffect(() => {
+    const { cities } = store.getState();
+    cities.items.forEach((city) => {
+      const w = cities.weather[city.id];
+      const stale = !w || (!w.updatedAt && w.status !== 'loading')
+        || (w.updatedAt && Date.now() - w.updatedAt > REFRESH_MS);
+      if (stale) dispatch(getCityWeather(city.id));
+    });
+  }, [cityIds, dispatch, store]);
+
   return (
-    <>
-      <NavBar />
-      <Routes>
-        <Route exact path="/" element={<MyCities />} />
-        <Route path="/details/:id" element={<WeatherDetails />} />
-        <Route exact path="/search" element={<Search />} />
-      </Routes>
-      <Divider />
-      <Footer />
-    </>
+    <div className="app-shell">
+      <Sidebar />
+      <div className="app-body">
+        <NavBar />
+        <main className="app-main">
+          <Routes>
+            <Route path="/" element={<MyCities />} />
+            <Route path="/details/:id" element={<DetailsRoute />} />
+            <Route path="/search" element={<Search />} />
+          </Routes>
+        </main>
+        <Footer />
+      </div>
+    </div>
   );
 }
 

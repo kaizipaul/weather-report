@@ -54,7 +54,7 @@ const NavBar = () => {
             <MenuContent className="pop-menu" align="end">
               <MenuItem render={<NavLink to="/" />}>
                 <Star aria-hidden="true" />
-                My Cities
+                My Locations
               </MenuItem>
               <MenuItem render={<NavLink to="/search" />}>
                 <Search aria-hidden="true" />

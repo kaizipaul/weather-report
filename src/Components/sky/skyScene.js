@@ -710,6 +710,13 @@ export default function createSky(canvas, {
       c.uHaze.value = haze;
       // lit by the sun until it is well down, then by the moon
       c.uLightDir.value.copy(now.elev > -0.06 ? sunDir : moonDir);
+      // at night the eye doesn't open up for a storm: exposure barely
+      // follows the scene, and can lift a heavy night sky less, so the
+      // dark stays dark and a flash lights it up
+      const night = 1 - now.day;
+      const heavyNight = night * now.cover * now.dark;
+      post.uniforms.uMeter.value = 0.5 * (1 - night * 0.8);
+      post.uniforms.uExpoMax.value = 60 * (1 - 0.75 * heavyNight);
       post.setGrade(gradeWeights({
         elevation: (now.elev * 180) / Math.PI,
         morning: now.morning > 0.5,

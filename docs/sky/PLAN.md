@@ -116,7 +116,7 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 
 ## 6. Stage 3 notes: volumetric clouds, storms first
 
-![Storm at noon, storm at dusk, rain, overcast, partly cloudy, lightning inside the storm](stage3-clouds.png)
+![Storm at noon, storm at dusk, overcast, partly cloudy, lightning by day, a night storm, and the same with lightning](stage3-clouds.png)
 
 - **Noise (`clouds/noise.js`):** two tiling 3D textures generated on the GPU at start-up, one slice per draw (about 100 small draws, once). Shape is 64³: Perlin-Worley in R, Worley fbm at three frequencies in GBA. Detail is 32³ Worley fbm.
 - **Shape (`clouds/shaders.js`):** a shell 1.2–10 km up on the curved Earth. A procedural weather map sets coverage, tower height and an anvil field. Following Schneider (Horizon Zero Dawn / Nubis): Perlin-Worley lumps, a height profile with flat bases and domed tops, then detail erosion (wispy at the base, billowing higher up). Towers taper as they climb.
@@ -132,6 +132,7 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 - **Resolution:** clouds render at 0.5× the sky texture (`mid`) or 0.75× with 96 steps (`?sky=high`). `?sky=low` keeps the painted 2D clouds.
 - **Exposure:** metering now moves halfway (in log space) from the clear sky's average toward the rendered scene's (a 4×4 log-average of the smallest bloom mip), as a camera meters. Overcast lifts toward mid-grey; a storm stays a stop or so darker than a clear day.
 - **Sea:** below the horizon the clouds are reflected along with the sky.
+- **Night storms:** at night exposure barely follows the scene, and its cap drops under a heavy deck, so a night storm stays near-black and lightning lights it up.
 
 ### Known gaps
 - Lit areas still show a faint fine diagonal texture on a frozen frame. In motion, accumulation hides it.

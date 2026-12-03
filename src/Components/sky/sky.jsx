@@ -142,6 +142,14 @@ const Sky = () => {
     shown.current = true;
   }, [ready, code, isDay, sunKey]);
 
+  // the stars for the city's latitude and solar time
+  const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';
+  useEffect(() => {
+    if (!ready || !starKey) return;
+    const [hour, day, lat] = starKey.split(',').map(Number);
+    skyRef.current?.setStars({ hour, day, lat });
+  }, [ready, starKey]);
+
   // tonight's moon, mirrored for cities south of the equator, and only
   // while it is above the city's horizon; checked again each hour
   const south = (weather?.lat ?? 0) < 0;

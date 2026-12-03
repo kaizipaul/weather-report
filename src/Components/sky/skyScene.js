@@ -11,6 +11,7 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
   Mesh, NormalBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
+  SRGBColorSpace, TextureLoader,
 } from 'three';
 import { EMPTY_SKY } from './skyParams';
 import { illumination } from './celestial/moonPhase';
@@ -19,6 +20,8 @@ import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import createClouds from './clouds/createClouds';
+import createStarField from './celestial/starField';
+import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 
 // how often the sky behind the text is measured, for its tone (seconds)
@@ -48,6 +51,7 @@ const SKY_FRAGMENT = /* glsl */`
   ${ATMOSPHERE_COMMON}
   ${SKYVIEW_LOOKUP}
   uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure, tLight, tClouds;
+  uniform sampler2D tStars, tMoon, tMoonHeight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
   uniform float uSunLight, uMoonLight, uExpoMax;
@@ -214,7 +218,19 @@ const SKY_FRAGMENT = /* glsl */`
   #else
     float clear = night * (1.0 - uCover) * (1.0 - glow);
   #endif
+  #ifdef PHYSICAL
+    // the real stars and the Milky Way (celestial/starField.js), fading as
+    // twilight brightens the sky; scintillation twinkles them, most low down
     if (clear > 0.01) {
+      vec3 st = texture2D(tStars, uv).rgb;
+      float tw = noise(gl_FragCoord.xy * 0.7 + vec2(uTime * 7.0, -uTime * 5.0));
+      st *= 1.0 + (tw - 0.5) * mix(0.25, 0.9, smoothstep(0.55, 0.15, h));
+      col += st * clear * toHdr;
+    }
+    if (false) {
+  #else
+    if (clear > 0.01) {
+  #endif
     vec2 sg = p * 90.0;
     vec2 cell = floor(sg);
     float star = hash(cell);
@@ -269,16 +285,46 @@ const SKY_FRAGMENT = /* glsl */`
     float ang = uMoonPhase * 6.2831853;
     vec3 light = vec3(sin(ang), 0.0, -cos(ang));
     float sunlit = smoothstep(-0.03, 0.08, dot(normal, light));
+  #ifdef PHYSICAL
+    // the real Moon: NASA's LRO colour mosaic and elevation (the near side
+    // faces us: longitude 0 at the disk's centre), lit with the
+    // Lommel-Seeliger law dusty regolith follows, so the full moon stays
+    // flat-bright to its edge, and the terrain's own slopes catch the low
+    // light along the terminator
+    float mlon = atan(normal.x, normal.z);
+    float mlat = asin(clamp(normal.y, -1.0, 1.0));
+    vec2 muv = vec2(0.5 + mlon / 6.2831853, 0.5 + mlat / 3.14159265);
+    vec2 texel = vec2(1.0 / 512.0, 1.0 / 256.0);
+    float hx = texture2D(tMoonHeight, muv + vec2(texel.x, 0.0)).r
+             - texture2D(tMoonHeight, muv - vec2(texel.x, 0.0)).r;
+    float hy = texture2D(tMoonHeight, muv + vec2(0.0, texel.y)).r
+             - texture2D(tMoonHeight, muv - vec2(0.0, texel.y)).r;
+    vec3 east = normalize(vec3(normal.z, 0.0, -normal.x) + 1e-5);
+    vec3 north = cross(normal, east);
+    vec3 bump = normalize(normal - (east * hx + north * hy) * 2.5);
+    float ci = max(dot(bump, normalize(vec3(sin(uMoonPhase * 6.2831853), 0.0, -cos(uMoonPhase * 6.2831853)))), 0.0);
+    float ce = max(normal.z, 0.05);
+    float ls = 2.0 * ci / (ci + ce + 1e-4);
+    vec3 albedo = texture2D(tMoon, muv).rgb;
+    vec3 ground = albedo * 1.35 * toHdr;
+  #else
     // grey seas (maria), pocked highlands, darker toward the rim
     float seas = smoothstep(0.42, 0.62, fbm(m * 1.7 + 4.0));
     float pocks = noise(m * 11.0) * 0.5 + noise(m * 23.0) * 0.5;
     vec3 ground = vec3(0.96, 0.93, 0.86) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
     ground *= (0.7 + 0.3 * normal.z) * toHdr;
+  #endif
     // the night side is a shade darker than the sky behind it, faintly lit
     // by sunlight bouncing off the Earth (earthshine)
     // (against a bright twilight sky it simply disappears)
     vec3 nightSide = mix(col * 0.55 + ground * vec3(0.05, 0.06, 0.09), col, clamp(glow + uDay, 0.0, 1.0));
+  #ifdef PHYSICAL
+    // earthshine: the night side faintly shows its own maria
+    nightSide = mix(nightSide, col * 0.55 + ground * vec3(0.05, 0.06, 0.09), 1.0 - clamp(glow + uDay, 0.0, 1.0));
+    vec3 moonCol = mix(nightSide, ground * ls, sunlit);
+  #else
     vec3 moonCol = mix(nightSide, ground, sunlit);
+  #endif
     float full = (1.0 - cos(ang)) * 0.5;
     // a big soft halo when the moon shines through thin cloud, as in haze
     vec3 halo = vec3(0.6, 0.62, 0.8) * exp(-max(d - 0.058, 0.0) * mix(10.0, 4.0, uCover))
@@ -292,6 +338,26 @@ const SKY_FRAGMENT = /* glsl */`
     // ---- the volumetric clouds, in front of everything above ----
     vec4 cl = texture2D(tClouds, uv);
     col = col * cl.a + cl.rgb;
+    // crepuscular rays: the sun's forward-scattered glow in the hazy air,
+    // shadowed by the clouds between here and the sun (screen-space, after
+    // Mitchell, GPU Gems 3): march toward the sun through the clouds'
+    // transmittance; where gaps line up, shafts
+    vec2 sunUv = vec2(uSunP.x / aspect, uSunP.y);
+    if (uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
+      vec2 stepUv = (sunUv - uv) / 28.0;
+      float lit = 0.0, w = 0.0, decay = 1.0;
+      vec2 at = uv + stepUv * (0.5 + 0.5 * noise(gl_FragCoord.xy * 0.9));
+      for (int i = 0; i < 28; i++) {
+        lit += texture2D(tClouds, at).a * decay;
+        w += decay;
+        decay *= 0.96;
+        at += stepUv;
+      }
+      float shafts = lit / w;
+      float scatter = 0.012 * exp(-ang * 4.0) + 0.0025 * exp(-ang * 1.2);
+      col += sunT * scatter * shafts * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
+           * smoothstep(-0.03, 0.04, uSunDir.y) * mix(1.0, 0.3, uDark);
+    }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----
     float drift = uTime * (0.006 + uWind * 0.03);
@@ -547,6 +613,18 @@ export default function createSky(canvas, {
       view, light: atmosphere.textures.light, tier: tier === 'high' ? 'high' : 'mid',
     })
     : null;
+  const stars = physical ? createStarField(renderer, { view }) : null;
+  // the Moon's colour and elevation maps (NASA LRO), loaded after first paint
+  const moonMaps = physical ? (() => {
+    const loader = new TextureLoader();
+    const base = `${process.env.PUBLIC_URL || ''}/sky`;
+    // eslint-disable-next-line no-use-before-define
+    const redraw = () => { if (!frame) render(); };
+    const color = loader.load(`${base}/moon.jpg`, redraw);
+    color.colorSpace = SRGBColorSpace;
+    const height = loader.load(`${base}/moon_height.jpg`, redraw);
+    return { color, height };
+  })() : null;
   const sunDir = new Vector3(0, 1, 0);
   const moonDir = new Vector3(0, 1, 0);
   let moon = { phase: 0.5, up: 1 };
@@ -567,6 +645,9 @@ export default function createSky(canvas, {
       tExposure: { value: atmosphere?.textures.exposure ?? null },
       tLight: { value: atmosphere?.textures.light ?? null },
       tClouds: { value: null },
+      tStars: { value: stars?.texture ?? null },
+      tMoon: { value: moonMaps?.color ?? null },
+      tMoonHeight: { value: moonMaps?.height ?? null },
       uSunDir: { value: sunDir },
       uMoonDir: { value: moonDir },
       uCamFwd: { value: view.fwd },
@@ -830,6 +911,7 @@ export default function createSky(canvas, {
   const drawSky = () => {
     const u = sky.uniforms;
     updateAtmosphere();
+    stars?.render();
     if (clouds) {
       // a lightning flash changes the clouds faster than history can follow
       const flash = clouds.uniforms.uFlash.value > 0.01;
@@ -904,6 +986,7 @@ export default function createSky(canvas, {
     sky.uniforms.uRes.value.set(sw, sh);
     view.resize(sw, sh);
     clouds?.setSize(sw, sh);
+    stars?.setSize(sw, sh, Math.min(1.6, Math.max(1, sh / 700)));
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
     snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
     camera.aspect = w / h;
@@ -934,6 +1017,13 @@ export default function createSky(canvas, {
         apply();
         render();
       }
+    },
+    // where the stars stand: the sun's hour angle (radians from solar
+    // noon), the day of the year and the latitude (degrees)
+    setStars({ hour, day, lat }) {
+      if (!stars) return;
+      stars.setOrientation(skyOrientation({ hour, day, lat }));
+      if (!frame) render();
     },
     setTheme(dark, bg) {
       themeDark = dark ? 1 : 0;
@@ -966,6 +1056,9 @@ export default function createSky(canvas, {
       atmosphere?.dispose();
       post?.dispose();
       clouds?.dispose();
+      stars?.dispose();
+      moonMaps?.color.dispose();
+      moonMaps?.height.dispose();
       renderer.dispose();
     },
   };

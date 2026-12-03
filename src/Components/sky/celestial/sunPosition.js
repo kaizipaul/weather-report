@@ -1,4 +1,5 @@
 import { minutes } from '../sunCycle';
+import { sunEquatorial } from './skyOrientation';
 
 // The sun's true elevation above a city's horizon, for the physical sky.
 //
@@ -19,10 +20,11 @@ export const dayOfYear = (localTime, today = new Date()) => {
   return Math.floor((date - start) / 86400000) + 1;
 };
 
-// the sun's declination in radians (Cooper's approximation, within ~1°)
-export const declination = (day) => 23.44 * RAD * Math.sin(((2 * Math.PI) / 365) * (284 + day));
+// the sun's declination in radians (within ~1°; the same the stars use)
+export const declination = (day) => sunEquatorial(day).dec;
 
-// { elevation (radians), morning (before solar noon) } or null without data
+// { elevation (radians), morning (before solar noon), hour (its hour angle,
+// radians, 0 at solar noon), day (of the year) } or null without data
 export const sunPosition = (localTime, sunrise, sunset, lat = 0) => {
   const now = minutes(localTime);
   const rise = minutes(sunrise);
@@ -35,9 +37,12 @@ export const sunPosition = (localTime, sunrise, sunset, lat = 0) => {
   if (fromNoon < -720) fromNoon += 1440;
   const hour = fromNoon * 0.25 * RAD;
   const phi = lat * RAD;
-  const delta = declination(dayOfYear(localTime));
+  const day = dayOfYear(localTime);
+  const delta = declination(day);
   const s = Math.sin(phi) * Math.sin(delta) + Math.cos(phi) * Math.cos(delta) * Math.cos(hour);
-  return { elevation: Math.asin(Math.max(-1, Math.min(1, s))), morning: fromNoon < 0 };
+  return {
+    elevation: Math.asin(Math.max(-1, Math.min(1, s))), morning: fromNoon < 0, hour, day,
+  };
 };
 
 export default sunPosition;

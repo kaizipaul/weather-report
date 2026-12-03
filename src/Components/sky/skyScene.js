@@ -338,24 +338,32 @@ const SKY_FRAGMENT = /* glsl */`
     // ---- the volumetric clouds, in front of everything above ----
     vec4 cl = texture2D(tClouds, uv);
     col = col * cl.a + cl.rgb;
-    // crepuscular rays: the sun's forward-scattered glow in the hazy air,
-    // shadowed by the clouds between here and the sun (screen-space, after
-    // Mitchell, GPU Gems 3): march toward the sun through the clouds'
-    // transmittance; where gaps line up, shafts
+    // crepuscular rays (Mitchell, GPU Gems 3): the bright air just round
+    // the sun, where the clouds let it through, smeared out along lines
+    // from the sun; each gap near the sun throws its own beam across the
+    // sky, each cloud edge its own shadow
     vec2 sunUv = vec2(uSunP.x / aspect, uSunP.y);
     if (uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
-      vec2 stepUv = (sunUv - uv) / 28.0;
-      float lit = 0.0, w = 0.0, decay = 1.0;
-      vec2 at = uv + stepUv * (0.5 + 0.5 * noise(gl_FragCoord.xy * 0.9));
-      for (int i = 0; i < 28; i++) {
-        lit += texture2D(tClouds, at).a * decay;
-        w += decay;
-        decay *= 0.96;
+      vec2 toSunUv = sunUv - uv;
+      float len = length(toSunUv * vec2(aspect, 1.0));
+      vec2 stepUv = toSunUv * min(1.0, 0.9 / max(len, 1e-3)) / 32.0;
+      vec2 at = uv;
+      float lit = 0.0, open = 0.0, decay = 1.0;
+      for (int i = 0; i < 32; i++) {
         at += stepUv;
+        float r = length((at - sunUv) * vec2(aspect, 1.0));
+        float src = exp(-r * 7.0) * decay;
+        lit += texture2D(tClouds, at).a * src;
+        open += src;
+        decay *= 0.97;
       }
-      float shafts = lit / w;
-      float scatter = 0.012 * exp(-ang * 4.0) + 0.0025 * exp(-ang * 1.2);
-      col += sunT * scatter * shafts * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
+      // (lit / open: how much of the sun's light reaches this line, 0 in a
+      // cloud's shadow, 1 in a gap; squared, so beams and shadows separate)
+      float ratio = lit / max(open, 1e-4);
+      lit = open / 32.0 * ratio * ratio;
+      // brighter toward the sun (forward scattering), stronger in hazy air
+      float glowAt = 0.25 + 0.75 * exp(-len * 2.0);
+      col += sunT * lit * glowAt * 0.045 * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
            * smoothstep(-0.03, 0.04, uSunDir.y) * mix(1.0, 0.3, uDark);
     }
   #else

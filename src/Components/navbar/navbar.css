@@ -26,6 +26,25 @@
   text-decoration: none;
 }
 
+/* bare dots in a tinted circle, like the sheet's close button */
+.more-button {
+  width: 2rem;
+  height: 2rem;
+  margin: 0.125rem;
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.more-button:hover,
+.more-button[aria-expanded='true'] {
+  background: var(--recess);
+}
+
+.more-button svg {
+  width: 18px;
+  height: 18px;
+}
+
 @media (min-width: 1024px) {
   .navigation {
     display: none;

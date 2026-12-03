@@ -56,6 +56,7 @@ const Sidebar = () => {
         <ul className="rail">
           <li><NavLink to="/" end className={navClass}>My Cities</NavLink></li>
           <li><NavLink to="/search" className={navClass}>Search</NavLink></li>
+          <li><NavLink to="/about" className={navClass}>About</NavLink></li>
         </ul>
       </nav>
 
@@ -83,13 +84,6 @@ const Sidebar = () => {
           <SegmentedControlItem value="light" aria-label="Light theme"><Sun aria-hidden="true" /></SegmentedControlItem>
           <SegmentedControlItem value="dark" aria-label="Dark theme"><Moon aria-hidden="true" /></SegmentedControlItem>
         </SegmentedControl>
-        <p className="sidebar-credits">
-          <a href="https://www.weatherapi.com/" target="_blank" rel="noreferrer">WeatherAPI</a>
-          {' · '}
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
-          {' · '}
-          <a href="https://github.com/kaizipaul/weather-report" target="_blank" rel="noreferrer">Source</a>
-        </p>
       </div>
     </aside>
   );

@@ -6,7 +6,7 @@ import {
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  CodeXml, Menu as MenuIcon, Moon, Search, Star, Sun,
+  CircleEllipsis, CodeXml, Info, Moon, Search, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
@@ -29,7 +29,7 @@ const NavBar = () => {
       <div className="nav-inner">
         <Menu>
           <MenuTrigger className="icon-button" aria-label="Open menu">
-            <MenuIcon aria-hidden="true" />
+            <CircleEllipsis aria-hidden="true" />
           </MenuTrigger>
           <MenuContent className="pop-menu">
             <MenuItem render={<NavLink to="/" />}>
@@ -39,6 +39,10 @@ const NavBar = () => {
             <MenuItem render={<NavLink to="/search" />}>
               <Search aria-hidden="true" />
               Search
+            </MenuItem>
+            <MenuItem render={<NavLink to="/about" />}>
+              <Info aria-hidden="true" />
+              About
             </MenuItem>
             <MenuSeparator />
             <MenuItem

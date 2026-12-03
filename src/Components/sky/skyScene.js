@@ -613,7 +613,11 @@ export default function createSky(canvas, {
       view, light: atmosphere.textures.light, tier: tier === 'high' ? 'high' : 'mid',
     })
     : null;
-  const stars = physical ? createStarField(renderer, { view }) : null;
+  const stars = physical ? createStarField(renderer, {
+    view,
+    // eslint-disable-next-line no-use-before-define
+    onLoad: () => { if (!frame) render(); },
+  }) : null;
   // the Moon's colour and elevation maps (NASA LRO), loaded after first paint
   const moonMaps = physical ? (() => {
     const loader = new TextureLoader();

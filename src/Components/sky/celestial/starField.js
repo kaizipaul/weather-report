@@ -64,7 +64,7 @@ const MILKY_FRAGMENT = /* glsl */`
     float rift = 1.0 - 0.75 * exp(-pow((b + 0.02 * sin(l * 3.0)) / (0.045 + 0.04 * centre), 2.0))
                * smoothstep(0.3, 0.7, fbm(q * 0.9 + 3.0));
     vec3 tint = mix(vec3(0.62, 0.68, 0.85), vec3(0.95, 0.85, 0.72), centre);
-    gl_FragColor = vec4(tint * band * clouds * rift * 0.11, 1.0);
+    gl_FragColor = vec4(tint * band * clouds * rift * 0.22, 1.0);
   }
 `;
 
@@ -99,7 +99,9 @@ const STAR_VERTEX = /* glsl */`
     // the brightest spread a little wider, as on a photograph
     float size = (1.6 + clamp(2.0 - aStar.x, 0.0, 3.5) * 0.7) * uScale;
     gl_PointSize = size;
-    vColor = tint(aStar.y) * flux * 0.9;
+    // (scaled so a 4th-magnitude star still shows over a city's navy sky,
+    // as on a phone's night photo)
+    vColor = tint(aStar.y) * flux * 3.2;
   }
 `;
 
@@ -139,8 +141,11 @@ const starGeometry = (buffer) => {
 /**
  * Returns { texture, setOrientation(mat3 array), setSize(w, h, pixelScale),
  * render(), dispose }; render() only redraws when something moved.
+ * `onLoad` is called once the catalogue arrives (a still sky must redraw).
  */
-export default function createStarField(renderer, { view, base = `${process.env.PUBLIC_URL || ''}/sky` }) {
+export default function createStarField(renderer, {
+  view, onLoad = () => {}, base = `${process.env.PUBLIC_URL || ''}/sky`,
+}) {
   const target = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     format: RGBAFormat,
@@ -194,6 +199,7 @@ export default function createStarField(renderer, { view, base = `${process.env.
       stars.renderOrder = 1;
       scene.add(stars);
       dirty = true;
+      onLoad();
     })
     .catch(() => {}); // the Milky Way alone, then
 

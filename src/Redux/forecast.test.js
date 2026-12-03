@@ -49,3 +49,25 @@ test('maps each forecast day, using the higher of rain and snow chance', () => {
     date: '2026-12-03', high: 8, low: 2, code: 1213, rain: 70, source: 'weatherapi',
   }]);
 });
+
+describe('pressure and rain', () => {
+  // eslint-disable-next-line global-require
+  const { pressureTrend, precipSoFar } = require('./weatherdetails/detailsPage');
+  const day = {
+    hour: [1000, 1001, 1003, 1005, 1004].map((p, i) => ({
+      time_epoch: i * 3600, pressure_mb: p, precip_mm: i * 0.5,
+    })),
+  };
+
+  test('reads the 3-hour pressure trend', () => {
+    expect(pressureTrend([day], 3 * 3600 + 60)).toEqual({ change: 5, direction: 'rising', ahead: false });
+    expect(pressureTrend([day], 4 * 3600)).toEqual({ change: 3, direction: 'rising', ahead: false });
+    // too early for 3 hours back: look ahead instead
+    expect(pressureTrend([day], 1800)).toEqual({ change: 5, direction: 'rising', ahead: true });
+    expect(pressureTrend([], 0)).toBe(null);
+  });
+
+  test('adds up rain so far today', () => {
+    expect(precipSoFar(day, 2 * 3600 + 10)).toBeCloseTo(1.5);
+  });
+});

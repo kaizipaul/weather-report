@@ -4,12 +4,14 @@ import { useSelector, useDispatch } from 'react-redux';
 import {
   Meter, MeterIndicator, MeterTrack, MeterValue,
 } from '@ui-sdk/react/meter';
-import {
-  Droplet, Droplets, Eye, Thermometer,
-} from 'lucide-react';
+import { Droplets } from 'lucide-react';
 import StatCard from './datacards/genericCard';
 import WindSpeedCard from './datacards/windSpeedCard';
 import SunCard from './datacards/sunCard';
+import FeelsLikeCard from './datacards/feelsLikeCard';
+import PressureCard from './datacards/pressureCard';
+import PrecipCard from './datacards/precipCard';
+import VisibilityCard from './datacards/visibilityCard';
 import { comfortOf, dewPointOf } from './datacards/dewPoint';
 import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
@@ -52,8 +54,6 @@ const WeatherDetails = ({ id }) => {
   }
 
   const sunUp = current.is_sun_up === 1;
-  const temp = Math.round(current.temperature);
-  const feels = Math.round(current.heatindex);
   const dewExact = current.dewpoint ?? dewPointOf(current.temperature, current.humidity);
   const dew = Math.round(dewExact);
   const comfort = comfortOf(dewExact);
@@ -85,19 +85,11 @@ const WeatherDetails = ({ id }) => {
           direction={current.wind_dir}
         />
 
-        <StatCard icon={Thermometer} title="Feels like">
-          <span className="stat-value"><Odometer value={feels} suffix="°" /></span>
-          <p className="stat-note">
-            {feels === temp ? 'Same as the actual temperature.' : `Actual temperature is ${temp}°.`}
-          </p>
-        </StatCard>
+        <FeelsLikeCard actual={current.temperature} feels={current.heatindex} />
 
-        <StatCard icon={Eye} title="Visibility">
-          <span className="stat-value">
-            {current.visibility}
-            <span className="stat-suffix">km</span>
-          </span>
-        </StatCard>
+        {Number.isFinite(current.pressure) && (
+          <PressureCard pressure={current.pressure} trend={current.pressureTrend} />
+        )}
 
         <SunCard
           sunrise={current.sunrise}
@@ -107,13 +99,11 @@ const WeatherDetails = ({ id }) => {
           sunUp={sunUp}
         />
 
-        <StatCard icon={Droplet} title="Precipitation">
-          <span className="stat-value">
-            {current.precipitation}
-            <span className="stat-suffix">mm</span>
-          </span>
-          <p className="stat-note">In the last hour.</p>
-        </StatCard>
+        <PrecipCard
+          lastHour={current.precipitation}
+          soFar={current.precipToday ?? current.precipitation}
+          total={current.precipDayTotal}
+        />
 
         <StatCard icon={Droplets} title="Humidity" className="humidity-card">
           <Meter value={current.humidity} className="humidity-meter" aria-label="Humidity">
@@ -124,9 +114,11 @@ const WeatherDetails = ({ id }) => {
           </Meter>
           <p className="stat-note dew-note">
             <span>{`Dew point ${dew}°`}</span>
-            <span className="comfort-tag" data-tone={comfort.tone}>{comfort.label}</span>
+            <span className="tone-tag" data-tone={comfort.tone}>{comfort.label}</span>
           </p>
         </StatCard>
+
+        <VisibilityCard km={current.visibility} />
       </div>
     </div>
   );

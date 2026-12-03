@@ -51,7 +51,14 @@
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: dense;
   gap: 0.625rem;
+}
+
+/* two columns: the thermometer and gauge get a full row; dense flow
+   lets humidity fill in beside pressure */
+.stat-grid > :is(.feels-card, .precip-card) {
+  grid-column: span 2;
 }
 
 .span-2 {
@@ -164,6 +171,10 @@
 
   .stat-grid > :is(.wind-card, .sun-card, .humidity-card) {
     grid-column: span 2;
+  }
+
+  .stat-grid > :is(.feels-card, .precip-card) {
+    grid-column: span 1;
   }
 }
 
@@ -325,6 +336,10 @@
 }
 
 /* ---------- Humidity meter ---------- */
+.visibility-card {
+  grid-column: 1 / -1;
+}
+
 .dew-note {
   display: flex;
   flex-wrap: wrap;
@@ -335,38 +350,12 @@
   padding-top: 0.5rem;
 }
 
-/* comfort tag: neutral until the air gets heavy */
-.comfort-tag {
-  padding: 0.1rem 0.5rem;
-  border-radius: 999px;
-  background: var(--recess);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 0.625rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.comfort-tag[data-tone='dry'] {
-  background: color-mix(in srgb, var(--wx-sun) 14%, transparent);
-  color: color-mix(in srgb, var(--wx-sun) 80%, var(--text-strong));
-}
-
-.comfort-tag[data-tone='humid'] {
-  background: color-mix(in srgb, var(--wx-rain) 14%, transparent);
-  color: color-mix(in srgb, var(--wx-rain) 80%, var(--text-strong));
-}
-
-.comfort-tag[data-tone='harsh'] {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .humidity-meter {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+  width: 100%; /* ui-sdk's default meter is a fixed 12rem */
+  min-width: 0;
 }
 
 .humidity-meter [data-slot='meter-value'] {

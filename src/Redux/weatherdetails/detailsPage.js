@@ -20,6 +20,29 @@ export const nextHours = (forecastdays, nowEpoch, count = 24) => {
     }));
 };
 
+// Pressure change over the last 3 hours (or the next 3 when it's too early
+// in the day for the forecast to cover the past), in hPa.
+export const pressureTrend = (forecastdays, nowEpoch) => {
+  const hours = forecastdays.flatMap((day) => day.hour || []);
+  const at = (epoch) => hours.find((h) => h.time_epoch <= epoch && epoch < h.time_epoch + 3600);
+  const now = at(nowEpoch);
+  const before = at(nowEpoch - 3 * 3600);
+  const after = at(nowEpoch + 3 * 3600);
+  if (!now || (!before && !after)) return null;
+  const change = before
+    ? now.pressure_mb - before.pressure_mb
+    : after.pressure_mb - now.pressure_mb;
+  let direction = 'steady';
+  if (change >= 1) direction = 'rising';
+  else if (change <= -1) direction = 'falling';
+  return { change: Math.round(change * 10) / 10, direction, ahead: !before };
+};
+
+// Rain (mm) that has fallen today up to the current hour.
+export const precipSoFar = (today, nowEpoch) => (today.hour || [])
+  .filter((h) => h.time_epoch <= nowEpoch)
+  .reduce((sum, h) => sum + (h.precip_mm || 0), 0);
+
 export const FORECAST_DAYS = 7;
 
 // One row per forecast day. The free WeatherAPI plan returns 3 days even
@@ -67,6 +90,10 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       heatindex: data.current.feelslike_c,
       visibility: data.current.vis_km,
       precipitation: data.current.precip_mm,
+      precipToday: precipSoFar(today, data.location.localtime_epoch),
+      precipDayTotal: today.day.totalprecip_mm ?? null,
+      pressure: data.current.pressure_mb,
+      pressureTrend: pressureTrend(data.forecast.forecastday, data.location.localtime_epoch),
       is_sun_up: today.astro.is_sun_up,
       localTime: data.location.localtime,
       sunrise: today.astro.sunrise,

@@ -85,7 +85,12 @@ const WeatherDetails = ({ id }) => {
           direction={current.wind_dir}
         />
 
-        <FeelsLikeCard actual={current.temperature} feels={current.heatindex} />
+        <FeelsLikeCard
+          actual={current.temperature}
+          feels={current.heatindex}
+          low={current.temp_low}
+          high={current.temp_high}
+        />
 
         {Number.isFinite(current.pressure) && (
           <PressureCard pressure={current.pressure} trend={current.pressureTrend} />

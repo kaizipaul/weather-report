@@ -1,5 +1,6 @@
 import {
-  visibilityOf, visibilityAt, pressureAt, gaugeMax, thermoRange, feelsReason,
+  visibilityOf, visibilityAt, pressureAt, gaugeMax, feelsReason,
+  focusRange, tubeRange, loupeScale, spreadLabels,
 } from './instruments';
 
 test('labels visibility', () => {
@@ -24,7 +25,18 @@ test('picks a gauge scale with headroom', () => {
 });
 
 test('frames the thermometer and explains the difference', () => {
-  expect(thermoRange(14, 13)).toEqual([5, 20]);
+  const win = focusRange({
+    actual: 14.2, feels: 12.6, low: 9, high: 16,
+  });
+  expect(win).toEqual([8, 17]);
+  expect(tubeRange(win)).toEqual([-20, 40]);
+  expect(tubeRange([-31, -20])).toEqual([-40, 40]);
+  const at = loupeScale([-20, 40], win);
+  expect(at(-20)).toBe(0);
+  expect(at(40)).toBeCloseTo(1);
+  expect(at(17) - at(8)).toBeCloseTo(0.55);
+  expect(spreadLabels([50, 52], 8)).toEqual([47, 55]);
+  expect(spreadLabels([10, 60], 8)).toEqual([10, 60]);
   expect(feelsReason(14.2, 13.1)).toBe('Wind makes it feel 1° colder.');
   expect(feelsReason(30, 34)).toBe('Humidity makes it feel 4° warmer.');
   expect(feelsReason(10, 10.2)).toBe('Same as the actual temperature.');

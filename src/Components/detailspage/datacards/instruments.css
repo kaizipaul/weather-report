@@ -9,7 +9,7 @@
 }
 
 .instrument-text {
-  flex: 1 1 7.5rem;
+  flex: 1 1 5.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -83,6 +83,7 @@
 .dial-tick.is-lit {
   stroke: var(--accent);
   stroke-opacity: 1;
+  animation: sweep-fade 0.35s calc(0.25s + var(--i, 0) * 25ms) var(--ease-out) both;
 }
 
 .dial-marker {
@@ -90,6 +91,7 @@
   stroke-width: 3.5;
   stroke-linecap: round;
   transition: transform 0.9s var(--spring);
+  animation: sweep-dial 1.2s var(--spring) both;
 }
 
 .dial-readout {
@@ -136,8 +138,7 @@
 }
 
 /* ---------- Rain gauge ---------- */
-.gauge,
-.thermo {
+.gauge {
   flex-shrink: 0;
   margin-inline: auto;
   width: 5.25rem;
@@ -180,77 +181,169 @@
   stroke-opacity: 1;
 }
 
-.gauge-label,
-.thermo-label,
-.thermo-feels-label {
+.gauge-label {
   fill: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 7px;
   dominant-baseline: central;
 }
 
-.thermo-label {
-  text-anchor: end;
+/* ---------- Thermometer with a lens ---------- */
+.loupe {
+  flex-shrink: 0;
+  width: 9rem;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
 }
 
-/* ---------- Thermometer ---------- */
-.thermo-glass {
-  fill: var(--surface-raised);
-  stroke: var(--glyph);
-  stroke-opacity: 0.6;
-  stroke-width: 1.25;
-}
-
-.thermo-mercury {
-  fill: var(--accent);
-}
-
-.thermo-level {
-  stroke: var(--text-strong);
-  stroke-width: 1.25;
-}
-
-.thermo-tick {
+.loupe-tube {
+  fill: var(--recess);
   stroke: var(--glyph);
   stroke-opacity: 0.5;
   stroke-width: 1;
 }
 
-.thermo-tick.is-major {
-  stroke-opacity: 1;
+.loupe-tube.is-magnified {
+  fill: var(--surface-raised);
+  stroke: none;
 }
 
-.thermo-gap {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+.loupe-lens {
+  fill: var(--surface-raised);
+  stroke: var(--glyph);
+  stroke-opacity: 0.55;
+  stroke-width: 1.25;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 12%));
 }
 
-.thermo-gap.is-cooler,
-.thermo-feels.is-cooler {
+.loupe-mercury {
+  fill: var(--accent);
+}
+
+.loupe-tick {
+  stroke: var(--glyph);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+}
+
+.loupe-tick.is-fine {
+  stroke-opacity: 0.45;
+}
+
+.loupe-hatch {
+  stroke-width: 1.4;
+}
+
+.loupe-hatch.is-cooler,
+.loupe-mark.is-cooler {
   stroke: var(--wx-rain);
-  fill: var(--wx-rain);
 }
 
-.thermo-gap.is-warmer,
-.thermo-feels.is-warmer {
+.loupe-hatch.is-warmer,
+.loupe-mark.is-warmer {
   stroke: var(--wx-sun);
-  fill: var(--wx-sun);
 }
 
-.thermo-gap.is-cooler,
-.thermo-gap.is-warmer {
-  fill: none;
+.loupe-mark {
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
-.thermo-feels.is-same {
-  fill: var(--glyph);
+.loupe-mark.is-actual {
+  stroke: var(--text-strong);
 }
 
-.thermo-feels-label {
+.loupe-mark.is-range {
+  stroke: var(--glyph);
+  stroke-width: 1;
+}
+
+.loupe-label,
+.loupe-end {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  dominant-baseline: central;
+}
+
+.loupe-end {
+  font-size: 7px;
+  opacity: 0.8;
+}
+
+.loupe-label.is-left {
+  text-anchor: end;
+}
+
+.loupe-label.is-actual {
   fill: var(--text-strong);
-  font-size: 8px;
   font-weight: 600;
+}
+
+.loupe-label.is-cooler {
+  fill: color-mix(in srgb, var(--wx-rain) 85%, var(--text-strong));
+  font-weight: 600;
+}
+
+.loupe-label.is-warmer {
+  fill: color-mix(in srgb, var(--wx-sun) 85%, var(--text-strong));
+  font-weight: 600;
+}
+
+/* ---------- Sweep in from zero when a card first appears ----------
+   Keyframes with only a `from` animate to the element's own value. */
+@keyframes sweep-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes sweep-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes sweep-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sweep-dial {
+  from {
+    transform: rotate(-120deg);
+  }
+}
+
+@keyframes sweep-compass {
+  from {
+    transform: rotate(0deg);
+  }
+}
+
+.loupe-mercury,
+.gauge-water {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: sweep-rise 1.1s var(--ease-out) both;
+}
+
+.loupe-gap,
+.loupe-mark:not(.is-range),
+.loupe-label,
+.gauge-expected {
+  animation: sweep-fade 0.5s 0.7s var(--ease-out) both;
+}
+
+.compass-arrow {
+  animation: sweep-compass 1.2s var(--spring) both;
+}
+
+.meter-fill {
+  transform-origin: left;
+  animation: sweep-fill 1s var(--ease-out) both;
 }
 
 /* ---------- Visibility ---------- */

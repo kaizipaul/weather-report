@@ -4,6 +4,7 @@ import { Separator } from '@ui-sdk/react/separator';
 import { Wind } from 'lucide-react';
 import StatCard from './genericCard';
 import { beaufort, directionWords } from './windInfo';
+import './instruments.css';
 
 const Reading = ({ value, unit = '', label }) => (
   <div className="wind-reading">

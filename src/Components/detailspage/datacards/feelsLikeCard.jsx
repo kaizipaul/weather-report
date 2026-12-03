@@ -1,64 +1,113 @@
-import React from 'react';
+import React, { useId } from 'react';
 import PropTypes from 'prop-types';
 import { Thermometer } from 'lucide-react';
 import StatCard from './genericCard';
 import Odometer from '../../odometer/odometer';
-import { feelsReason, thermoRange } from './instruments';
+import {
+  feelsReason, focusRange, loupeScale, spreadLabels, tubeRange,
+} from './instruments';
 import './instruments.css';
 
-const TUBE_TOP = 10;
-const TUBE_BOTTOM = 90;
+// Tube geometry, in the SVG's units
+const CX = 60; // tube centre
+const TOP = 8;
+const BOTTOM = 150;
+const THIN = 4; // tube half-width outside the lens
+const WIDE = 8; // magnified half-width inside the lens
+const LABEL_GAP = 10;
 
-// A thermometer reading the actual temperature, with a bracket beside the
-// column reaching to where it feels like, blue when colder, amber when warmer.
-const ThermometerDial = ({ actual, feels }) => {
-  const [lo, hi] = thermoRange(actual, feels);
-  const yOf = (t) => TUBE_BOTTOM - ((t - lo) / (hi - lo)) * (TUBE_BOTTOM - TUBE_TOP);
-  const step = hi - lo > 30 ? 2 : 1;
-  const ya = yOf(actual);
-  const yf = yOf(feels);
-  const gap = Math.abs(ya - yf) >= 1.5;
-  const tone = feels < actual ? 'cooler' : 'warmer';
-  const ticks = [];
-  for (let t = lo; t <= hi; t += step) ticks.push(t);
+// A tall thermometer over the whole scale, with a lens magnifying today's
+// range. Inside the lens: today's low and high on the right, the actual
+// temperature and how it feels on the left, the gap between them hatched.
+const Loupe = ({
+  actual, feels, low = null, high = null,
+}) => {
+  const id = useId().replace(/:/g, '');
+  const win = focusRange({
+    actual, feels, low: low ?? actual, high: high ?? actual,
+  });
+  const tube = tubeRange(win);
+  const at = loupeScale(tube, win);
+  const y = (t) => BOTTOM - at(t) * (BOTTOM - TOP);
+  const [lensBottom, lensTop] = [y(win[0]), y(win[1])];
+  const tone = Math.round(feels) < Math.round(actual) ? 'cooler' : 'warmer';
+  const differs = Math.round(feels) !== Math.round(actual);
+
+  const ya = y(actual);
+  const yf = y(feels);
+  const [la, lf] = spreadLabels([ya, yf], LABEL_GAP);
+  const right = [low, high].filter((t) => t !== null);
+  const rightYs = spreadLabels(right.map(y), LABEL_GAP);
+
+  const outerTicks = [];
+  for (let t = tube[0]; t <= tube[1]; t += 5) if (t < win[0] || t > win[1]) outerTicks.push(t);
+  const innerTicks = [];
+  for (let t = win[0]; t <= win[1]; t += 1) innerTicks.push(t);
 
   return (
-    <svg className="thermo" viewBox="0 0 76 116" aria-hidden="true">
-      {ticks.map((t) => {
-        const major = t % 5 === 0;
-        return (
-          <g key={t}>
-            <line className={`thermo-tick${major ? ' is-major' : ''}`} x1={major ? 15 : 18} x2="21" y1={yOf(t)} y2={yOf(t)} />
-            {major && <text className="thermo-label" x="12" y={yOf(t)}>{t}</text>}
-          </g>
-        );
-      })}
-      {/* glass */}
-      <rect className="thermo-glass" x="24" y={TUBE_TOP - 6} width="12" height={TUBE_BOTTOM - TUBE_TOP + 14} rx="6" />
-      <circle className="thermo-glass" cx="30" cy="101" r="10" />
-      {/* mercury: the actual temperature */}
-      <rect className="thermo-mercury" x="27" y={ya} width="6" height={101 - ya} rx="3" />
-      <circle className="thermo-mercury" cx="30" cy="101" r="7" />
-      <line className="thermo-level" x1="24" x2="36" y1={ya} y2={ya} />
-      {/* feels like: a bracket from the actual level to the felt level */}
-      {gap && (
-        <path className={`thermo-gap is-${tone}`} d={`M 39 ${ya} H 42 V ${yf} H 39`} />
+    <svg className="loupe" viewBox="-14 0 148 158" aria-hidden="true">
+      <defs>
+        <pattern id={`${id}-hatch`} width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line className={`loupe-hatch is-${tone}`} x1="0" y1="0" x2="0" y2="3" />
+        </pattern>
+        <clipPath id={`${id}-lens`}>
+          <rect x={CX - WIDE} y={lensTop} width={WIDE * 2} height={lensBottom - lensTop} />
+        </clipPath>
+      </defs>
+
+      {/* the full tube, thin, with a 5° scale and its ends labelled */}
+      <rect className="loupe-tube" x={CX - THIN} y={TOP - 3} width={THIN * 2} height={BOTTOM - TOP + 6} rx={THIN} />
+      <rect className="loupe-mercury" x={CX - 1.5} y={ya} width="3" height={BOTTOM - ya + 2} rx="1.5" />
+      {outerTicks.map((t) => (
+        <line key={t} className="loupe-tick" x1={CX - THIN - 4} x2={CX - THIN - 1} y1={y(t)} y2={y(t)} />
+      ))}
+      <text className="loupe-end" x={CX + THIN + 3} y={y(tube[1])}>{`${tube[1]}°`}</text>
+      <text className="loupe-end" x={CX + THIN + 3} y={y(tube[0])}>{`${tube[0]}°`}</text>
+
+      {/* the lens over today's range */}
+      <rect className="loupe-lens" x={CX - 22} y={lensTop - 5} width="44" height={lensBottom - lensTop + 10} rx="9" />
+      <rect className="loupe-tube is-magnified" x={CX - WIDE} y={lensTop} width={WIDE * 2} height={lensBottom - lensTop} />
+      {innerTicks.map((t) => (
+        <line key={t} className="loupe-tick is-fine" x1={CX - WIDE} x2={CX - WIDE + (t % 5 ? 3 : 5)} y1={y(t)} y2={y(t)} />
+      ))}
+      <g clipPath={`url(#${id}-lens)`}>
+        <rect className="loupe-mercury is-magnified" x={CX - 2.5} y={ya} width="5" height={lensBottom - ya + 1} />
+        {differs && (
+          <rect x={CX - WIDE} y={Math.min(ya, yf)} width={WIDE * 2} height={Math.abs(ya - yf)} fill={`url(#${id}-hatch)`} className={`loupe-gap is-${tone}`} />
+        )}
+      </g>
+
+      {/* marks: actual and feels on the left, low and high on the right */}
+      <line className="loupe-mark is-actual" x1={CX - WIDE - 6} x2={CX + WIDE} y1={ya} y2={ya} />
+      <text className="loupe-label is-left is-actual" x={CX - 26} y={la}>{`Now ${Math.round(actual)}°`}</text>
+      {differs && (
+        <>
+          <line className={`loupe-mark is-${tone}`} x1={CX - WIDE - 6} x2={CX + WIDE} y1={yf} y2={yf} />
+          <text className={`loupe-label is-left is-${tone}`} x={CX - 26} y={lf}>{`Feels ${Math.round(feels)}°`}</text>
+        </>
       )}
-      <path
-        className={`thermo-feels is-${gap ? tone : 'same'}`}
-        d={`M 42 ${yf} l 5 -3.5 v 7 Z`}
-      />
-      <text className="thermo-feels-label" x="50" y={yf}>{`${Math.round(feels)}°`}</text>
+      {right.map((t, i) => (
+        <g key={t === low ? 'low' : 'high'}>
+          <line className="loupe-mark is-range" x1={CX - WIDE} x2={CX + WIDE + 6} y1={y(t)} y2={y(t)} />
+          <text className="loupe-label" x={CX + 26} y={rightYs[i]}>
+            {`${t === low && i === 0 ? 'L' : 'H'} ${Math.round(t)}°`}
+          </text>
+        </g>
+      ))}
     </svg>
   );
 };
 
-ThermometerDial.propTypes = {
+Loupe.propTypes = {
   actual: PropTypes.number.isRequired,
   feels: PropTypes.number.isRequired,
+  low: PropTypes.number,
+  high: PropTypes.number,
 };
 
-const FeelsLikeCard = ({ actual, feels }) => (
+const FeelsLikeCard = ({
+  actual, feels, low = null, high = null,
+}) => (
   <StatCard icon={Thermometer} title="Feels like" className="feels-card">
     <div className="instrument-layout">
       <div className="instrument-text">
@@ -66,8 +115,11 @@ const FeelsLikeCard = ({ actual, feels }) => (
         <span className="instrument-caption">{`Actual ${Math.round(actual)}°`}</span>
         <p className="stat-note">{feelsReason(actual, feels)}</p>
       </div>
-      <div role="img" aria-label={`Thermometer at ${Math.round(actual)} degrees, feels like ${Math.round(feels)} degrees`}>
-        <ThermometerDial actual={actual} feels={feels} />
+      <div
+        role="img"
+        aria-label={`Thermometer at ${Math.round(actual)} degrees, feels like ${Math.round(feels)} degrees${low !== null ? `, today ${Math.round(low)} to ${Math.round(high)}` : ''}`}
+      >
+        <Loupe actual={actual} feels={feels} low={low} high={high} />
       </div>
     </div>
   </StatCard>
@@ -76,6 +128,8 @@ const FeelsLikeCard = ({ actual, feels }) => (
 FeelsLikeCard.propTypes = {
   actual: PropTypes.number.isRequired,
   feels: PropTypes.number.isRequired,
+  low: PropTypes.number,
+  high: PropTypes.number,
 };
 
 export default FeelsLikeCard;

@@ -48,7 +48,7 @@ const PressureCard = ({ pressure, trend = null }) => {
                 // eslint-disable-next-line react/no-array-index-key
                 key={i}
                 className={lit ? 'dial-tick is-lit' : 'dial-tick'}
-                style={lit ? { opacity: strength } : undefined}
+                style={lit ? { opacity: strength, '--i': Math.round(Math.abs(f - std) * (TICKS - 1)) } : undefined}
                 y1={-52}
                 y2={-43}
                 transform={`rotate(${angleAt(f)})`}

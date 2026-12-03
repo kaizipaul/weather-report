@@ -42,7 +42,7 @@ const VisibilityCard = ({ km }) => {
                 {name}
               </span>
             ))}
-            <span className="vis-marker" style={{ '--at': visibilityAt(km) }} />
+            <span className="vis-marker" style={{ '--at': Math.min(0.99, Math.max(0.01, visibilityAt(km))) }} />
           </div>
           <div className="vis-marks">
             {MARKS.map((m) => (

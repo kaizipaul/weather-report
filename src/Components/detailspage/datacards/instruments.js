@@ -34,11 +34,43 @@ export const gaugeMax = (...mm) => {
 };
 
 // ---- Thermometer (°C) ----
-// A window around both readings, padded and snapped to 5°.
-export const thermoRange = (actual, feels) => {
-  const lo = Math.floor((Math.min(actual, feels) - 6) / 5) * 5;
-  const hi = Math.ceil((Math.max(actual, feels) + 6) / 5) * 5;
-  return [lo, hi];
+// The focused window: today's low to high, widened to take in the actual
+// and felt temperatures, with a degree of room either side.
+export const focusRange = ({
+  actual, feels, low = actual, high = actual,
+}) => [
+  Math.floor(Math.min(low, actual, feels)) - 1,
+  Math.ceil(Math.max(high, actual, feels)) + 1,
+];
+
+// The whole tube: at least -20° to 40°, widened past the window if needed.
+export const tubeRange = ([wLo, wHi]) => [
+  Math.min(-20, Math.floor((wLo - 5) / 5) * 5),
+  Math.max(40, Math.ceil((wHi + 5) / 5) * 5),
+];
+
+// A piecewise scale from temperature to 0 (bottom) .. 1 (top). The window
+// is magnified to take `focus` of the tube; the rest share what's left.
+export const loupeScale = ([lo, hi], [wLo, wHi], focus = 0.55) => {
+  const outside = (hi - lo) - (wHi - wLo) || 1;
+  const below = ((wLo - lo) / outside) * (1 - focus);
+  return (t) => {
+    if (t <= wLo) return ((t - lo) / outside) * (1 - focus);
+    if (t >= wHi) return below + focus + ((t - wHi) / outside) * (1 - focus);
+    return below + ((t - wLo) / (wHi - wLo)) * focus;
+  };
+};
+
+// Spread label positions so none sit closer than `gap`, keeping their order.
+export const spreadLabels = (ys, gap) => {
+  const order = ys.map((y, i) => [y, i]).sort((a, b) => a[0] - b[0]);
+  const out = [...ys];
+  order.forEach(([y, i], k) => {
+    out[i] = k === 0 ? y : Math.max(y, out[order[k - 1][1]] + gap);
+  });
+  // re-centre the group on the original positions
+  const shift = (order.reduce((s, [y]) => s + y, 0) - out.reduce((s, y) => s + y, 0)) / ys.length;
+  return out.map((y) => y + shift);
 };
 
 export const feelsReason = (actual, feels) => {

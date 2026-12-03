@@ -56,7 +56,7 @@
 }
 
 /* two columns: the thermometer and gauge get a full row; dense flow
-   lets humidity fill in beside pressure */
+   backfills the single cards into the gaps at every size */
 .stat-grid > :is(.feels-card, .precip-card) {
   grid-column: span 2;
 }
@@ -169,11 +169,12 @@
     grid-column: span 3;
   }
 
-  .stat-grid > :is(.wind-card, .sun-card, .humidity-card) {
+  /* rows: wind + pressure / feels + rain / sun + humidity / visibility */
+  .stat-grid > :is(.wind-card, .sun-card, .feels-card) {
     grid-column: span 2;
   }
 
-  .stat-grid > :is(.feels-card, .precip-card) {
+  .stat-grid > .precip-card {
     grid-column: span 1;
   }
 }
@@ -183,8 +184,9 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
-  .stat-grid > .humidity-card {
-    grid-column: span 1;
+  /* rows: wind + feels / pressure + sun + rain / humidity + visibility */
+  .stat-grid > :is(.feels-card, .humidity-card, .visibility-card) {
+    grid-column: span 2;
   }
 }
 

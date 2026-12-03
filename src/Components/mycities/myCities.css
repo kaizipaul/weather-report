@@ -1,3 +1,33 @@
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.page-header .page-title {
+  margin-bottom: 0;
+}
+
+.pill-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.pill-link:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- Empty state ---------- */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -25,7 +55,153 @@
   text-decoration: none;
 }
 
-.primary-link:focus-visible {
+.primary-link:focus-visible,
+.pill-link:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ---------- City cards ---------- */
+.city-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .city-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+.city-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.25rem;
+  min-height: 9.5rem;
+  padding: 1rem 1rem 0.9rem;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.city-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.city-card:has(.city-card-open:active) {
+  transform: scale(0.99);
+}
+
+/* Night cards get a subtle deep-blue wash */
+.city-card.is-night {
+  background: linear-gradient(160deg, var(--night-wash), var(--surface) 70%);
+}
+
+.city-card-open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.city-card-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.city-card-top,
+.city-card-bottom {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.city-card-bottom {
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+.city-card-place {
+  min-width: 0;
+  padding-right: 2.25rem;
+}
+
+.city-name {
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.city-meta time {
+  font-family: var(--font-mono);
+}
+
+.city-temp {
+  font-size: 2.75rem;
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1.9rem;
+}
+
+.city-conditions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-left: -0.25rem;
+  font-weight: 500;
+}
+
+.city-hilo {
+  flex-shrink: 0;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.city-card-menu {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--text-muted);
+}
+
+.nav-menu .danger {
+  color: var(--danger);
+}
+
+.temp-skeleton {
+  display: inline-block;
+  width: 3.5rem;
+  height: 2.5rem;
+  border-radius: 8px;
+}
+
+.line-skeleton {
+  display: block;
+  width: 60%;
+  height: 1rem;
+  border-radius: 6px;
 }

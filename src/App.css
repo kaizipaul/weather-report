@@ -1,19 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400..800&display=swap');
-
-@font-face {
-  font-family: 'MonaSpace Neon';
-  font-weight: 400;
-  font-display: swap;
-  src: url('./fonts/MonaspaceNeon-Regular.woff') format('woff');
-}
-
-@font-face {
-  font-family: 'MonaSpace Neon';
-  font-weight: 700;
-  font-display: swap;
-  src: url('./fonts/MonaspaceNeon-Bold.woff') format('woff');
-}
-
 /* ---------- Color scheme (set by ui-sdk Preferences on <html>) ---------- */
 :root,
 [data-color-scheme='system'] {
@@ -37,13 +21,16 @@
   --text-muted: light-dark(#5b6472, #8b949e);
   --border: light-dark(#e2e6ee, #2a313c);
   --accent: light-dark(#2563eb, #58a6ff);
+  --danger: light-dark(#c81e1e, #ff7b72);
+  --night-wash: light-dark(#e7ecf7, #1a2233);
   --shadow: 0 1px 2px light-dark(rgb(16 24 40 / 6%), rgb(0 0 0 / 40%));
   --radius: 16px;
   --radius-sm: 10px;
   --gutter: 1rem;
   --content-width: 720px;
-  --font-sans: 'Inter Tight', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
-  --font-display: 'MonaSpace Neon', ui-monospace, monospace;
+  --font-sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', menlo, monospace;
+  --font-display: var(--font-mono);
 
   /* Map ui-sdk component tokens onto ours */
   --ui-background: var(--surface);
@@ -53,6 +40,7 @@
   --ui-border: var(--border);
   --ui-radius: var(--radius-sm);
   --ui-font-sans: var(--font-sans);
+  --ui-font-mono: var(--font-mono);
   --ui-font-size: 0.95rem;
 }
 

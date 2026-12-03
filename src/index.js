@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { Preferences } from '@ui-sdk/react/preferences';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import '@ui-sdk/core/web.css';
 import './App.css';
 import store from './Redux/configureStore';

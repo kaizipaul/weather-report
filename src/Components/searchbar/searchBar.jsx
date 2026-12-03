@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Input, InputClear, InputGroup } from '@ui-sdk/react/input';
-import {
-  Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
-} from '@ui-sdk/react/drawer';
 import { FiSearch, FiX, FiChevronRight } from 'react-icons/fi';
 import { FaLocationArrow } from 'react-icons/fa6';
 import { getCityName, clearResults } from '../../Redux/search/searchBar';
-import WeatherDetails from '../detailspage/detailsPage';
+import CityDrawer from '../citydrawer/cityDrawer';
 import './searchBar.css';
 
 function Search() {
@@ -76,26 +73,7 @@ function Search() {
 
       <div className="results" aria-live="polite">{body}</div>
 
-      <Drawer
-        open={selectedCity !== null}
-        onOpenChange={(open) => { if (!open) setSelectedCity(null); }}
-      >
-        <DrawerBackdrop className="sheet-backdrop" />
-        <DrawerContent className="sheet" initialFocus="content">
-          <div className="sheet-grip" aria-hidden="true" />
-          <div className="sheet-header">
-            <DrawerTitle className="sheet-title">
-              {selectedCity ? `${selectedCity.name}, ${selectedCity.country}` : ''}
-            </DrawerTitle>
-            <DrawerClose className="icon-button" aria-label="Close">
-              <FiX aria-hidden="true" />
-            </DrawerClose>
-          </div>
-          <div className="sheet-scroll">
-            {selectedCity && <WeatherDetails id={selectedCity.id} />}
-          </div>
-        </DrawerContent>
-      </Drawer>
+      <CityDrawer city={selectedCity} onClose={() => setSelectedCity(null)} />
     </section>
   );
 }

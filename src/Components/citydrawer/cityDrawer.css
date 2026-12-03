@@ -1,0 +1,86 @@
+/* ---------- Details sheet (ui-sdk Drawer) ---------- */
+.sheet-backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--content-width);
+  height: calc(100dvh - 2.5rem);
+  margin: 0 auto;
+  border-radius: 20px 20px 0 0;
+  background: var(--bg);
+  box-shadow: 0 -10px 40px rgb(0 0 0 / 25%);
+}
+
+.sheet:focus-visible {
+  outline: none;
+}
+
+.sheet-grip {
+  width: 2.5rem;
+  height: 5px;
+  margin: 0.6rem auto 0;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem 0.25rem var(--gutter);
+}
+
+.sheet-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter) 2rem;
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill-button.is-saved {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.pill-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

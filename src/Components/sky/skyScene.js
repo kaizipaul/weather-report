@@ -180,7 +180,10 @@ const SKY_FRAGMENT = /* glsl */`
     float near = clouds(cp, drift, uCover);
     // light from the sun's side: sample toward it to find the clouds' lit edges
     vec2 lightAt = uDay > 0.5 ? sunAt : sp;
-    vec2 toSun = normalize(lightAt - p) * 0.05;
+    // (the step fades out near the light itself, where its direction would
+    // spin round and leave a dark wedge pointing at the centre)
+    vec2 toLight = lightAt - p;
+    vec2 toSun = toLight / max(length(toLight), 0.15) * 0.05;
     float shade = clamp(near - clouds(cp + toSun * vec2(1.4, 2.6), drift, uCover), 0.0, 1.0);
     float billow = fbm(cp * 2.2 + vec2(drift * 1.3, uTime * 0.004));
 

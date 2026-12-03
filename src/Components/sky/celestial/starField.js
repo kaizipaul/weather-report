@@ -41,7 +41,7 @@ const MILKY_FRAGMENT = /* glsl */`
   }
   float fbm(vec2 p) {
     float v = 0.0, a = 0.5;
-    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.07 + 13.1; a *= 0.5; }
+    for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.07 + 13.1; a *= 0.5; }
     return v;
   }
 
@@ -64,7 +64,25 @@ const MILKY_FRAGMENT = /* glsl */`
     float rift = 1.0 - 0.75 * exp(-pow((b + 0.02 * sin(l * 3.0)) / (0.045 + 0.04 * centre), 2.0))
                * smoothstep(0.3, 0.7, fbm(q * 0.9 + 3.0));
     vec3 tint = mix(vec3(0.62, 0.68, 0.85), vec3(0.95, 0.85, 0.72), centre);
-    gl_FragColor = vec4(tint * band * clouds * rift * 0.22, 1.0);
+    vec3 col = tint * band * clouds * rift * 0.3;
+    // the countless faint stars a long exposure picks up, beyond the
+    // catalogue: a fixed 3D grid on the celestial sphere, a star in some
+    // cells, many more of them along the galactic plane
+    vec3 eq = transpose(uEqToWorld) * dir;
+    float cells = uRes.y / (2.0 * uTan.y) * 0.8;
+    vec3 cell = floor(eq * cells);
+    float hc = hash(cell.xy + cell.z * 17.31);
+    float hd = hash(cell.yz * 1.7 + cell.x * 3.1);
+    float density = 0.985 - 0.02 * band;
+    if (hc > density) {
+      vec3 at = (cell + 0.5 + (vec3(hd, hash(cell.zx), hash(cell.xy * 0.7)) - 0.5) * 0.6) / cells;
+      float d = length(eq - at) * cells;
+      float bright = pow(hash(cell.xz + 5.0), 3.0) * 0.5 + 0.06;
+      col += mix(vec3(0.8, 0.86, 1.0), vec3(1.0, 0.88, 0.75), hd) * bright * exp(-d * d * 9.0);
+    }
+    // dimmed by the air low down, as the catalogue stars are
+    col *= exp(-0.1 / max(dir.y, 0.04));
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -95,13 +113,13 @@ const STAR_VERTEX = /* glsl */`
     // brightness from magnitude (each 5 magnitudes is 100×), dimmed by the
     // air the light crosses near the horizon (~0.25 mag per airmass)
     float airmass = 1.0 / max(w.y, 0.04);
-    float flux = pow(10.0, -0.4 * (aStar.x + 0.25 * airmass - 1.0));
+    // (as a long exposure: the range compressed, so the faint ones the eye
+    // misses still show; 10^(-0.4 × 0.7 × Δm) instead of 10^(-0.4 Δm))
+    float flux = pow(10.0, -0.28 * (aStar.x + 0.25 * airmass - 1.0));
     // the brightest spread a little wider, as on a photograph
     float size = (1.6 + clamp(2.0 - aStar.x, 0.0, 3.5) * 0.7) * uScale;
     gl_PointSize = size;
-    // (scaled so a 4th-magnitude star still shows over a city's navy sky,
-    // as on a phone's night photo)
-    vColor = tint(aStar.y) * flux * 3.2;
+    vColor = tint(aStar.y) * flux * 2.4;
   }
 `;
 

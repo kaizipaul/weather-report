@@ -9,6 +9,7 @@ import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import { autoTier, useAutoTier } from './quality';
+import { useSkyScrub } from './skyScrub';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -79,7 +80,10 @@ const Sky = () => {
   // (a count, not a flag: each new scene re-sends everything to it)
   const [ready, setReady] = useState(0);
   const lab = useSkyLab();
-  const weather = withLab(withDebug(useSkyWeather()), lab.set);
+  // the city's weather, at the moment the time scrubber points to (if any)
+  const city = useSkyWeather();
+  const scrub = useSkyScrub();
+  const weather = withLab(withDebug(city && scrub ? { ...city, ...scrub } : city), lab.set);
   // the quality tier: the lab's choice, or the URL's, else the device's
   // (guessed, then lowered while the frames come too slow); changing it
   // builds the scene again

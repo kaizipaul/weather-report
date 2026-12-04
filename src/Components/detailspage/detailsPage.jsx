@@ -14,18 +14,8 @@ import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
 import DailyForecast from './dailyForecast';
 import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
+import Loading from './detailsSkeleton';
 import './detailspage.css';
-
-const Loading = () => (
-  <div className="details" aria-busy="true" aria-label="Loading weather">
-    <div className="skeleton skeleton-hero" />
-    <div className="skeleton skeleton-hourly" />
-    <div className="skeleton skeleton-daily" />
-    <div className="stat-grid">
-      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
-    </div>
-  </div>
-);
 
 // deferReveal: while true, keep showing the skeleton rather than swapping in
 // the details. A sheet passes it while sliding in, because building every

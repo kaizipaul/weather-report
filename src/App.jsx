@@ -1,12 +1,11 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { Suspense, useCallback, useEffect } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { Route, Routes, useParams } from 'react-router-dom';
 import NavBar from './Components/navbar/navBar';
 import Sidebar from './Components/sidebar/sidebar';
 import MyCities from './Components/mycities/myCities';
-import Search from './Components/searchbar/searchBar';
-import WeatherDetails from './Components/detailspage/detailsPage';
-import About from './Components/about/about';
+import { About, Search, preloadPages } from './lazyPages';
+import WeatherDetails from './Components/detailspage/lazyDetails';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
 import { getCityWeather } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
@@ -28,6 +27,8 @@ function App() {
   }, [dispatch, store]);
   useAutoRefresh(refreshAll);
 
+  useEffect(preloadPages, []);
+
   // load any saved city that has no recent reading (on start, and when one is added)
   const cityIds = useSelector((state) => state.cities.items.map((c) => c.id).join(','));
   useEffect(() => {
@@ -46,12 +47,15 @@ function App() {
       <div className="app-body">
         <NavBar />
         <main className="app-main">
-          <Routes>
-            <Route path="/" element={<MyCities />} />
-            <Route path="/details/:id" element={<DetailsRoute />} />
-            <Route path="/search" element={<Search />} />
-            <Route path="/about" element={<About />} />
-          </Routes>
+          {/* the pages are usually preloaded by the time they're opened */}
+          <Suspense fallback={null}>
+            <Routes>
+              <Route path="/" element={<MyCities />} />
+              <Route path="/details/:id" element={<DetailsRoute />} />
+              <Route path="/search" element={<Search />} />
+              <Route path="/about" element={<About />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
     </div>

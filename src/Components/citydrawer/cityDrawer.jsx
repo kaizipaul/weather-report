@@ -4,7 +4,7 @@ import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
 import { X } from 'lucide-react';
-import WeatherDetails from '../detailspage/detailsPage';
+import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import './cityDrawer.css';
 

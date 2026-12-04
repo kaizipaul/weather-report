@@ -624,7 +624,8 @@ const boltGeometry = () => {
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
- * page's top half, so text over it can pick a readable colour. onSlow():
+ * page's top half, so text over it can pick a readable colour (and, as
+ * a second argument, its average colour as sRGB [r, g, b]). onSlow():
  * called once if the frames come too slow for this tier (quality.js).
  */
 export default function createSky(canvas, {
@@ -949,16 +950,27 @@ export default function createSky(canvas, {
     };
     let sum = 0;
     let n = 0;
+    // and its average colour (linear, back to sRGB below), for the glass tint
+    const rgb = [0, 0, 0];
     [0.45, 0.55, 0.65, 0.75, 0.85].forEach((f) => {
       renderer.readRenderTargetPixels(shown, 0, Math.floor(shown.height * f), w, 1, toneRows);
       for (let x = 0; x < w; x += 4) {
         const i = x * 4;
-        sum += 0.2126 * lin(toneRows[i]) + 0.7152 * lin(toneRows[i + 1])
-          + 0.0722 * lin(toneRows[i + 2]);
+        const r = lin(toneRows[i]);
+        const g = lin(toneRows[i + 1]);
+        const b = lin(toneRows[i + 2]);
+        sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        rgb[0] += r;
+        rgb[1] += g;
+        rgb[2] += b;
         n += 1;
       }
     });
-    onTone(sum / Math.max(1, n));
+    const srgb = (c) => {
+      const v = c / Math.max(1, n);
+      return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+    };
+    onTone(sum / Math.max(1, n), rgb.map(srgb));
   };
 
   // the atmosphere's tables follow the sun, moon and haze (and skip the

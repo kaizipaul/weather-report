@@ -24,9 +24,14 @@
   --surface: light-dark(#f4f4f9, #171717);
   --surface-raised: light-dark(#fafafd, #262626);
   --recess: light-dark(#e7e7ef, #1b1b1b);
-  --text: light-dark(#3a3a3a, #ebebeb);
-  --text-strong: light-dark(#0a0a0a, #fff);
-  --text-muted: light-dark(rgb(58 58 58 / 55%), rgb(235 235 235 / 55%));
+
+  /* the theme's text; --text* are these unless text sits on the bare sky */
+  --theme-text: light-dark(#3a3a3a, #ebebeb);
+  --theme-text-strong: light-dark(#0a0a0a, #fff);
+  --theme-text-muted: light-dark(rgb(58 58 58 / 55%), rgb(235 235 235 / 55%));
+  --text: var(--theme-text);
+  --text-strong: var(--theme-text-strong);
+  --text-muted: var(--theme-text-muted);
   --glyph: light-dark(#868593, #9b9aa7);
   --hairline: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
   --accent: #fc4c01;

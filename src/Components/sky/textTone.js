@@ -37,3 +37,56 @@ export const applyTone = (lum, root = document.documentElement) => {
   }
   return tone;
 };
+
+// ---- the glass's tint ----
+// The glass takes a faint cast of the sky behind it (sky.css mixes
+// --sky-tint into the surfaces at about a tenth). The sky's average colour
+// is kept for its hue and saturation, at a fixed middle lightness, so a
+// bright or dark sky tints the glass without lightening or darkening it.
+
+const hsl = ([r, g, b]) => {
+  const [R, G, B] = [r / 255, g / 255, b / 255];
+  const max = Math.max(R, G, B);
+  const min = Math.min(R, G, B);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h;
+  if (max === R) h = ((G - B) / d) % 6;
+  else if (max === G) h = (B - R) / d + 2;
+  else h = (R - G) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+};
+
+// the tint for a sky colour: its hue, its saturation (capped, so a vivid
+// sunset stays a hint), at 55% lightness
+export const tintFor = (rgb) => {
+  const [h, s] = hsl(rgb);
+  return { h: Math.round(h), s: Math.round(Math.min(s, 0.55) * 100), l: 55 };
+};
+
+export const tintCss = ({ h, s, l }) => `hsl(${h} ${s}% ${l}%)`;
+
+// whether a new tint differs enough to restyle the page (each change
+// restyles every surface, so small drifts are skipped)
+export const tintMoved = (a, b) => {
+  if (!a) return true;
+  const dh = Math.min(Math.abs(a.h - b.h), 360 - Math.abs(a.h - b.h));
+  return (dh * Math.min(a.s, b.s)) / 100 > 4 || Math.abs(a.s - b.s) > 4;
+};
+
+let lastTint = null;
+
+export const applyTint = (rgb, root = document.documentElement) => {
+  const next = tintFor(rgb);
+  if (!tintMoved(lastTint, next)) return lastTint;
+  lastTint = next;
+  root.style.setProperty('--sky-tint', tintCss(next));
+  return next;
+};
+
+export const clearTint = (root = document.documentElement) => {
+  lastTint = null;
+  root.style.removeProperty('--sky-tint');
+};

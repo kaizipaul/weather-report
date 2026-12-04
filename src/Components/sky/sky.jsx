@@ -4,7 +4,7 @@ import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
-import { applyTone } from './textTone';
+import { applyTint, applyTone, clearTint } from './textTone';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
@@ -110,7 +110,10 @@ const Sky = () => {
           tier,
           gradeMode: debug.grade,
           flash: debug.flash,
-          onTone: (lum) => applyTone(lum),
+          onTone: (lum, rgb) => {
+            applyTone(lum);
+            if (rgb) applyTint(rgb);
+          },
           // only a tier left on auto steps itself down
           onSlow: () => { if (onAuto.current) autoTier.stepDown(); },
         });
@@ -154,6 +157,7 @@ const Sky = () => {
         canvas.removeEventListener('webglcontextrestored', restored);
         document.documentElement.classList.remove('has-sky');
         delete document.documentElement.dataset.skyTone;
+        clearTint();
         sky.dispose();
         skyRef.current = null;
       };

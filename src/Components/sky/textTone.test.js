@@ -24,3 +24,28 @@ describe('textTone', () => {
     expect(contrast(1, 0)).toBeCloseTo(21);
   });
 });
+
+describe('the glass tint', () => {
+  // eslint-disable-next-line global-require
+  const { tintFor, tintMoved, tintCss } = require('./textTone');
+
+  test('keeps the sky\'s hue at a fixed lightness, with a capped saturation', () => {
+    const blue = tintFor([70, 110, 180]);
+    expect(blue.h).toBeGreaterThan(200);
+    expect(blue.h).toBeLessThan(230);
+    expect(blue.l).toBe(55);
+    const sunset = tintFor([255, 120, 20]);
+    expect(sunset.s).toBe(55);
+    expect(tintFor([128, 128, 128])).toEqual({ h: 0, s: 0, l: 55 });
+    expect(tintCss(blue)).toMatch(/^hsl\(\d+ \d+% 55%\)$/);
+  });
+
+  test('small drifts are skipped', () => {
+    const a = tintFor([70, 110, 180]);
+    expect(tintMoved(null, a)).toBe(true);
+    expect(tintMoved(a, tintFor([72, 111, 181]))).toBe(false);
+    expect(tintMoved(a, tintFor([230, 150, 90]))).toBe(true);
+    // a grey sky has no hue worth following
+    expect(tintMoved(tintFor([120, 120, 121]), tintFor([121, 120, 120]))).toBe(false);
+  });
+});

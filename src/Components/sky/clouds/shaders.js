@@ -410,7 +410,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
     T = clamp((T - 0.004) / 0.996, 0.0, 1.0);
     T *= T;
     // (that haze is in the storm's shadow too, so it barely glows)
-    scat = scat * fade + horizon * shadow * (1.0 - T) * (1.0 - fade);
+    // (at night it is the city's glow that lights it, brightest low down:
+    // the far cloud base over a town glows instead of sinking into black)
+    vec3 hazeCol = horizon * shadow + CITY_GLOW * 3.2e-3 * uNight * (0.5 + uCover);
+    scat = scat * fade + hazeCol * (1.0 - T) * (1.0 - fade);
     // the shell ends at MAX_DIST: fade what is left there into the sky
     float edge = smoothstep(MAX_DIST, MAX_DIST * 0.6, t0);
     T = mix(1.0, T, edge);

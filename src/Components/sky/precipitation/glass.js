@@ -243,6 +243,12 @@ const FRAGMENT = /* glsl */`
       float r = min(length(n), 1.0);
       float z = sqrt(1.0 - r * r);
       vec3 sky = texture2D(tSky, vec2(0.5, 0.95)).rgb;
+      // a lens gathers light from all round it, not just straight behind:
+      // the blurred surroundings, so a drop never goes darker than the
+      // glass it sits on (at night, when the sky above is near black,
+      // that light is most of what makes it read as water, not ink)
+      vec3 around = texture2D(tBlur, vUv).rgb;
+      vec3 lit = max(sky, around * mix(1.0, 1.6, uNight));
       // a wide view of the world behind, flipped: strong magnification,
       // so the dark ground or sea shows at a drop's top, the sky below
       vec2 bend = -n * (0.05 + 0.11 * (1.0 - z));
@@ -259,21 +265,21 @@ const FRAGMENT = /* glsl */`
         dropCol = fogCol * 1.18 + 0.004;
         a *= 0.5;
       } else {
-        dropCol = seen * 1.06;
+        dropCol = mix(seen, around * 1.15, 0.12 + 0.2 * uNight) * 1.06;
         // the rim: light bends out of view at the sides, much less at the
         // top (lit from the sky above), and none along the bottom, where
         // the light focused through it makes a bright edge
         float edge = smoothstep(0.72, 1.0, r);
         float side = mix(0.25, 1.0, smoothstep(0.4, -0.3, n.y)) * smoothstep(-0.95, -0.55, n.y);
-        dropCol *= 1.0 - 0.5 * edge * side;
+        dropCol *= 1.0 - mix(0.5, 0.32, uNight) * edge * side;
         float lip = smoothstep(0.8, 0.98, r) * smoothstep(-0.45, -0.9, n.y);
-        dropCol += sky * 0.55 * lip;
+        dropCol += lit * mix(0.55, 0.9, uNight) * lip;
         // the bright sky above, focused into a soft crescent low inside
         float cres = smoothstep(0.35, 0.8, r) * smoothstep(-0.15, -0.75, n.y) * (1.0 - edge);
-        dropCol += sky * 0.28 * cres;
+        dropCol += lit * mix(0.28, 0.45, uNight) * cres;
         // a small sharp glint near the top, from the sky behind the viewer
         float pin = smoothstep(0.14, 0.03, length(n - vec2(-0.25, 0.52)));
-        dropCol += (sky * 0.7 + 0.15) * pin;
+        dropCol += (lit * 0.7 + 0.15) * pin;
       }
     }
 

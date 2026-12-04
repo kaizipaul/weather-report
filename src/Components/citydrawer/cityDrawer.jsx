@@ -6,30 +6,8 @@ import {
 import { X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
+import { regionOf } from './cityPanel';
 import './cityDrawer.css';
-
-// The hero below already shows the city name, so headers name the
-// region and country instead (screen readers still hear the city first).
-// WeatherAPI regions can nest ("City of London, Greater London"); keep the broadest part.
-export const regionOf = (city) => [city.region?.split(',').pop().trim(), city.country]
-  .filter((part, i, all) => part && all.indexOf(part) === i && part !== city.name)
-  .join(' · ') || city.name;
-
-// Desktop: details sit in a panel beside the list.
-export const CityPanel = ({ city }) => (
-  <section className="city-panel" aria-label={`Weather for ${city.name}`}>
-    <header className="panel-header">
-      <p className="eyebrow panel-place">
-        <span className="sr-only">{`${city.name}, `}</span>
-        {regionOf(city)}
-      </p>
-      <SaveCityButton city={city} />
-    </header>
-    <WeatherDetails id={city.id} />
-  </section>
-);
-
-CityPanel.propTypes = { city: cityShape.isRequired };
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
 // it to full screen, where it sticks; scrolling back to the top and pulling

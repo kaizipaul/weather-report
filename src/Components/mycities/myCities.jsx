@@ -10,7 +10,8 @@ import { reorderCities } from '../../Redux/cities/cities';
 import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
 import EmptyCities from './emptyCities';
-import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
+import CityDrawer from '../citydrawer/lazyCityDrawer';
+import CityPanel from '../citydrawer/cityPanel';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import './myCities.css';
 

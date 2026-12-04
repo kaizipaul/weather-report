@@ -10,10 +10,15 @@ export default defineConfig({
     outDir: 'build',
     rolldownOptions: {
       output: {
-        // Libraries change far less often than the app: in their own file,
-        // browsers keep them cached across deploys.
+        // The framework (React, the router, Redux) changes far less often than
+        // the app and every page needs it: in its own file, browsers keep it
+        // cached across deploys. Other libraries (ui-sdk) are left to split
+        // with the code that uses them, so the sheet's parts load with the sheet.
         codeSplitting: {
-          groups: [{ name: 'vendor', test: /node_modules/ }],
+          groups: [{
+            name: 'framework',
+            test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run|react-redux|@reduxjs|redux|redux-thunk|immer|reselect|use-sync-external-store)[\\/]/,
+          }],
         },
       },
     },

@@ -1,4 +1,4 @@
-import { regionOf } from './cityDrawer';
+import { regionOf } from './cityPanel';
 
 test('names the broadest region and the country', () => {
   expect(regionOf({ name: 'London', region: 'City of London, Greater London', country: 'United Kingdom' }))

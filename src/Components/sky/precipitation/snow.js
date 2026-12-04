@@ -123,7 +123,7 @@ const SNOW_FRAGMENT = /* glsl */`
     float r = length(p);
     // in focus: a soft-edged dot; out of focus: a flat disc, its rim a
     // little brighter (the lens's bokeh), its edge still soft
-    float dot_ = smoothstep(1.0, 0.25, r);
+    float dot_ = smoothstep(1.0, 0.45, r);
     float disc = smoothstep(1.0, 0.86, r) * (0.75 + 0.35 * smoothstep(0.55, 0.95, r));
     float shape = mix(dot_, disc, vSoft);
     float a = shape * vAlpha * uOpacity;
@@ -138,7 +138,7 @@ const SNOW_FRAGMENT = /* glsl */`
     vec3 col = mix(top, vec3(l), 0.5) * 1.9 + 0.05;
     // at night, the city's light from below, and a lit street's glow
     col += uGlow * uNight;
-    col = max(col, bg + 0.06);
+    col = max(col, bg * 1.15 + 0.1);
     col += vec3(0.8, 0.85, 1.0) * uFlash;
     gl_FragColor = vec4(min(col, vec3(1.0)), a);
   }
@@ -175,7 +175,8 @@ export default function createSnow() {
       uWindZ: { value: 0 },
       uDrift: { value: 0 },
       uTurb: { value: 0.5 },
-      uShutter: { value: 1 / 30 },
+      // (a fast shutter: flakes read as flakes, barely smeared)
+      uShutter: { value: 1 / 150 },
       uTanY: { value: Math.tan((30 * Math.PI) / 180) },
       uAspect: { value: 1 },
       uFocus: { value: 5 },

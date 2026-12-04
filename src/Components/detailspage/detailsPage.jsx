@@ -13,6 +13,7 @@ import Odometer from '../odometer/odometer';
 import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
 import TimeScrubber from './timeScrubber';
+import conditionText from '../weathericon/conditionText';
 import DailyForecast from './dailyForecast';
 import { clock24, getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import './detailspage.css';
@@ -61,7 +62,9 @@ const WeatherDetails = ({ id }) => {
           {moment ? (
             <>
               <WeatherIcon code={moment.code} isDay={moment.isDay} size={22} />
-              {`Forecast for ${moment.clock}`}
+              {conditionText(moment.code, moment.isDay)
+                ? `${conditionText(moment.code, moment.isDay)} at ${moment.clock}`
+                : `Forecast for ${moment.clock}`}
             </>
           ) : (
             <>

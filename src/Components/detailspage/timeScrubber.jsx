@@ -6,6 +6,7 @@ import {
 import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
 import { buildTimeline, clockOf, sampleAt } from './timeline';
 import { skyScrub } from '../sky/skyScrub';
+import conditionText from '../weathericon/conditionText';
 import './scrubber.css';
 
 const pct = (at, length) => `${(at / length) * 100}%`;
@@ -80,7 +81,11 @@ const TimeScrubber = ({
         max={length}
         step={5}
         largeStep={60}
-        format={(v) => `${clockOf(timeline.start + v)}, ${Math.round(sampleAt(timeline, v).temp)} degrees`}
+        format={(v) => {
+          const m = sampleAt(timeline, v);
+          const text = conditionText(m.code, m.isDay);
+          return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${text ? `, ${text.toLowerCase()}` : ''}`;
+        }}
       >
         <SliderControl className="scrubber-control">
           <SliderTrack className="scrubber-track">

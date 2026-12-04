@@ -296,7 +296,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // the fog's own light: the sky all round (the horizon's colour, the
     // zenith's) in the clouds' shadow, and the city's glow at night
     vec3 fogAmb = mix(horizon, zenith, 0.35) * shadow * 0.9
-                + vec3(1.0, 0.55, 0.25) * 2.5e-3 * uNight * (0.5 + uCover);
+                + CITY_GLOW * 2.2e-3 * uNight * (0.5 + uCover);
     float dim;
     vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim);
     vec4 air = vec4(fog.rgb, fog.a * (1.0 - dim));
@@ -315,9 +315,9 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // further to go (in bigger steps; it is all haze out there)
     t1 = min(t1, t0 + mix(70.0, 22.0, sat(dir.y * 8.0)));
 
-    // night: airglow above, the city's amber glow reflected from below
+    // night: airglow above, the city's glow reflected from below
     vec3 airglow = vec3(0.3, 0.45, 1.0) * 1.1e-3;
-    vec3 city = vec3(1.0, 0.55, 0.25) * 3.5e-3 * (0.5 + uCover) * uNight;
+    vec3 city = CITY_GLOW * 2.8e-3 * (0.5 + uCover) * uNight;
     vec3 ground = (E * max(uLightDir.y, 0.0) * 0.1 / PI + zenith * 0.3) * shadow + city;
     vec3 flashCol = vec3(0.75, 0.82, 1.0) * uFlash;
 

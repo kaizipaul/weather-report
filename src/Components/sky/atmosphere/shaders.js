@@ -20,6 +20,10 @@
 // relative: the sun is 1, and exposure brings it to display range.
 
 export const ATMOSPHERE_COMMON = /* glsl */`
+  // a city's light reflected off cloud and haze at night: today mostly
+  // white LEDs with some old sodium amber, a pale peach overall
+  const vec3 CITY_GLOW = vec3(1.0, 0.72, 0.52);
+
   #define PI 3.14159265358979
   const float GROUND_R = 6360.0;
   const float ATMO_R = 6460.0;

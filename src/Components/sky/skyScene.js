@@ -69,7 +69,7 @@ const SKY_FRAGMENT = /* glsl */`
   vec3 nightGlow(vec3 dir) {
     float alt = max(dir.y, 0.0);
     vec3 airglow = vec3(0.3, 0.45, 1.0) * 1.1e-3 * (0.65 + 0.35 * exp(-alt * 3.0));
-    vec3 city = vec3(1.0, 0.55, 0.25) * 2.2e-3 * exp(-alt * 6.0) * (0.5 + uCover * 1.2);
+    vec3 city = CITY_GLOW * 2.0e-3 * exp(-alt * 6.0) * (0.5 + uCover * 1.2);
     return airglow + city;
   }
 
@@ -898,6 +898,7 @@ export default function createSky(canvas, {
     glass.uniforms.tSky.value = r.tSky.value;
     glass.uniforms.uTime.value = clock;
     glass.uniforms.uRain.value = now.rain;
+    glass.uniforms.uNight.value = 1 - now.day;
     // the window mists over in wet weather (rain, mist, fog), as heavily as
     // the air's humidity and temperature say (a guess without them)
     {

@@ -42,7 +42,7 @@ const BLUR_FRAGMENT = /* glsl */`
 const FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky, tBlur;
-  uniform float uTime, uRain, uFog, uAspect, uHeight;
+  uniform float uTime, uRain, uFog, uAspect, uHeight, uNight;
   varying vec2 vUv;
 
   // hashes without sine (after Dave Hoskins), steady across GPUs
@@ -56,6 +56,42 @@ const FRAGMENT = /* glsl */`
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash32(i).x, hash32(i + vec2(1.0, 0.0)).x, f.x),
                mix(hash32(i + vec2(0.0, 1.0)).x, hash32(i + vec2(1.0)).x, f.x), f.y);
+  }
+
+  // the city at night behind the glass: windows, street lamps and car
+  // lights, low in the view and scattered, as out-of-focus discs (soft,
+  // the bokeh a camera focused on the glass sees) or, through a drop's
+  // lens, sharp points. Warm white, some amber, the odd red or green
+  vec3 cityLights(vec2 uv, float soft) {
+    vec3 sum = vec3(0.0);
+    vec2 p = vec2(uv.x * uAspect, uv.y);
+    for (int k = 0; k < 2; k++) {
+      float cell = k == 0 ? 0.075 : 0.045;
+      vec2 g = p / cell + float(k) * 7.3;
+      vec2 id = floor(g);
+      for (int j = -1; j <= 1; j++)
+      for (int i = -1; i <= 1; i++) {
+        vec2 c = id + vec2(i, j);
+        vec3 r = hash32(c + float(k) * 31.7);
+        vec2 at = (c + 0.2 + 0.6 * r.xy - float(k) * 7.3) * cell;
+        // (low in the view: the city along the horizon and below)
+        float low = smoothstep(0.62, 0.38, at.y);
+        if (r.z > 0.55 * low) continue;
+        vec3 h = hash32(c + 91.3);
+        vec3 tint = h.x < 0.55 ? vec3(1.0, 0.86, 0.68)
+                  : h.x < 0.8 ? vec3(1.0, 0.62, 0.3)
+                  : h.x < 0.9 ? vec3(1.0, 0.25, 0.2) : vec3(0.45, 1.0, 0.6);
+        float rad = mix(0.006, 0.016, h.y) * mix(0.25, 1.0, soft);
+        float d = length(p - at);
+        // (a bokeh disc: flat, with a slightly brighter rim; a point: a
+        // tight core)
+        float disc = soft > 0.5
+          ? smoothstep(rad, rad * 0.85, d) * (0.75 + 0.25 * smoothstep(rad * 0.5, rad, d))
+          : exp(-d * d / (rad * rad * 0.15));
+        sum += tint * disc * mix(0.25, 1.0, h.z);
+      }
+    }
+    return sum;
   }
 
   // one drop, as the shading needs it: where across it (xy, -1..1), how
@@ -184,11 +220,16 @@ const FRAGMENT = /* glsl */`
     float mist = clamp(f * patchy * grain, 0.0, 1.0) * (1.0 - best.clear) * (1.0 - 0.35 * header);
     vec3 soft = texture2D(tBlur, vUv).rgb;
     float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
+    // (at night the mist is dark and cool, lit by the city's lights)
+    vec3 bokeh = uNight > 0.01 ? cityLights(vUv, 1.0) * uNight : vec3(0.0);
     vec3 above = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
     // (the mist's droplets scatter the bright sky above into it; at night
     // it keeps a little of its own glow rather than going murky)
-    vec3 milk = vec3(l) * 1.08 + above * 0.22 + 0.03;
+    vec3 milk = vec3(l) * 1.08 + above * 0.22 + 0.03 * (1.0 - uNight);
+    milk = mix(milk, vec3(l) * vec3(0.85, 0.92, 1.08) + 0.006, uNight);
     vec3 fogCol = mix(soft, milk, 0.35 + 0.45 * f);
+    // the lights glow through the mist as soft discs
+    fogCol += bokeh * mix(0.55, 0.3, f);
     float fogA = mist * 0.95;
     // the wet borders of a wiped track, a shade darker than the mist
     fogA = max(fogA, best.edge * f * 0.6);
@@ -207,6 +248,8 @@ const FRAGMENT = /* glsl */`
       vec2 bend = -n * (0.05 + 0.11 * (1.0 - z));
       vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
       vec3 seen = texture2D(tSky, uv).rgb;
+      // (and the city's lights behind, as sharp points through the lens)
+      if (uNight > 0.01) seen += cityLights(uv, 0.0) * uNight * 1.4;
       if (best.px < 3.5) {
         // too small to see into: a faint lighter speck in the mist
         dropCol = mix(fogCol, seen * 1.1 + 0.01, 0.6);
@@ -271,6 +314,7 @@ export default function createGlass() {
       uFog: { value: 0 },
       uAspect: { value: 1 },
       uHeight: { value: 1 },
+      uNight: { value: 0 },
     },
   });
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);

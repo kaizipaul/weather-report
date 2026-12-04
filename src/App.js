@@ -12,6 +12,7 @@ import SkyLab from './Components/sky/lab/skyLab';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
 import { getCityWeather, selectCity } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
+import { getHereWeather } from './Redux/here/here';
 
 function DetailsRoute() {
   const { id } = useParams();
@@ -27,9 +28,10 @@ function App() {
 
   // every few minutes, refresh every saved city and the open details
   const refreshAll = useCallback(() => {
-    const { cities, details } = store.getState();
+    const { cities, details, here } = store.getState();
     cities.items.forEach((city) => dispatch(getCityWeather(city.id)));
     if (details.id) dispatch(getWeatherDetails(details.id));
+    if (here.coords) dispatch(getHereWeather(here.coords));
   }, [dispatch, store]);
   useAutoRefresh(refreshAll);
 
@@ -44,6 +46,15 @@ function App() {
       if (stale) dispatch(getCityWeather(city.id));
     });
   }, [cityIds, dispatch, store]);
+
+  // the viewer's own location (once they've asked): its weather when it is
+  // set, and again after a while
+  const hereCoords = useSelector((state) => state.here.coords);
+  useEffect(() => {
+    const { here } = store.getState();
+    const stale = Date.now() - here.updatedAt > REFRESH_MS;
+    if (hereCoords && stale) dispatch(getHereWeather(hereCoords));
+  }, [hereCoords, dispatch, store]);
 
   return (
     <div className="app-shell">

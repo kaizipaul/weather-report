@@ -5,15 +5,16 @@ import useNow from '../../hooks/useNow';
 import { ambientWeather, sceneCity } from './sceneCity';
 
 // Which weather the sky shows: the city open in the details page, else the
-// saved city the sky follows (sceneCity.js), else, with nothing saved, a
-// clear sky at the viewer's own time. While the next one loads, the sky
-// keeps the last.
+// saved city the sky follows (sceneCity.js), else, with nothing saved, the
+// viewer's own location (if shared) or a clear sky at their own time. While
+// the next one loads, the sky keeps the last.
 export default function useSkyWeather() {
   const { pathname } = useLocation();
   const details = useSelector((state) => state.details);
   const items = useSelector((state) => state.cities.items);
   const weather = useSelector((state) => state.cities.weather);
   const selectedId = useSelector((state) => state.cities.selectedId);
+  const here = useSelector((state) => state.here.weather);
   // (the ambient sky's clock; a minute is fine for a sun that barely moves)
   const now = useNow(60000);
   const last = useRef(null);
@@ -24,7 +25,9 @@ export default function useSkyWeather() {
     const { data } = details;
     if (data && details.id === onDetails.params.id) pick = data;
   } else if (!items.length) {
-    pick = ambientWeather(new Date(now));
+    // the viewer's own sky once they've shared where they are, else a clear
+    // sky at their own time
+    pick = here && here.code !== undefined ? here : ambientWeather(new Date(now));
   } else {
     const w = weather[sceneCity(items, selectedId).id];
     if (w && w.code !== undefined) pick = w;

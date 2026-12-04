@@ -42,12 +42,12 @@ export const persistSelectedCity = (id) => {
 };
 
 // Current conditions for one saved city, for its card on My Cities.
-export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (id) => {
-  const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=1`);
-  const data = await response.json();
-  if (!data.location) throw new Error('No weather for this city');
+// (the reading, from a one-day forecast response; also used for the
+// viewer's own location, see here.js)
+export const currentFrom = (data) => {
   const today = data.forecast.forecastday[0];
   return {
+    name: data.location.name,
     temperature: data.current.temp_c,
     conditions: data.current.condition.text,
     code: data.current.condition.code,
@@ -64,6 +64,13 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     sunrise: today.astro?.sunrise,
     sunset: today.astro?.sunset,
   };
+};
+
+export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (id) => {
+  const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=1`);
+  const data = await response.json();
+  if (!data.location) throw new Error('No weather for this city');
+  return currentFrom(data);
 });
 
 export const initialState = { items: [], weather: {}, selectedId: null };

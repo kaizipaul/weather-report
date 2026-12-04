@@ -81,6 +81,9 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     uFilm: { value: 0 },
     uFilmSeed: { value: 0 },
     uFilmPx: { value: 1 },
+    uHalftone: { value: 0 },
+    tUiMask: { value: null },
+    uUiOn: { value: 0 },
   }, { blending: NoBlending });
 
   let luts = null;

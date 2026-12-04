@@ -6,7 +6,10 @@
 const SURFACES = ['.card', '.city-panel', '.sheet', '.pop-menu'];
 // (text straight on the sky: given a margin, as a drop at its edge
 // would still blur a letter)
-const BARE_TEXT = ['.hero', '.page-heading', '.city-heading', '.page-title', '.empty-title', '.eyebrow'];
+const BARE_TEXT = [
+  '.hero', '.page-heading', '.city-heading', '.page-title', '.empty-title', '.empty-copy', '.eyebrow',
+  '.brand',
+];
 const MARGIN = 12;
 export const TEXT_SELECTOR = [...SURFACES, ...BARE_TEXT].join(', ');
 const BARE = BARE_TEXT.join(', ');

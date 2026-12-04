@@ -14,7 +14,7 @@ import { autoTier, useAutoTier } from './quality';
 import { useSkyScrub } from './skyScrub';
 import { LAND_KINDS } from './land/landKind';
 import { GENERA, genusLook } from './clouds/genus';
-import { useSkyStyle } from './skyStyle';
+import { SKY_STYLES, useSkyStyle } from './skyStyle';
 import { skyPerf } from './perf/perfStore';
 import { rectsKey, textRects } from './uiRects';
 import {
@@ -34,7 +34,7 @@ import './skyRim.css';
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
-//   ?style=film   the film style (skyStyle.js), whatever is chosen
+//   ?style=film|halftone|clean   a print style (skyStyle.js), whatever is chosen
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -58,7 +58,7 @@ const debug = (() => {
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
-    style: ['clean', 'film'].includes(q.get('style')) ? q.get('style') : null,
+    style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
   };
 })();
 
@@ -294,12 +294,12 @@ const Sky = () => {
     } : null);
   }, [ready, windKey]);
 
-  // the film style, if chosen
+  // the print style, if one is chosen
   const chosenStyle = useSkyStyle();
   const style = debug.style ?? chosenStyle;
   useEffect(() => {
     if (!ready) return;
-    skyRef.current?.setFilm(style === 'film' ? 1 : 0);
+    skyRef.current?.setStyle(style);
   }, [ready, style]);
 
   // the land under the sky: the lab's, the URL's, or the city's own (the

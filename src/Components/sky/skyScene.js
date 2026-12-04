@@ -669,7 +669,8 @@ const BLIT_FRAGMENT = /* glsl */`
   void main() {
     vec3 col = texture2D(tSky, vUv).rgb;
     col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
-    gl_FragColor = vec4(film(col, gl_FragCoord.xy), 1.0);
+    float quiet = quietAt(vUv);
+    gl_FragColor = vec4(film(halftone(col, gl_FragCoord.xy, quiet), gl_FragCoord.xy, quiet), 1.0);
   }
 `;
 
@@ -850,6 +851,9 @@ export default function createSky(canvas, {
       uFilm: { value: 0 },
       uFilmSeed: { value: 0 },
       uFilmPx: { value: 1 },
+      uHalftone: { value: 0 },
+      tUiMask: { value: null },
+      uUiOn: { value: 0 },
     },
   });
   // the film style's uniforms, wherever the sky meets the screen
@@ -1315,10 +1319,12 @@ export default function createSky(canvas, {
     },
     // the land under the sky: kind 'sea' | 'hills' | 'plain' (landKind.js),
     // and a seed for which hills
-    // the film style (skyStyle.js): 0 clean, 1 film grain
-    setFilm(amount) {
+    // the print style (skyStyle.js): 'clean', 'film' (grain) or 'halftone'
+    // (dots, with a little grain for the paper)
+    setStyle(style) {
       const f = filmUniforms();
-      f.uFilm.value = amount;
+      f.uFilm.value = { film: 1, halftone: 0.35 }[style] ?? 0;
+      f.uHalftone.value = style === 'halftone' ? 1 : 0;
       // (grain a little over a CSS pixel, at any screen sharpness)
       f.uFilmPx.value = 1.25 * Math.min(window.devicePixelRatio || 1, 2);
     },
@@ -1336,6 +1342,10 @@ export default function createSky(canvas, {
     // clear: [{ x, y, w, h }] CSS pixels in a vw × vh viewport
     setUi(rects, vw, vh) {
       glass.setUi(rects, vw, vh);
+      // (and the print styles go smooth there)
+      const f = filmUniforms();
+      f.tUiMask.value = glass.uiTexture;
+      f.uUiOn.value = glass.uniforms.uUiOn.value;
       if (!frame) render();
     },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess

@@ -162,14 +162,51 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
 // as film's three emulsions are; strongest in the mid-tones, still clear
 // in a bright sky; a new pattern each frame drawn (uFilmSeed), as film
 // moves through the gate. And the print: blacks lifted, whites softened.
+//
+// And the halftone style: the sky printed in one ink on cream paper, as an
+// old magazine plate, through a 45° screen of dots ~4.5 CSS pixels apart.
+// A dot of paper in each cell, as big as the tone there is light (area =
+// lightness), so a cloud is nearly all paper with ink pinpricks and the
+// sky open paper dots in ink; antialiased to the pixel. A sunset or a
+// moonlit night still tints the paper a little.
 export const FILM_GLSL = /* glsl */`
-  uniform float uFilm, uFilmSeed, uFilmPx;
+  uniform float uFilm, uFilmSeed, uFilmPx, uHalftone, uUiOn;
+  // where the page's text sits (precipitation/glass.js setUi): the print
+  // goes smooth behind it, so the text stays readable
+  uniform sampler2D tUiMask;
+  float quietAt(vec2 uv) { return uUiOn > 0.5 ? texture2D(tUiMask, uv).r : 0.0; }
   float filmHash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
-  vec3 film(vec3 c, vec2 frag) {
+  vec3 halftone(vec3 c, vec2 frag, float quiet) {
+    if (uHalftone <= 0.0) return c;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // (darkened toward the shadows, as the plate was made: the sky mostly
+    // ink with small dots, a cloud's shading still drawn in its dots)
+    float tone = pow(clamp((l - 0.08) / 0.88, 0.0, 1.0), 1.5);
+    float cell = uFilmPx * 3.6;
+    vec2 r = mat2(0.7071, -0.7071, 0.7071, 0.7071) * frag / cell;
+    vec2 f = fract(r) - 0.5;
+    // (each dot a touch irregular, as ink spreads in paper)
+    float rag = (filmHash(floor(r) + 0.5) - 0.5) * 0.05;
+    float rad = sqrt(tone / 3.14159) + rag;
+    float aa = 0.7 / cell;
+    float paper = smoothstep(rad + aa, rad - aa, length(f));
+    vec3 ink = vec3(0.075, 0.17, 0.3);
+    vec3 sheet = vec3(0.93, 0.89, 0.75);
+    vec3 hue = c / max(l, 0.04);
+    sheet = mix(sheet, clamp(sheet * hue, 0.0, 1.0), 0.22);
+    ink = mix(ink, clamp(ink * hue, 0.0, 1.0), 0.15);
+    // (behind text: the two inks blended evenly, as light as the scene
+    // was, which is what the text's colour was chosen against)
+    float li = dot(ink, vec3(0.2126, 0.7152, 0.0722));
+    float ls = dot(sheet, vec3(0.2126, 0.7152, 0.0722));
+    paper = mix(paper, clamp((l - li) / (ls - li), 0.0, 1.0), quiet * 0.9);
+    return mix(c, mix(ink, sheet, paper), uHalftone);
+  }
+  vec3 film(vec3 c, vec2 frag, float quiet) {
     if (uFilm <= 0.0) return c;
     vec2 p = floor(frag / uFilmPx) + uFilmSeed * vec2(37.1, 17.3);
     vec2 pc = floor(frag / (uFilmPx * 2.3)) + uFilmSeed * vec2(11.7, 53.9);
@@ -177,11 +214,11 @@ export const FILM_GLSL = /* glsl */`
     float fine = filmHash(p) + filmHash(p + 71.3) - 1.0;
     float clump = filmHash(pc) - 0.5;
     vec3 dye = vec3(filmHash(p + 3.1), filmHash(p + 7.7), filmHash(p + 1.3)) - 0.5;
-    vec3 n = vec3(fine * 0.75 + clump * 0.6) + dye * 0.3;
+    vec3 n = vec3(fine * 0.75 + clump * 0.6) + dye * 0.25;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float amt = 0.05 + 0.07 * (1.0 - abs(l * 2.0 - 1.0));
-    c += n * amt * uFilm;
-    return mix(c, c * 0.93 + vec3(0.035, 0.038, 0.045), uFilm);
+    float amt = 0.032 + 0.045 * (1.0 - abs(l * 2.0 - 1.0));
+    c += n * amt * uFilm * (1.0 - 0.5 * quiet);
+    return mix(c, c * 0.94 + vec3(0.03, 0.032, 0.038), uFilm * (1.0 - uHalftone) * 0.8);
   }
 `;
 
@@ -203,7 +240,8 @@ export const FINAL_FRAGMENT = /* glsl */`
     // a fine film grain, strongest in the mid-tones, as on film
     float mid = 1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0);
     c += (n - 0.5) * uGrain * mid;
-    c = film(c, gl_FragCoord.xy);
+    float quiet = quietAt(vUv);
+    c = film(halftone(c, gl_FragCoord.xy, quiet), gl_FragCoord.xy, quiet);
     // and a dither below one 8-bit step, which is what stops gradients banding
     c += (ign(gl_FragCoord.yx + 17.0) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);

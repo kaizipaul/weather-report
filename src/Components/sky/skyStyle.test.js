@@ -9,6 +9,8 @@ test('clean by default; film when chosen, and kept', () => {
   expect(localStorage.getItem('weather-report-sky-style')).toBe('film');
   skyStyle.set('sepia');
   expect(skyStyle.get()).toBe('film');
-  expect(heard).toHaveBeenCalledTimes(1);
+  skyStyle.set('halftone');
+  expect(skyStyle.get()).toBe('halftone');
+  expect(heard).toHaveBeenCalledTimes(2);
   stop();
 });

@@ -387,6 +387,8 @@ export default function createGlass() {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   return {
+    // the text-area mask, shared with the print styles (post/shaders.js)
+    uiTexture,
     uniforms: mat.uniforms,
     render(renderer) {
       const u = mat.uniforms;

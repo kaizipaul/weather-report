@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
-// How the sky is printed: 'clean', or 'film' (the grain and matte print of
-// a photograph on film: post/shaders.js FILM_GLSL). Kept on this device.
-export const SKY_STYLES = ['clean', 'film'];
+// How the sky is printed: 'clean'; 'film', the grain and matte print of a
+// photograph on film; or 'halftone', one ink in dots on cream paper, as a
+// magazine plate (post/shaders.js FILM_GLSL). Kept on this device.
+export const SKY_STYLES = ['clean', 'film', 'halftone'];
 const STORAGE_KEY = 'weather-report-sky-style';
 
 const read = () => {

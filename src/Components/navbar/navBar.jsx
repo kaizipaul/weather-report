@@ -2,7 +2,8 @@ import './navbar.css';
 import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuItemIndicator, MenuSeparator, MenuTrigger,
+  Menu, MenuContent, MenuGroupLabel, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem,
+  MenuSeparator, MenuTrigger,
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
@@ -71,16 +72,22 @@ const NavBar = () => {
                 <FlaskConical aria-hidden="true" />
                 Sky lab
               </MenuItem>
-              <MenuCheckboxItem
-                value="film"
-                checked={style === 'film'}
-                onCheckedChange={(on) => skyStyle.set(on ? 'film' : 'clean')}
+              <MenuSeparator />
+              <MenuRadioGroup
+                name="sky-style"
+                value={style}
+                onValueChange={(next) => skyStyle.set(next)}
               >
-                <MenuItemIndicator keepMounted>
-                  <Check aria-hidden="true" />
-                </MenuItemIndicator>
-                Film grain
-              </MenuCheckboxItem>
+                <MenuGroupLabel>Sky style</MenuGroupLabel>
+                {[['clean', 'Clean'], ['film', 'Film grain'], ['halftone', 'Halftone']].map(([v, label]) => (
+                  <MenuRadioItem key={v} value={v}>
+                    <MenuItemIndicator keepMounted>
+                      <Check aria-hidden="true" />
+                    </MenuItemIndicator>
+                    {label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
               <MenuSeparator />
               <MenuItem
                 render={(

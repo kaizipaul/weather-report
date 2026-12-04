@@ -160,8 +160,8 @@ const SkyLab = () => {
       modal={false}
       snapPoints={side === 'bottom' ? [0.5, 0.92] : undefined}
     >
-      <DrawerContent className="lab-sheet" data-side={side}>
-        {side === 'bottom' && <div className="sheet-grip" aria-hidden="true" />}
+      <DrawerContent className="lab-sheet" data-side={side} initialFocus="content">
+        {side === 'bottom' && <div className="lab-grip" aria-hidden="true" />}
         <header className="lab-header">
           <div>
             <DrawerTitle className="lab-title">Sky lab</DrawerTitle>

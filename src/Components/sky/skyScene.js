@@ -340,7 +340,8 @@ const SKY_FRAGMENT = /* glsl */`
   #ifdef PHYSICAL
     // ---- the volumetric clouds, in front of everything above ----
     vec4 cl = texture2D(tClouds, uv);
-    col = col * cl.a + cl.rgb;
+    // (the shafts' shadows come in negative: never below a little of the sky)
+    col = max(col * cl.a + cl.rgb, col * cl.a * 0.15);
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere
@@ -355,34 +356,6 @@ const SKY_FRAGMENT = /* glsl */`
       tSun = min(tSun, texture2D(tClouds, sunC + vec2(0.0, tx.y)).a);
       tSun = min(tSun, texture2D(tClouds, sunC - vec2(0.0, tx.y)).a);
       col += sunDisk * tSun * tSun * tSun;
-    }
-    // crepuscular rays (Mitchell, GPU Gems 3): the bright air just round
-    // the sun, where the clouds let it through, smeared out along lines
-    // from the sun; each gap near the sun throws its own beam across the
-    // sky, each cloud edge its own shadow
-    vec2 sunUv = vec2(uSunP.x / aspect, uSunP.y);
-    if (uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
-      vec2 toSunUv = sunUv - uv;
-      float len = length(toSunUv * vec2(aspect, 1.0));
-      vec2 stepUv = toSunUv * min(1.0, 0.9 / max(len, 1e-3)) / 32.0;
-      vec2 at = uv;
-      float lit = 0.0, open = 0.0, decay = 1.0;
-      for (int i = 0; i < 32; i++) {
-        at += stepUv;
-        float r = length((at - sunUv) * vec2(aspect, 1.0));
-        float src = exp(-r * 7.0) * decay;
-        lit += texture2D(tClouds, at).a * src;
-        open += src;
-        decay *= 0.97;
-      }
-      // (lit / open: how much of the sun's light reaches this line, 0 in a
-      // cloud's shadow, 1 in a gap; squared, so beams and shadows separate)
-      float ratio = lit / max(open, 1e-4);
-      lit = open / 32.0 * ratio * ratio;
-      // brighter toward the sun (forward scattering), stronger in hazy air
-      float glowAt = 0.25 + 0.75 * exp(-len * 2.0);
-      col += sunT * lit * glowAt * 0.04 * min(uHaze, 4.0) * smoothstep(0.05, 0.35, uCover)
-           * smoothstep(-0.03, 0.04, uSunDir.y) * mix(1.0, 0.3, uDark);
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----
@@ -452,6 +425,8 @@ const SKY_FRAGMENT = /* glsl */`
   #endif
 
     // low, rolling mist, warmed at golden hour
+    // (the physical sky marches real fog with the clouds instead)
+  #ifndef PHYSICAL
     if (uFog > 0.01) {
     float mist = fbm(vec2(p.x * 1.1 - uTime * 0.03, p.y * 4.0 + uTime * 0.006));
     float bands = 0.5 + 0.5 * sin(p.y * 14.0 + mist * 6.0 - uTime * 0.15);
@@ -465,6 +440,7 @@ const SKY_FRAGMENT = /* glsl */`
   #endif
     col = mix(col, fogCol, clamp(fogAmt, 0.0, 1.0));
     }
+  #endif
 
   #ifdef PHYSICAL
     // HDR out: exposure, bloom, tone mapping and the grade follow in post
@@ -819,6 +795,7 @@ export default function createSky(canvas, {
       c.uWind.value = now.wind;
       c.uNight.value = 1 - now.day;
       c.uHaze.value = haze;
+      c.uFog.value = now.fog;
       // lit by the sun until it is well down, then by the moon
       c.uLightDir.value.copy(now.elev > -0.06 ? sunDir : moonDir);
       // at night the eye doesn't open up for a storm: exposure barely

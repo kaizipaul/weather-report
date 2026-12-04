@@ -27,7 +27,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
   uniform sampler2D tLight;
   uniform vec3 uCamFwd, uCamRight, uCamUp, uLightDir, uFlashPos;
   uniform vec2 uTan, uRes;
-  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight;
+  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog;
   uniform int uSteps;
 
   const float BASE = 1.2;        // cloud base, km above the ground
@@ -134,12 +134,94 @@ export const CLOUD_FRAGMENT = /* glsl */`
     return od * SIGMA;
   }
 
+  // how much sunlight reaches a point in the air below the clouds: follow
+  // the light up through the cloud layer at a few heights (cheap density,
+  // no detail) and take what gets through. Clouds are near opaque, so this
+  // is mostly 0 or 1: the shafts and the shadows between them.
+  float sunVisible(vec3 pos, float h) {
+    if (uCover < 0.01) return 1.0;
+    float ly = max(uLightDir.y, 0.02);
+    float od = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float hs = BASE + 0.25 + float(k) * 1.1;
+      float s = min((hs - h) / ly, 90.0);
+      vec3 q = pos + uLightDir * s;
+      od += density(vec3(q.x, 0.0, q.z), hs, true) * 1.1;
+    }
+    return exp(-od * SIGMA * 0.25);
+  }
+
+  // the air below the clouds, marched toward them: ground fog (thick in
+  // mist, thin wisps otherwise) and the everyday haze, lit by the sun where
+  // the clouds let it through. Returns in-scattered light (rgb) and what
+  // gets through (a); the haze's own glow is in the sky already (the
+  // atmosphere LUTs), so for it only the light the cloud shadows take away
+  // is added (a negative): those shadows are the crepuscular rays.
+  vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out vec3 shade) {
+    vec3 scat = vec3(0.0);
+    shade = vec3(0.0);
+    float T = 1.0;
+    float cosT = dot(dir, uLightDir);
+    // forward scattering (a bright glow toward the sun) with some even fill
+    float ph = mix(hg(cosT, 0.0), hg(cosT, 0.75), 0.6);
+    float t = 0.0;
+    const int N = 16;
+    for (int i = 0; i < N; i++) {
+      // more samples near the eye, where the fog and the shafts change
+      // fastest; squared spacing
+      float u0 = (float(i) + jitter) / float(N);
+      float u1 = (float(i) + 1.0 + jitter) / float(N);
+      float ta = tEnd * u0 * u0, tb = tEnd * min(u1 * u1, 1.0);
+      float st = max(tb - ta, 0.0);
+      vec3 pos = VIEW_POS + dir * ta;
+      float h = max(length(pos) - GROUND_R, 0.0);
+      vec3 local = vec3(pos.x, 0.0, pos.z);
+      // ground fog: a layer a few hundred metres deep that rolls and
+      // thins in wisps (the cloud noise, drifting with the wind)
+      vec3 wp = vec3(pos.x, h * 3.0, pos.z) + windOffset() * 0.5;
+      float wisp = texture(tShape, wp / 2.5).r;
+      float fog = uFog * 6.0 * exp(-h / 0.45) * (0.35 + 1.3 * wisp);
+      // the haze: thin, a couple of kilometres deep
+      float haze = 0.012 * uHaze * exp(-h / 1.5);
+      float vis = sunVisible(local, h);
+      vec3 Sfog = (E * vis * ph + amb) * fog;
+      float stepT = exp(-fog * st);
+      scat += T * (fog > 1e-5 ? (Sfog - Sfog * stepT) / fog : vec3(0.0));
+      shade += T * E * ph * (1.0 - vis) * haze * st;
+      T *= stepT;
+    }
+    return vec4(scat, T);
+  }
+
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
   void main() {
     vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
     vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
-    if (uCover < 0.01) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    vec3 E = sharedLight(2.0);              // sun + moon through the air
+    vec3 zenith = sharedLight(0.0);
+    vec3 horizon = sharedLight(1.0);
+    // the ground lit by the sun and sky, but in the clouds' own shadow: a
+    // heavy deck lets only a few percent through
+    float shadow = mix(1.0, 0.06, uCover * uDark * uDark);
+    float jitter = ign(gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0));
+
+    // ---- the air in front: fog and the shafts of light ----
+    // (as far as the cloud base, or the ground below the horizon, the sea
+    // the sky reflects; 40 km at most, the haze LUT has the rest)
+    vec3 fdir = dir;
+    if (fdir.y < 0.002) fdir = normalize(vec3(fdir.x, 0.002, fdir.z));
+    float tBase = raySphere(VIEW_POS, fdir, GROUND_R + BASE);
+    float tFog = min(tBase > 0.0 ? tBase : 40.0, 40.0);
+    if (dir.y < 0.0) tFog = min(tFog, 0.2 / -dir.y);
+    // the fog's own light: the sky all round (the horizon's colour, the
+    // zenith's) in the clouds' shadow, and the city's glow at night
+    vec3 fogAmb = mix(horizon, zenith, 0.35) * shadow * 0.9
+                + vec3(1.0, 0.55, 0.25) * 2.5e-3 * uNight * (0.5 + uCover);
+    vec3 shade;
+    vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, shade);
+    vec4 air = vec4(fog.rgb - shade, fog.a);
+    if (uCover < 0.01) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the
     // sea): reflect the clouds the same way
     float below = max(-dir.y, 0.0);
@@ -149,20 +231,14 @@ export const CLOUD_FRAGMENT = /* glsl */`
 
     float t0 = raySphere(VIEW_POS, dir, GROUND_R + BASE - 0.5);
     float t1 = raySphere(VIEW_POS, dir, GROUND_R + TOP);
-    if (t0 < 0.0 || t0 > MAX_DIST) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    if (t0 < 0.0 || t0 > MAX_DIST) { gl_FragColor = air; return; }
     // rays near the horizon run through the layer almost level: give them
     // further to go (in bigger steps; it is all haze out there)
     t1 = min(t1, t0 + mix(70.0, 22.0, sat(dir.y * 8.0)));
 
-    vec3 E = sharedLight(2.0);              // sun + moon through the air
-    vec3 zenith = sharedLight(0.0);
-    vec3 horizon = sharedLight(1.0);
     // night: airglow above, the city's amber glow reflected from below
     vec3 airglow = vec3(0.3, 0.45, 1.0) * 1.1e-3;
     vec3 city = vec3(1.0, 0.55, 0.25) * 3.5e-3 * (0.5 + uCover) * uNight;
-    // the ground lit by the sun and sky, but in the clouds' own shadow: a
-    // heavy deck lets only a few percent through
-    float shadow = mix(1.0, 0.06, uCover * uDark * uDark);
     vec3 ground = (E * max(uLightDir.y, 0.0) * 0.1 / PI + zenith * 0.3) * shadow + city;
     vec3 flashCol = vec3(0.75, 0.82, 1.0) * uFlash;
 
@@ -171,7 +247,6 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float dt = (t1 - t0) / steps;
     // a different start each frame (IGN, moved per frame as Jimenez does):
     // the banding becomes fine noise, and the temporal pass averages it
-    float jitter = ign(gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0));
     float t = t0 + dt * jitter;
 
     vec3 scat = vec3(0.0);
@@ -258,7 +333,9 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float edge = smoothstep(MAX_DIST, MAX_DIST * 0.6, t0);
     T = mix(1.0, T, edge);
     scat *= edge * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
-    gl_FragColor = vec4(scat, T);
+    // the fog and shafts lie in front of the clouds; the shafts' shadows
+    // only darken open sky (a cloud's own haze is already in its shadow)
+    gl_FragColor = vec4(fog.rgb + fog.a * scat - shade * T, fog.a * T);
   }
 `;
 

@@ -148,9 +148,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
       vec3 q = pos + uLightDir * s;
       // (the full shape: the cheap one, without the detail that erodes it,
       // leaves a thin film everywhere, which would shadow all the air)
-      od += smoothstep(0.02, 0.2, density(vec3(q.x, 0.0, q.z), hs, false));
+      od += smoothstep(0.05, 0.12, density(vec3(q.x, 0.0, q.z), hs, false));
     }
-    return exp(-od * 3.0);
+    // (steep: crisp shadow edges, so the shafts have hard sides)
+    return exp(-od * 6.0);
   }
 
   // the air below the clouds, marched toward them: ground fog (thick in

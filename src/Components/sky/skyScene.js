@@ -372,6 +372,36 @@ const SKY_FRAGMENT = /* glsl */`
       }
       col += coin;
     }
+    // ---- the sharp stripes: crepuscular rays in screen space ----
+    // the volumetric shafts are soft (each view ray crosses many shadows);
+    // the stripes we see through broken cloud are the gaps round the sun
+    // thrown out along lines from it, like light through blinds. March
+    // toward the sun over the cloud texture: a line that ends in a gap is
+    // lit, one that ends on cloud is in shadow. Cubed, so they separate.
+    vec2 sunUv = vec2(uSunP.x / aspect, uSunP.y);
+    if (uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
+      vec2 toSunUv = sunUv - uv;
+      float len = length(toSunUv * vec2(aspect, 1.0));
+      vec2 stepUv = toSunUv * min(1.0, 1.1 / max(len, 1e-3)) / float(RAY_TAPS);
+      vec2 at = uv;
+      float lit = 0.0, open = 0.0;
+      for (int i = 0; i < RAY_TAPS; i++) {
+        at += stepUv;
+        float r = length((at - sunUv) * vec2(aspect, 1.0));
+        float src = exp(-r * 6.0);
+        lit += texture2D(tClouds, at).a * src;
+        open += src;
+      }
+      float ratio = lit / max(open, 1e-4);
+      float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
+      float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
+                     * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog));
+      float glowAt = 0.3 + 0.7 * exp(-len * 1.8);
+      // beams: bright, warm sunlit air
+      col += sunT * ratio * ratio * ratio * reach * glowAt * 0.05 * min(uHaze, 4.0) * strength;
+      // shadows between them: the air's own glow taken out
+      col *= 1.0 - 0.45 * (1.0 - ratio) * reach * glowAt * strength;
+    }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----
     float drift = uTime * (0.006 + uWind * 0.03);
@@ -656,7 +686,7 @@ export default function createSky(canvas, {
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,
-    defines: physical ? { PHYSICAL: '' } : {},
+    defines: physical ? { PHYSICAL: '', RAY_TAPS: tier === 'high' ? 48 : 32 } : {},
     depthTest: false,
     depthWrite: false,
     uniforms: {

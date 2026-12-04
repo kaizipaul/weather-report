@@ -6,7 +6,8 @@ import { Plus } from 'lucide-react';
 import CityCard from './cityCard';
 import { SortableList } from './sortable';
 import useFlip from '../../hooks/useFlip';
-import { reorderCities } from '../../Redux/cities/cities';
+import { reorderCities, selectCity } from '../../Redux/cities/cities';
+import SceneChip from '../sky/sceneChip';
 import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus, { RefreshButton } from './refreshStatus';
 import EmptyCities from './emptyCities';
@@ -58,13 +59,20 @@ const MyCities = () => {
   // on desktop the panel always shows something: default to the first city
   const selected = fromUrl || (isDesktop ? cities[0] || null : null);
 
-  const open = (city) => setParams({ city: String(city.id) }, { replace: isDesktop });
+  // tapping a card is an explicit pick too: the sky follows it
+  const open = (city) => {
+    dispatch(selectCity(city.id));
+    setParams({ city: String(city.id) }, { replace: isDesktop });
+  };
   const close = () => setParams({}, { replace: true });
 
   return (
     <section className="my-cities">
       <div className="page-header">
-        <h1 className="page-title">My Locations</h1>
+        <div className="page-heading">
+          <h1 className="page-title">My Locations</h1>
+          <SceneChip />
+        </div>
         {cities.length > 0 && (
           <div className="page-actions">
             <RefreshStatus />

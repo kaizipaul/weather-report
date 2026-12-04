@@ -10,11 +10,14 @@ import About from './Components/about/about';
 import Sky from './Components/sky/sky';
 import SkyLab from './Components/sky/lab/skyLab';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
-import { getCityWeather } from './Redux/cities/cities';
+import { getCityWeather, selectCity } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
 
 function DetailsRoute() {
   const { id } = useParams();
+  const dispatch = useDispatch();
+  // opening a city's details makes the sky follow it from then on
+  useEffect(() => { dispatch(selectCity(id)); }, [dispatch, id]);
   return <WeatherDetails id={id} />;
 }
 

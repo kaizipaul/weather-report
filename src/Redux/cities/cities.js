@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { detailsapi, API_KEY } from '../../api/api';
 
 const STORAGE_KEY = 'weather-report-cities';
+const SELECTED_KEY = 'weather-report-selected-city';
 
 export const loadSavedCities = () => {
   try {
@@ -18,6 +19,25 @@ export const persistCities = (items) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
     // Storage can be blocked (private mode); the list still works for this visit.
+  }
+};
+
+// The city the sky follows once one has been opened (see sceneCity.js).
+export const loadSelectedCity = (items) => {
+  try {
+    const id = JSON.parse(localStorage.getItem(SELECTED_KEY));
+    return items.some((city) => String(city.id) === String(id)) ? id : null;
+  } catch {
+    return null;
+  }
+};
+
+export const persistSelectedCity = (id) => {
+  try {
+    if (id === null) localStorage.removeItem(SELECTED_KEY);
+    else localStorage.setItem(SELECTED_KEY, JSON.stringify(id));
+  } catch {
+    // as above: blocked storage only costs the choice on reload
   }
 };
 
@@ -46,7 +66,7 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
   };
 });
 
-export const initialState = { items: [], weather: {} };
+export const initialState = { items: [], weather: {}, selectedId: null };
 
 export const citiesSlice = createSlice({
   name: 'cities',
@@ -71,6 +91,18 @@ export const citiesSlice = createSlice({
     removeCity: (state, action) => {
       state.items = state.items.filter((city) => city.id !== action.payload);
       delete state.weather[action.payload];
+      // the sky falls back to the first city
+      if (String(state.selectedId) === String(action.payload)) state.selectedId = null;
+    },
+    // opening a saved city (its details, or its card) makes the sky follow it;
+    // a city that isn't saved is shown while open but not remembered
+    selectCity: (state, action) => {
+      const city = state.items.find((c) => String(c.id) === String(action.payload));
+      if (city) state.selectedId = city.id;
+    },
+    // back to following the first city in the list
+    clearSelectedCity: (state) => {
+      state.selectedId = null;
     },
   },
   extraReducers: (builder) => {
@@ -92,5 +124,7 @@ export const citiesSlice = createSlice({
   },
 });
 
-export const { addCity, removeCity, reorderCities } = citiesSlice.actions;
+export const {
+  addCity, removeCity, reorderCities, selectCity, clearSelectedCity,
+} = citiesSlice.actions;
 export default citiesSlice.reducer;

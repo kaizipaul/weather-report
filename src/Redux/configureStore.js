@@ -3,7 +3,10 @@ import searchReducer from './search/searchBar';
 import detailsReducer from './weatherdetails/detailsPage';
 import citiesReducer, {
   initialState as citiesInitial, loadSavedCities, persistCities,
+  loadSelectedCity, persistSelectedCity,
 } from './cities/cities';
+
+const savedCities = loadSavedCities();
 
 const store = configureStore({
   reducer: {
@@ -12,17 +15,24 @@ const store = configureStore({
     cities: citiesReducer,
   },
   preloadedState: {
-    cities: { ...citiesInitial, items: loadSavedCities() },
+    cities: {
+      ...citiesInitial, items: savedCities, selectedId: loadSelectedCity(savedCities),
+    },
   },
 });
 
-// Save the list (not the fetched weather) whenever it changes.
+// Save the list (not the fetched weather) and the sky's city whenever they change.
 let savedItems = store.getState().cities.items;
+let savedSelected = store.getState().cities.selectedId;
 store.subscribe(() => {
-  const { items } = store.getState().cities;
+  const { items, selectedId } = store.getState().cities;
   if (items !== savedItems) {
     savedItems = items;
     persistCities(items);
+  }
+  if (selectedId !== savedSelected) {
+    savedSelected = selectedId;
+    persistSelectedCity(selectedId);
   }
 });
 

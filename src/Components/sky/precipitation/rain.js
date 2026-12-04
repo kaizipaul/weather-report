@@ -39,13 +39,19 @@ const RAIN_VERTEX = /* glsl */`
     // drops ride the wind (small ones fully, big ones a little less),
     // with some turbulence from drop to drop
     float ride = (1.0 - aSeed.w * 0.25) * (0.85 + 0.3 * fract(aSeed.x * 13.7));
-    vec3 vel = vec3(uWindX * ride, -speed, -uWindZ * ride);
+    // (and never flatter than ~55°: near the ground the wind drops, and
+    // a drop takes a moment to catch up with each gust)
+    vec2 hv = vec2(uWindX, -uWindZ) * ride * 0.8;
+    hv *= min(1.0, speed * 1.45 / max(length(hv), 1e-3));
+    vec3 vel = vec3(hv.x, -speed, hv.y);
     float span = 2.0 * hh;
     float fall = mod(aSeed.y * span + uTime * speed, span);
     vec3 head = vec3(aSeed.x * 2.0 * hw - hw, hh - fall, -z);
     // the air carries it sideways; wrap that across the box too
     head.x = mod(head.x + hw + uDrift * ride, 2.0 * hw) - hw;
     vec3 tail = head - vel * uShutter;
+    // (a drop blowing at the lens: keep its streak in front of it)
+    if (tail.z > -0.25) tail = mix(head, tail, (head.z + 0.25) / min(head.z - tail.z, -1e-4));
 
     vec4 c0 = projectionMatrix * modelViewMatrix * vec4(head, 1.0);
     vec4 c1 = projectionMatrix * modelViewMatrix * vec4(tail, 1.0);

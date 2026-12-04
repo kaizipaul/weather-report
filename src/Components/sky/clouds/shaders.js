@@ -29,7 +29,7 @@ const CLOUD_COMMON = /* glsl */`
   uniform sampler2D tLight;
   uniform vec3 uCamFwd, uCamRight, uCamUp, uLightDir, uFlashPos;
   uniform vec2 uTan, uRes;
-  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog;
+  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain;
   uniform int uSteps;
 
   const float BASE = 1.2;        // cloud base, km above the ground
@@ -156,6 +156,25 @@ const CLOUD_COMMON = /* glsl */`
     return exp(-od * 6.0);
   }
 
+  // rain falling from the cloud base: curtains where the showers are
+  // heaviest, slanting downwind, streaked top to bottom, and in light rain
+  // evaporating before they reach the ground (virga). Extinction per km.
+  float rainCurtain(vec3 pos, float h) {
+    if (uRain < 0.01 || h > BASE + 0.2) return 0.0;
+    vec3 wdir = normalize(vec3(1.0, 0.0, 0.35));
+    vec3 q = pos - wdir * (BASE - h) * (0.2 + 0.8 * uWind);
+    vec4 wx = weatherAt(q.xz);
+    // showers: patches of the heaviest cloud, more of it in heavy rain
+    float shower = smoothstep(0.75 - 0.35 * uRain, 1.0 - 0.25 * uRain, wx.x * 0.55 + wx.w * 0.6);
+    if (shower <= 0.0) return 0.0;
+    // fine vertical streaks, drifting down with the rain
+    vec3 sp = vec3(q.x / 0.6, (h + uTime * 0.008) / 4.0, q.z / 0.6) + windOffset() * 0.3;
+    float streak = texture(tShape, sp).r;
+    float top = smoothstep(BASE + 0.2, BASE - 0.3, h);
+    float reach = mix(smoothstep(0.0, 0.9, h), 1.0, uRain);
+    return uRain * 1.4 * shower * (0.3 + 1.2 * streak) * top * reach;
+  }
+
   // the air below the clouds, marched toward them: ground fog (thick in
   // mist, thin wisps otherwise), lit by the sun where the clouds let it
   // through. Returns the fog's light (rgb) and what gets through it (a),
@@ -190,7 +209,7 @@ const CLOUD_COMMON = /* glsl */`
       vec3 wp = vec3(pos.x, h * 3.0, pos.z) + windOffset() * 0.5;
       float wisp = texture(tShape, wp / 2.5).r;
       float layer = uFog * 3.0 * exp(-h / 0.3);
-      float fog = layer * (0.35 + 1.3 * wisp);
+      float fog = layer * (0.35 + 1.3 * wisp) + rainCurtain(local, h);
       float vis = sunVisible(local, h);
       // the sun reaches into the fog through the fog above: a low sun
       // barely does; light scattered many times inside it comes out

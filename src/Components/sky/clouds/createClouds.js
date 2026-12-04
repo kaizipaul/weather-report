@@ -70,6 +70,7 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       uNight: { value: 0 },
       uHaze: { value: 1 },
       uFog: { value: 0 },
+      uRain: { value: 0 },
       uFrame: { value: 0 },
       uSteps: { value: steps },
     },

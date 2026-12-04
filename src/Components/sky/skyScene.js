@@ -848,6 +848,7 @@ export default function createSky(canvas, {
       c.uNight.value = 1 - now.day;
       c.uHaze.value = haze;
       c.uFog.value = now.fog;
+      c.uRain.value = now.rain;
       // the fog layer's optical depth toward the sun (see fogMarch in
       // clouds/shaders.js: 3/km × fog at the ground, 300 m deep, the eye
       // 200 m up), for the sun's disk seen through it

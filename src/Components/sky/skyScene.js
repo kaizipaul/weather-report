@@ -19,7 +19,7 @@ import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosp
 import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
-import createClouds from './clouds/createClouds';
+import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
@@ -51,7 +51,8 @@ const SKY_FRAGMENT = /* glsl */`
   #ifdef PHYSICAL
   ${ATMOSPHERE_COMMON}
   ${SKYVIEW_LOOKUP}
-  uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure, tLight, tClouds;
+  uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure, tLight, tClouds, tSunMask;
+  uniform float uMaskR;
   uniform sampler2D tStars, tMoon, tMoonHeight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
@@ -124,6 +125,18 @@ const SKY_FRAGMENT = /* glsl */`
     return c * (1.0 - 0.22 * smoothstep(0.35, 0.95, v));
   }
 
+  #ifdef PHYSICAL
+  // how much cloud the sun's light gets past at a screen point: the sharp
+  // close-up near the sun, the main cloud texture beyond it. Hardened, so
+  // the stripes cast from it have edges
+  float sunOcc(vec2 at, vec2 sunUv, float aspect) {
+    float a = texture2D(tClouds, at).a;
+    vec2 o = (at - sunUv) * vec2(aspect, 1.0) / (2.0 * uMaskR) + 0.5;
+    float e = max(abs(o.x - 0.5), abs(o.y - 0.5));
+    if (e < 0.5) a = mix(texture2D(tSunMask, o).r, a, smoothstep(0.42, 0.5, e));
+    return smoothstep(0.25, 0.75, a);
+  }
+  #endif
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes;
     float aspect = uRes.x / uRes.y;
@@ -391,7 +404,7 @@ const SKY_FRAGMENT = /* glsl */`
         at += stepUv;
         float r = length((at - sunUv) * vec2(aspect, 1.0));
         float src = exp(-r * 4.0);
-        lit += smoothstep(0.25, 0.75, texture2D(tClouds, at).a) * src;
+        lit += sunOcc(at, sunUv, aspect) * src;
         open += src;
       }
       float ratio = lit / max(open, 1e-4);
@@ -401,7 +414,7 @@ const SKY_FRAGMENT = /* glsl */`
       float m = 0.0;
       for (int k = 0; k < 8; k++) {
         float a = float(k) * 0.785398;
-        m += smoothstep(0.25, 0.75, texture2D(tClouds, sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08).a);
+        m += sunOcc(sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08, sunUv, aspect);
       }
       m /= 8.0;
       float broken = smoothstep(0.0, 0.4, 4.0 * m * (1.0 - m));
@@ -712,6 +725,8 @@ export default function createSky(canvas, {
       tExposure: { value: atmosphere?.textures.exposure ?? null },
       tLight: { value: atmosphere?.textures.light ?? null },
       tClouds: { value: null },
+      tSunMask: { value: null },
+      uMaskR: { value: MASK_RADIUS },
       tStars: { value: stars?.texture ?? null },
       tMoon: { value: moonMaps?.color ?? null },
       tMoonHeight: { value: moonMaps?.height ?? null },
@@ -989,6 +1004,15 @@ export default function createSky(canvas, {
       // a lightning flash changes the clouds faster than history can follow
       const flash = clouds.uniforms.uFlash.value > 0.01;
       u.tClouds.value = clouds.render(flash ? 0.8 : 0.25);
+      // the sun close-up, for the stripes: only with cloud about and the
+      // sun up, on screen or near it
+      const aspect = view.toP(view.fwd)[0] * 2;
+      const sx = u.uSunP.value.x / aspect;
+      const sy = u.uSunP.value.y;
+      const near = sx > -0.6 && sx < 1.6 && sy < 1.8; // (as the shader's test)
+      if (clouds.uniforms.uCover.value > 0.05 && u.uSunDir.value.y > -0.03 && near) {
+        u.tSunMask.value = clouds.renderMask(sx, sy, aspect);
+      }
     }
     renderer.setRenderTarget(post ? post.hdr : skyTarget);
     renderer.render(back, flat);

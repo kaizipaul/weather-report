@@ -3,14 +3,19 @@ import {
   Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
 } from 'three';
 import createCloudNoise from './noise';
-import { CLOUD_FRAGMENT, CLOUD_VERTEX, RESOLVE_FRAGMENT } from './shaders';
+import {
+  CLOUD_FRAGMENT, CLOUD_VERTEX, RESOLVE_FRAGMENT, SUNMASK_FRAGMENT,
+} from './shaders';
 
 // how finely the clouds are marched, per quality tier (and the share of the
 // sky texture's resolution they render at)
 export const CLOUD_TIERS = {
-  mid: { steps: 56, scale: 0.5 },
-  high: { steps: 96, scale: 0.75 },
+  mid: { steps: 56, scale: 0.5, mask: 256 },
+  high: { steps: 96, scale: 0.75, mask: 384 },
 };
+
+// the sun close-up's half-width, in screen heights
+export const MASK_RADIUS = 0.22;
 
 const target = () => new WebGLRenderTarget(1, 1, {
   type: HalfFloatType,
@@ -28,7 +33,7 @@ const target = () => new WebGLRenderTarget(1, 1, {
  * setSize, render(blend), reset, dispose }.
  */
 export default function createClouds(renderer, { view, light, tier = 'mid' }) {
-  const { steps, scale } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
+  const { steps, scale, mask: maskSize } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const noise = createCloudNoise(renderer);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new Mesh(new PlaneGeometry(2, 2));
@@ -67,6 +72,24 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       uFog: { value: 0 },
       uFrame: { value: 0 },
       uSteps: { value: steps },
+    },
+  });
+  // the sun close-up: a small, sharp window of cloud round the sun, for
+  // the crepuscular stripes (see SUNMASK_FRAGMENT)
+  const maskTarget = target();
+  maskTarget.setSize(maskSize, maskSize);
+  const sunMask = new ShaderMaterial({
+    vertexShader: CLOUD_VERTEX,
+    fragmentShader: SUNMASK_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: {
+      ...march.uniforms,
+      uRes: { value: new Vector2(maskSize, maskSize) },
+      uMaskC: { value: new Vector2() },
+      uMaskR: { value: MASK_RADIUS },
+      uAspect: { value: 1 },
     },
   });
   const resolve = new ShaderMaterial({
@@ -120,10 +143,21 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       renderer.setRenderTarget(prev);
       return history.texture;
     },
+    // the sun close-up round screen point (x, y) (0–1), at this aspect
+    get mask() { return maskTarget.texture; },
+    renderMask(x, y, aspect) {
+      const prev = renderer.getRenderTarget();
+      sunMask.uniforms.uMaskC.value.set(x, y);
+      sunMask.uniforms.uAspect.value = aspect;
+      draw(sunMask, maskTarget);
+      renderer.setRenderTarget(prev);
+      return maskTarget.texture;
+    },
     reset() { fresh = true; },
     dispose() {
-      [current, history, resolved, noise.shape, noise.detail].forEach((t) => t.dispose());
-      [march, resolve].forEach((m) => m.dispose());
+      [current, history, resolved, maskTarget, noise.shape, noise.detail]
+        .forEach((t) => t.dispose());
+      [march, resolve, sunMask].forEach((m) => m.dispose());
       quad.geometry.dispose();
     },
   };

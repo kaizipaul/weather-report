@@ -19,7 +19,9 @@ export const CLOUD_VERTEX = /* glsl */`
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-export const CLOUD_FRAGMENT = /* glsl */`
+// shared by the march and the sun close-up: the uniforms, the cloud's
+// shape, its light, the air in front
+const CLOUD_COMMON = /* glsl */`
   precision highp float;
   precision highp sampler3D;
   ${ATMOSPHERE_COMMON}
@@ -225,6 +227,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
     return vec4(scat, T);
   }
 
+`;
+
+export const CLOUD_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
   void main() {
@@ -368,6 +374,39 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // the fog and shafts lie in front of the clouds; the shafts' shadows
     // only darken open sky (a cloud's own haze is already in its shadow)
     gl_FragColor = vec4(fog.rgb + fog.a * scat, fog.a * T * (1.0 - dim));
+  }
+`;
+
+export const SUNMASK_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
+  // ---- the sun close-up: just how much cloud stands in front of each
+  // point of a small window round the sun, sharp (full detail, no
+  // jitter, no history) for the crepuscular stripes to be cast from ----
+  uniform vec2 uMaskC;
+  uniform float uMaskR, uAspect;
+  void main() {
+    vec2 o = (gl_FragCoord.xy / uRes - 0.5) * 2.0 * uMaskR;
+    vec2 suv = uMaskC + vec2(o.x / uAspect, o.y);
+    vec2 ndc = suv * 2.0 - 1.0;
+    vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
+    gl_FragColor = vec4(1.0);
+    if (uCover < 0.01 || dir.y < 0.0) return;
+    float t0 = raySphere(VIEW_POS, dir, GROUND_R + BASE - 0.5);
+    float t1 = raySphere(VIEW_POS, dir, GROUND_R + TOP);
+    if (t0 < 0.0 || t0 > MAX_DIST) return;
+    // (near clouds only: far ones are haze, and too small to cast stripes)
+    t1 = min(t1, t0 + 25.0);
+    const int N = 64;
+    float dt = (t1 - t0) / float(N);
+    float od = 0.0;
+    for (int i = 0; i < N; i++) {
+      vec3 pos = VIEW_POS + dir * (t0 + (float(i) + 0.5) * dt);
+      float h = length(pos) - GROUND_R;
+      od += density(vec3(pos.x, 0.0, pos.z), h, false) * dt;
+      if (od * SIGMA > 8.0) break;
+    }
+    float T = exp(-od * SIGMA * mix(1.0, 2.2, uDark));
+    gl_FragColor = vec4(T, T, T, 1.0);
   }
 `;
 

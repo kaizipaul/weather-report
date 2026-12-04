@@ -13,6 +13,7 @@ import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import { autoTier, useAutoTier } from './quality';
 import { useSkyScrub } from './skyScrub';
 import { LAND_KINDS } from './land/landKind';
+import { GENERA, genusLook } from './clouds/genus';
 import { skyPerf } from './perf/perfStore';
 import { rectsKey, textRects } from './uiRects';
 import {
@@ -32,6 +33,7 @@ import './skyRim.css';
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
+//   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -53,6 +55,7 @@ const debug = (() => {
     dew: num('dew'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
+    clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
   };
 })();
 
@@ -243,8 +246,12 @@ const Sky = () => {
     ? [wind.mean, wind.gust, wind.side, wind.along, wind.cloud].map((v) => v.toFixed(2)).join()
     : '';
   // the lab's own look (cover, rain, ...) over the condition's
-  const look = lookOverrides(lab.set);
+  // (a chosen kind of cloud comes with its own cover, below any slider)
+  const genus = lab.set.genus ?? debug.clouds;
+  const look = { ...genusLook(genus), ...lookOverrides(lab.set) };
   const lookKey = JSON.stringify(look);
+  const hour = minutes(weather?.localTime);
+  const hourKey = hour === null ? '' : String(Math.floor(hour / 30) / 2);
   useEffect(() => {
     if (!ready || code === undefined) return;
     const [day, glow, height, rising, elev, morning] = sunKey ? sunKey.split(',').map(Number) : [];
@@ -257,10 +264,13 @@ const Sky = () => {
     // another city) eases gently
     skyRef.current?.follow(following);
     skyRef.current?.set({
-      ...skyFor(code, isDay), ...timed, ...drift, ...JSON.parse(lookKey),
+      ...skyFor(code, isDay, hourKey === '' ? undefined : Number(hourKey)),
+      ...timed,
+      ...drift,
+      ...JSON.parse(lookKey),
     }, !shown.current);
     shown.current = true;
-  }, [ready, code, isDay, sunKey, windKey, lookKey, following]);
+  }, [ready, code, isDay, sunKey, windKey, lookKey, hourKey, following]);
 
   // the fog on the glass, from the air's humidity and temperature
   const fog = glassFog({

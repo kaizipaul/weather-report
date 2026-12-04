@@ -13,12 +13,13 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
+  Cloud, CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
 } from '../weatherState';
 import { skyFor } from '../skyParams';
+import { GENERA } from '../clouds/genus';
 import useSkyWeather from '../useSkyWeather';
 import { useAutoTier } from '../quality';
 import { useSkyPerf } from '../perf/perfStore';
@@ -230,6 +231,26 @@ const SkyLab = () => {
             {slider('temp', 'Temperature', city?.temperature ?? 15, -25, 45, 0.5, (x) => `${Math.round(x)}°C`)}
             {slider('humidity', 'Humidity', city?.humidity ?? 70, 5, 100, 1, (x) => `${Math.round(x)}%`)}
           </Group>
+
+          <section className="lab-group" aria-label="Cloud type">
+            <h3 className="eyebrow lab-group-title">
+              <Cloud aria-hidden="true" />
+              Cloud type
+            </h3>
+            <div className="lab-presets">
+              {[['weather', 'The weather\u2019s'], ...Object.entries(GENERA).map(([id, g]) => [id, g.label])].map(([id, label]) => (
+                <Button
+                  key={id}
+                  className="lab-chip"
+                  aria-pressed={(set.genus ?? 'weather') === id}
+                  onClick={() => skyLab.update({ genus: id === 'weather' ? null : id })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <p className="lab-note">The weather picks its own clouds by the hour: a morning mackerel sky, the afternoon&rsquo;s cumulus, cirrus at sunset.</p>
+          </section>
 
           <section className="lab-group" aria-label="Land">
             <h3 className="eyebrow lab-group-title">

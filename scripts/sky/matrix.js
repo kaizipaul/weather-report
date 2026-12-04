@@ -67,6 +67,17 @@ const CASES = {
   'moon-crescent-dar': 'lat=-6.8&weather=1000&time=19:30&moon=0.15',
   'moon-full-dar': 'lat=-6.8&weather=1000&time=22:00&moon=0.5',
   'moon-cloud': 'lat=-6.8&weather=1003&time=22:00&moon=0.5',
+  // each kind of cloud, at a moment it is seen (clouds/genus.js)
+  'genus-cu': 'lat=-6.8&weather=1003&time=14:00&clouds=cu',
+  'genus-sc': 'lat=50&weather=1006&time=15:00&clouds=sc',
+  'genus-st': 'lat=50&weather=1009&time=09:00&clouds=st',
+  'genus-ns': 'lat=50&weather=1189&time=12:00&clouds=ns',
+  'genus-cb': 'lat=-6.8&weather=1087&time=16:30&clouds=cb',
+  'genus-ac': 'lat=-6.8&weather=1003&time=08:30&clouds=ac',
+  'genus-as': 'lat=50&weather=1009&time=13:00&clouds=as',
+  'genus-ci': 'lat=-6.8&weather=1000&time=17:40&clouds=ci',
+  'genus-cc': 'lat=50&weather=1000&time=10:00&clouds=cc',
+  'genus-cs': 'lat=50&weather=1000&time=15:30&clouds=cs',
   // the land
   'land-sea-golden': 'lat=-6.8&land=sea&weather=1003&time=17:40&wind=12',
   'land-hills-golden': 'lat=-6.8&land=hills&weather=1003&time=17:40',

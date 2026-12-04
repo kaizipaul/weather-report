@@ -31,6 +31,10 @@ const CLOUD_COMMON = /* glsl */`
   uniform vec3 uCamFwd, uCamRight, uCamUp, uLightDir, uFlashPos;
   uniform vec2 uTan, uRes;
   uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain;
+  // the kind of cloud (clouds/genus.js): uFlat lays the low clouds out flat
+  // (0 heaped cumulus, ~0.6 stratocumulus, 1 stratus), the rest are how
+  // much there is of each thin high and mid layer
+  uniform float uFlat, uCi, uCc, uCs, uAc, uAs;
   uniform int uSteps;
   ${LAND_COMMON}
 
@@ -58,7 +62,10 @@ const CLOUD_COMMON = /* glsl */`
   // spreads over
   vec4 weatherAt(vec2 xz) {
     vec2 q = xz + windOffset().xz * 0.6;
-    float cells = texture(tShape, vec3(q / 38.0, 0.17)).g;
+    // (fair-weather cumulus come in cells a few km apart; decks and storms
+    // in broader masses)
+    float cellKm = mix(17.0, 38.0, max(uDark, uStorm));
+    float cells = texture(tShape, vec3(q / cellKm, 0.17)).g;
     float fine = texture(tShape, vec3(q / 13.0, 0.61)).r;
     float broad = texture(tShape, vec3(q / 90.0, 0.83)).g;
     float w = cells * 0.6 + fine * 0.25 + broad * 0.35 - 0.1;
@@ -69,7 +76,7 @@ const CLOUD_COMMON = /* glsl */`
     float clearing = smoothstep(9.0, 24.0, ahead + (broad - 0.5) * 12.0);
     // the tallest towers rise where the field peaks; in a storm they are
     // cumulonimbus, otherwise fair-weather cumulus
-    float tall = smoothstep(0.68, 0.84, w + broad * 0.1);
+    float tall = smoothstep(0.68, 0.84, w + broad * 0.1) * (1.0 - uFlat);
     coverage *= 1.0 - 0.95 * uStorm * clearing;
     return vec4(coverage, tall, broad, fine);
   }
@@ -85,12 +92,26 @@ const CLOUD_COMMON = /* glsl */`
     // ones loom dark; that contrast is a storm's drama)
     float deck = mix(0.5, 2.6, uDark * uDark) * mix(1.0, 0.15 + 1.7 * smoothstep(0.35, 0.95, wx.w), uDark);
     float tower = mix(1.6, 8.2, uStorm);
-    // the base sags and lifts in heavy weather (rolls, ragged lows)
-    float base0 = BASE + ((wx.w - 0.5) * 1.2 + (wx.z - 0.5) * 0.6) * uDark;
-    float top = base0 + mix(deck, tower, wx.y);
+    // the base sags and lifts in heavy weather (rolls, ragged lows); a
+    // stratus deck hangs lower, a few hundred metres up
+    float base0 = BASE + ((wx.w - 0.5) * 1.2 + (wx.z - 0.5) * 0.6) * uDark
+                - 0.45 * smoothstep(0.75, 1.0, uFlat);
+    // laid flat: a sheet a few hundred metres to a kilometre or so thick
+    float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat);
     float hf = (h - base0) / (top - base0);
-    // rounded bottoms are flat (the condensation level), tops domed
-    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, 0.7, hf);
+    // rounded bottoms are flat (the condensation level), tops domed (or
+    // flat too, under an inversion)
+    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, mix(0.7, 0.85, uFlat), hf);
+    // a deck closes up into a sheet, rolls (stratocumulus) or none (stratus)
+    // (stratocumulus keeps its gaps, in rolls lined up across the wind,
+    // a few km apart: only stratus closes them)
+    float sheet = smoothstep(0.7, 1.0, uFlat);
+    float sc = uFlat * (1.0 - sheet);
+    vec2 wq = pos.xz + windOffset().xz;
+    float across = dot(wq, normalize(vec2(0.35, -1.0)));
+    float roll = 0.5 + 0.5 * sin(across * 2.2 + wx.w * 5.0);
+    coverage *= mix(1.0, 0.45 + 0.75 * roll, sc);
+    coverage = mix(coverage, sat(coverage * 1.5 + 0.25), sheet * uCover);
     // the anvil: a thin, wide sheet the storm spreads out at the tropopause
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
                 * smoothstep(ANVIL_HI, ANVIL_HI - 0.8, h);
@@ -105,13 +126,16 @@ const CLOUD_COMMON = /* glsl */`
     float lowFbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
     float base = remap(s.r, lowFbm - 1.0, 1.0, 0.0, 1.0);
     // (never fully solid: even a closed deck keeps its lumps and rolls)
-    base = sat(remap(base, 1.0 - shapeAmt * 0.8, 1.0, 0.0, 1.0)) * shapeAmt;
+    base = sat(remap(base, 1.0 - shapeAmt * mix(mix(0.8, 0.65, sc), 0.95, sheet), 1.0, 0.0, 1.0)) * shapeAmt;
     if (base <= 0.0 || cheap) return base;
     // erode the edges: wispy near the base, billowing (inverted) higher up
+    // (a fair-weather cumulus is carved deepest: its cauliflower; a
+    // stratus barely, it is a smooth sheet)
     vec3 d = texture(tDetail, (sp + wind * 0.5) / 1.4).rgb;
     float dfbm = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
     float dmod = mix(dfbm, 1.0 - dfbm, sat(hf * 4.0));
-    return sat(remap(base, dmod * 0.4, 1.0, 0.0, 1.0));
+    float carve = mix(0.4, 0.55, (1.0 - uDark) * (1.0 - uFlat)) * mix(1.0, 0.45, sheet);
+    return sat(remap(base, dmod * carve, 1.0, 0.0, 1.0));
   }
 
   float hg(float c, float g) {
@@ -146,8 +170,10 @@ const CLOUD_COMMON = /* glsl */`
     if (uCover < 0.01) return 1.0;
     float ly = max(uLightDir.y, 0.02);
     float od = 0.0;
+    // (a stratus deck hangs lower and is thinner: look for it there)
+    float lo = BASE - 0.45 * smoothstep(0.75, 1.0, uFlat) + mix(0.3, 0.2, uFlat);
     for (int k = 0; k < 3; k++) {
-      float hs = BASE + 0.3 + float(k) * 1.0;
+      float hs = lo + float(k) * mix(1.0, 0.3, uFlat);
       float s = min((hs - h) / ly, 90.0);
       vec3 q = pos + uLightDir * s;
       // (the full shape: the cheap one, without the detail that erodes it,
@@ -270,6 +296,125 @@ const CLOUD_COMMON = /* glsl */`
     return vec4(scat, T);
   }
 
+  // ---- the high and mid clouds: thin sheets, each at one height, too thin
+  // to march through (as Nubis draws its cirrus): an optical depth at each
+  // spot, lit in one go. High (8.5 km, ice): cirrus, combed out along the
+  // jet stream into fibres and hooks; cirrocumulus, a fine ripple of tiny
+  // cloudlets; cirrostratus, a milky veil with a halo round the sun. Mid
+  // (4.5 km, water): altocumulus, rows of grey-shadowed cloudlets;
+  // altostratus, a grey sheet the sun shines through as through ground glass.
+  const float HIGH_KM = 8.5, MID_KM = 4.5;
+  vec2 windAxes(vec2 q) {
+    vec2 w = normalize(vec2(1.0, 0.35));
+    return vec2(dot(q, w), dot(q, vec2(-w.y, w.x)));
+  }
+  // (fine patterns fade to their mean far off, where a pixel spans many
+  // cloudlets: no shimmer at the horizon)
+  float highOd(vec2 xz, float far) {
+    // (the jet stream: high clouds race along faster than low ones)
+    vec2 q = xz + windOffset().xz * 2.5;
+    vec2 a = windAxes(q);
+    float patches = texture(tShape, vec3(q / 70.0, 0.91)).g;
+    float od = 0.0;
+    if (uCi > 0.005) {
+      // fibres: noise stretched 10:1 along the wind, bent by a slow warp
+      // into the hooks of mares' tails
+      float warp = texture(tShape, vec3(q / 28.0, 0.29)).r - 0.5;
+      float y = a.y + warp * 7.0;
+      // (soft noise and soft thresholds: the texture is coarse, and a hard
+      // cut shows its texels as blocks)
+      float band = texture(tShape, vec3(a.x / 45.0, y / 6.0, 0.53)).r;
+      float fib = texture(tDetail, vec3(a.x / 40.0, y / 2.2, 0.4)).r;
+      fib = mix(fib, 0.5, far);
+      // (sparse: a few streaks, in patches, with blue sky between)
+      float c = band * 0.8 + fib * 0.3 + patches * 0.5;
+      od += smoothstep(1.25 - uCi * 0.22, 1.45, c) * 0.6 * uCi;
+    }
+    if (uCc > 0.005) {
+      // a ripple of cloudlets 300-odd metres across, in patches
+      // (no smaller than a few pixels on a small screen, or they turn
+      // into a grid of texels; and smoothed away sooner with distance)
+      float cell = texture(tShape, vec3(a.x / 3.0, a.y / 2.6, 0.66)).g;
+      cell = mix(smoothstep(0.45, 0.85, cell), 0.3, smoothstep(12.0, 45.0, length(xz)));
+      float area = smoothstep(0.5 - uCc * 0.3, 0.75 - uCc * 0.2, patches);
+      od += cell * area * 0.8 * uCc;
+    }
+    if (uCs > 0.005) {
+      // a thin milky veil, faintly streaked
+      float streak = texture(tShape, vec3(a.x / 40.0, a.y / 4.0, 0.12)).g;
+      od += (0.22 + 0.2 * patches + 0.12 * streak) * uCs;
+    }
+    return od;
+  }
+  float midOd(vec2 xz, float far) {
+    vec2 q = xz + windOffset().xz * 1.6;
+    vec2 a = windAxes(q);
+    float patches = texture(tShape, vec3(q / 45.0, 0.41)).g;
+    float od = 0.0;
+    if (uAc > 0.005) {
+      // cloudlets about a kilometre across, lined up in rows across the wind
+      float cell = texture(tShape, vec3(a.x / 4.0, a.y / 5.0, 0.77)).g;
+      float rows = 0.5 + 0.5 * sin(a.x * 3.0 + patches * 6.0);
+      cell = cell * 0.88 + rows * 0.14;
+      cell = mix(smoothstep(0.5, 0.88, cell), 0.35, far);
+      float area = smoothstep(0.45 - uAc * 0.25, 0.7 - uAc * 0.15, patches);
+      od += cell * area * 4.0 * uAc;
+    }
+    if (uAs > 0.005) {
+      // a broad grey sheet, thicker and thinner in vast patches
+      float thick = texture(tShape, vec3(q / 25.0, 0.21)).r;
+      // (the sun shows through as through ground glass: a few optical
+      // depths, no more)
+      od += (0.9 + 1.2 * patches + 0.5 * thick) * uAs;
+    }
+    return od;
+  }
+  // a sheet's light, as seen from below: sunlight scattered (ice is very
+  // forward-scattering) and diffused through it, and the sky's light
+  vec4 sheetLight(float od, float g, vec3 E, vec3 amb, float cosT) {
+    if (od < 1e-4) return vec4(0.0, 0.0, 0.0, 1.0);
+    float T = exp(-od);
+    float ly = max(uLightDir.y, 0.05);
+    float ph = mix(hg(cosT, -0.15), hg(cosT, g), 0.7);
+    // (the sun's direct share fades in a thick sheet; the thick middle of
+    // a cloudlet goes grey, its thin edge shines)
+    vec3 S = E * (ph * exp(-od * 0.6) + ly / PI * 0.6 / (1.0 + od * 0.25))
+           + amb * mix(1.0, 0.65, sat(od / 4.0));
+    return vec4(S * (1.0 - T), T);
+  }
+  // both layers along a ray (rgb light, a what gets through); the high one
+  // behind the mid one
+  vec4 sheets(vec3 dir, vec3 E, vec3 amb, vec3 hazeCol, float cosT) {
+    vec4 outv = vec4(0.0, 0.0, 0.0, 1.0);
+    if (uCi + uCc + uCs + uAc + uAs < 0.01 || dir.y < 0.0) return outv;
+    for (int k = 0; k < 2; k++) {
+      bool high = k == 0;
+      float t = raySphere(VIEW_POS, dir, GROUND_R + (high ? HIGH_KM : MID_KM));
+      if (t <= 0.0) continue;
+      vec3 pos = VIEW_POS + dir * t;
+      float far = smoothstep(25.0, 90.0, t);
+      float od = high ? highOd(pos.xz, far) : midOd(pos.xz, far);
+      // (a veil's forward glow is wide and soft: small plates, mixed)
+      vec4 L = sheetLight(od, high ? mix(0.85, 0.6, uCs) : 0.7, E, amb, cosT);
+      if (high && uCs > 0.005) {
+        // the 22° halo: sunlight refracted through the veil's ice
+        // prisms, red inside, whiter outside
+        float ang = acos(clamp(cosT, -1.0, 1.0));
+        float x = (ang - 0.384) / 0.02;
+        vec3 ring = vec3(exp(-x * x * 1.6), exp(-(x - 0.4) * (x - 0.4)), exp(-(x - 0.9) * (x - 0.9)) * 0.9);
+        L.rgb += E * ring * 0.12 * uCs * (1.0 - L.a);
+      }
+      // sinking into the haze far off, and gone before the horizon
+      float fade = exp(-t * 0.006 * uHaze);
+      L.rgb = L.rgb * fade + hazeCol * (1.0 - L.a) * (1.0 - fade);
+      float edge = smoothstep(160.0, 70.0, t);
+      L = mix(vec4(0.0, 0.0, 0.0, 1.0), L, edge);
+      // (the mid layer lies in front of the high one)
+      outv = vec4(L.rgb + L.a * outv.rgb, L.a * outv.a);
+    }
+    return outv;
+  }
+
 `;
 
 export const CLOUD_FRAGMENT = /* glsl */`
@@ -311,7 +456,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float dim;
     vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim);
     vec4 air = vec4(fog.rgb, fog.a * (1.0 - dim));
-    if (uCover < 0.01 || landA > 0.999) { gl_FragColor = air; return; }
+    if (landA > 0.999 || (uCover < 0.01 && uCi + uCc + uCs + uAc + uAs < 0.01)) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the
     // sea): reflect the clouds the same way
     // (over land there is no mirror: a texel the skyline crosses looks just
@@ -327,7 +472,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
 
     float t0 = raySphere(VIEW_POS, dir, GROUND_R + BASE - 0.5);
     float t1 = raySphere(VIEW_POS, dir, GROUND_R + TOP);
-    if (t0 < 0.0 || t0 > MAX_DIST) { gl_FragColor = air; return; }
+    // (no low cloud, or none in reach: the march is skipped, the thin high
+    // and mid sheets are still drawn)
+    bool lowCloud = uCover >= 0.01 && t0 >= 0.0 && t0 <= MAX_DIST;
+    if (!lowCloud) t0 = max(t0, 0.0);
     // rays near the horizon run through the layer almost level: give them
     // further to go (in bigger steps; it is all haze out there)
     t1 = min(t1, t0 + mix(70.0, 22.0, sat(dir.y * 8.0)));
@@ -339,6 +487,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     vec3 flashCol = vec3(0.75, 0.82, 1.0) * uFlash;
 
     float cosT = dot(dir, uLightDir);
+    vec3 hazeCol = horizon * shadow + CITY_GLOW * 3.2e-3 * uNight * (0.5 + uCover);
     float steps = float(uSteps);
     float dt = (t1 - t0) / steps;
     // a different start each frame (IGN, moved per frame as Jimenez does):
@@ -354,7 +503,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float fineDt = dt * 0.25;
     int fineLeft = -1;   // -1: not in cloud yet
     for (int i = 0; i < 200; i++) {
-      if (i >= uSteps + 24 || T < 0.003 || t > t1) break;
+      if (!lowCloud || i >= uSteps + 24 || T < 0.003 || t > t1) break;
       vec3 pos = VIEW_POS + dir * t;
       float h = length(pos) - GROUND_R;
       // flat-earth coordinates for the noise: the planet's curve only
@@ -393,7 +542,9 @@ export const CLOUD_FRAGMENT = /* glsl */`
         // (the light march's depth stands in for it): thin spots glow,
         // thick ones go dark, which is what gives a storm's base its relief
         float through = 1.0 / (1.0 + od * 0.08);
-        vec3 amb = mix(ground, (zenith + airglow) * mix(1.0, through, 0.85), sat(hf * 2.0 + 0.2))
+        // (a fair-weather cloud's shadowed side is lit by the blue sky
+        // around it, and reads blue: the photographs' look)
+        vec3 amb = mix(ground, (zenith * mix(1.35, 1.0, uDark) + airglow) * mix(1.0, through, 0.85), sat(hf * 2.0 + 0.2))
                  * mix(1.0, 0.6, uDark * (1.0 - hf));
         vec3 S = E * sun + amb;
         // lightning: a point of light inside the tower, spread wide by
@@ -426,12 +577,17 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // (that haze is in the storm's shadow too, so it barely glows)
     // (at night it is the city's glow that lights it, brightest low down:
     // the far cloud base over a town glows instead of sinking into black)
-    vec3 hazeCol = horizon * shadow + CITY_GLOW * 3.2e-3 * uNight * (0.5 + uCover);
     scat = scat * fade + hazeCol * (1.0 - T) * (1.0 - fade);
     // the shell ends at MAX_DIST: fade what is left there into the sky
-    float edge = smoothstep(MAX_DIST, MAX_DIST * 0.6, t0);
+    float edge = lowCloud ? smoothstep(MAX_DIST, MAX_DIST * 0.6, t0) : 0.0;
     T = mix(1.0, T, edge);
-    scat *= edge * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
+    scat *= edge;
+    // the thin high and mid sheets, behind the low clouds
+    // (lit by the sky above them: deeper blue than the horizon)
+    vec4 sh = sheets(dir, E, zenith * 1.1 + airglow, hazeCol, cosT);
+    scat += T * sh.rgb;
+    T *= sh.a;
+    scat *= mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
     // the fog and shafts lie in front of the clouds; the shafts' shadows
     // only darken open sky (a cloud's own haze is already in its shadow)
     // the sea mirrors the clouds only as much as water reflects at that

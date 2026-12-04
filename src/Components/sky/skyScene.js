@@ -931,6 +931,12 @@ export default function createSky(canvas, {
       c.uCover.value = now.cover;
       c.uDark.value = now.dark;
       c.uStorm.value = now.storm;
+      c.uFlat.value = now.flat;
+      c.uCi.value = now.ci;
+      c.uCc.value = now.cc;
+      c.uCs.value = now.cs;
+      c.uAc.value = now.ac;
+      c.uAs.value = now.as;
       c.uWind.value = now.wind;
       c.uNight.value = 1 - now.day;
       c.uHaze.value = haze;

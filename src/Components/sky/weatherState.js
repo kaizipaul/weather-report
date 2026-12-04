@@ -13,6 +13,8 @@ import { useSyncExternalStore } from 'react';
 //   moon      its phase, 0 new, 0.5 full
 //   tier      'auto' | 'low' | 'mid' | 'high'
 //   land      'sea' | 'hills' | 'plain' (else the city's own)
+//   genus     one kind of cloud: 'cu' | 'sc' | ... (clouds/genus.js), else
+//             the weather's own
 
 export const LOOK_KEYS = ['cover', 'dark', 'rain', 'snow', 'fog', 'storm'];
 
@@ -69,7 +71,7 @@ export const skyLab = {
     const p = PRESETS.find((x) => x.id === id);
     if (!p) return;
     // (and the land)
-    const keep = Object.fromEntries(['tier', 'land'].filter((k) => state.set[k]).map((k) => [k, state.set[k]]));
+    const keep = Object.fromEntries(['tier', 'land', 'genus'].filter((k) => state.set[k]).map((k) => [k, state.set[k]]));
     state = { ...state, preset: id, set: { ...keep, ...p.set } };
     emit();
   },

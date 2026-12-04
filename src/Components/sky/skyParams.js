@@ -5,6 +5,9 @@
 //   fog    how thick the mist is            storm  how often lightning strikes
 //   wind   how fast the clouds drift        day    daylight (1) or night (0)
 // (and elev, the sun's elevation in radians, which can go below 0)
+// and the kind of cloud (clouds/genus.js): flat, ci, cc, cs, ac, as
+import { genusFor } from './clouds/genus';
+
 const KEYS = ['cover', 'dark', 'rain', 'snow', 'fog', 'storm', 'wind'];
 
 /* eslint-disable no-multi-spaces, array-bracket-spacing */
@@ -34,11 +37,13 @@ const LOOKS = [
 // anything unknown gets a plain grey sky
 const GREY = [null, 0.7, 0.25, 0, 0, 0, 0, 0.3];
 
-export const skyFor = (code, isDay = true) => {
+// (hour: the local time, which picks the moment's clouds)
+export const skyFor = (code, isDay = true, hour = undefined) => {
   const [, ...values] = LOOKS.find(([codes]) => codes.includes(code)) || GREY;
   const sky = Object.fromEntries(KEYS.map((key, i) => [key, values[i]]));
   return {
     ...sky,
+    ...genusFor(code, hour),
     day: isDay ? 1 : 0,
     glow: 0,
     height: isDay ? 0.8 : 0,

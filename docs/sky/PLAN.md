@@ -231,3 +231,24 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 - **Frost:** the glass's blur follows the sky's measured brightness: 16 px in full day to 26 px at night (`frostFor`, `--frost-blur`).
 - **Drops keep off text:** the page's cards, panels and headings (with a 12 px margin for text straight on the sky) are drawn small and soft into a mask (`uiRects.js`, `glass.setUi`). Under it the bigger drops and the runners fade to faint specks; they fade rather than thin, so no drop is cut in half.
 - The UI SDK's components already take the sky's tint: their tokens (`--ui-background`, `--ui-muted`) point at our tinted surfaces.
+
+## 12. The ten kinds of cloud
+
+`clouds/genus.js` names the WMO genera and picks which a weather brings, by
+the hour (`genusFor`): a clear day's few cirrus; partly cloudy as a morning
+altocumulus "mackerel sky", afternoon cumulus, cirrus by sunset; cloudy as
+stratocumulus; overcast as morning stratus, else altostratus over a broken
+deck; mist and drizzle from stratus; rain and snow from nimbostratus; a
+coming front as a cirrostratus veil (with the 22° halo) thickening into
+altostratus; a storm as cumulonimbus with its anvil's cirrus.
+
+- **Low clouds** stay in the volume march; `flat` lays them out: heaped
+  cumulus (deeply carved cauliflower, cells a few km apart, shadows lit
+  blue by the sky as in the reference photos), stratocumulus rolls across
+  the wind, a smooth, lower stratus sheet.
+- **High and mid clouds** are thin sheets at 8.5 and 4.5 km (`sheets()` in
+  `clouds/shaders.js`): an optical depth per spot, lit in one go, behind the
+  low clouds. Fine patterns fade to their mean far off (no shimmer), and
+  stay several pixels wide on small screens.
+- Pick one in the Sky lab ("Cloud type") or with `?clouds=cu|sc|st|ns|cb|ac|as|ci|cc|cs`;
+  the matrix has a `genus-*` frame for each.

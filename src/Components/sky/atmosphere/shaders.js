@@ -22,7 +22,7 @@
 export const ATMOSPHERE_COMMON = /* glsl */`
   // a city's light reflected off cloud and haze at night: today mostly
   // white LEDs with some old sodium amber, a pale peach overall
-  const vec3 CITY_GLOW = vec3(0.86, 0.79, 0.76);
+  const vec3 CITY_GLOW = vec3(0.8, 0.79, 0.8);
 
   #define PI 3.14159265358979
   const float GROUND_R = 6360.0;

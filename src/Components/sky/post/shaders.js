@@ -156,6 +156,35 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
   }
 `;
 
+// The film style (skyStyle.js): the grain and the matte print of the
+// reference photographs. Grain cells a little over a CSS pixel across, in
+// two sizes (fine grain and its clumps), each colour layer a little apart,
+// as film's three emulsions are; strongest in the mid-tones, still clear
+// in a bright sky; a new pattern each frame drawn (uFilmSeed), as film
+// moves through the gate. And the print: blacks lifted, whites softened.
+export const FILM_GLSL = /* glsl */`
+  uniform float uFilm, uFilmSeed, uFilmPx;
+  float filmHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  vec3 film(vec3 c, vec2 frag) {
+    if (uFilm <= 0.0) return c;
+    vec2 p = floor(frag / uFilmPx) + uFilmSeed * vec2(37.1, 17.3);
+    vec2 pc = floor(frag / (uFilmPx * 2.3)) + uFilmSeed * vec2(11.7, 53.9);
+    // (two hashes summed: a softer, bell-shaped spread than one)
+    float fine = filmHash(p) + filmHash(p + 71.3) - 1.0;
+    float clump = filmHash(pc) - 0.5;
+    vec3 dye = vec3(filmHash(p + 3.1), filmHash(p + 7.7), filmHash(p + 1.3)) - 0.5;
+    vec3 n = vec3(fine * 0.75 + clump * 0.6) + dye * 0.3;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float amt = 0.05 + 0.07 * (1.0 - abs(l * 2.0 - 1.0));
+    c += n * amt * uFilm;
+    return mix(c, c * 0.93 + vec3(0.035, 0.038, 0.045), uFilm);
+  }
+`;
+
 // Interleaved gradient noise (Jimenez 2014): a cheap, well-spread pattern,
 // close to blue noise, with no texture. Fixed to the screen (not animated),
 // so it can't crawl.
@@ -164,6 +193,7 @@ export const FINAL_FRAGMENT = /* glsl */`
   uniform sampler2D tSky;
   uniform float uGrain;
   varying vec2 vUv;
+  ${FILM_GLSL}
 
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
@@ -173,6 +203,7 @@ export const FINAL_FRAGMENT = /* glsl */`
     // a fine film grain, strongest in the mid-tones, as on film
     float mid = 1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0);
     c += (n - 0.5) * uGrain * mid;
+    c = film(c, gl_FragCoord.xy);
     // and a dither below one 8-bit step, which is what stops gradients banding
     c += (ign(gl_FragCoord.yx + 17.0) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);

@@ -78,6 +78,9 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
   const final = material(FINAL_FRAGMENT, {
     tSky: { value: display.texture },
     uGrain: { value: 0.012 },
+    uFilm: { value: 0 },
+    uFilmSeed: { value: 0 },
+    uFilmPx: { value: 1 },
   }, { blending: NoBlending });
 
   let luts = null;
@@ -98,6 +101,7 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     hdr,
     display,
     uniforms: composite.uniforms,
+    film: final.uniforms,
     setSize(w, h) {
       hdr.setSize(w, h);
       display.setSize(w, h);

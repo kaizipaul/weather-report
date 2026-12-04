@@ -252,3 +252,12 @@ altostratus; a storm as cumulonimbus with its anvil's cirrus.
   stay several pixels wide on small screens.
 - Pick one in the Sky lab ("Cloud type") or with `?clouds=cu|sc|st|ns|cb|ac|as|ci|cc|cs`;
   the matrix has a `genus-*` frame for each.
+
+## 13. The film style
+
+An optional print style (`skyStyle.js`, the ⋯ menu's "Film grain", or
+`?style=film`): the reference photographs' grain, in two sizes with a
+little colour between the layers, a new pattern each frame drawn (still
+under reduced motion), over a matte print with lifted blacks
+(`FILM_GLSL` in `post/shaders.js`, on both the physical and painted paths).
+Kept on the device; clean by default.

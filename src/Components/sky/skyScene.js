@@ -20,6 +20,7 @@ import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosp
 import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
+import { FILM_GLSL } from './post/shaders';
 import { createFrameWatch } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
@@ -659,6 +660,7 @@ const BLIT_FRAGMENT = /* glsl */`
   precision mediump float;
   uniform sampler2D tSky;
   varying vec2 vUv;
+  ${FILM_GLSL}
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -667,7 +669,7 @@ const BLIT_FRAGMENT = /* glsl */`
   void main() {
     vec3 col = texture2D(tSky, vUv).rgb;
     col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(film(col, gl_FragCoord.xy), 1.0);
   }
 `;
 
@@ -843,8 +845,19 @@ export default function createSky(canvas, {
     fragmentShader: BLIT_FRAGMENT,
     depthTest: false,
     depthWrite: false,
-    uniforms: { tSky: { value: skyTarget.texture } },
+    uniforms: {
+      tSky: { value: skyTarget.texture },
+      uFilm: { value: 0 },
+      uFilmSeed: { value: 0 },
+      uFilmPx: { value: 1 },
+    },
   });
+  // the film style's uniforms, wherever the sky meets the screen
+  const filmUniforms = () => (post ? post.film : blit.uniforms);
+  // (its grain moves with each frame drawn, unless the sky is still or
+  // motion is reduced)
+  const calm = typeof window !== 'undefined' && window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)');
   const screen = new Scene();
   screen.add(new Mesh(new PlaneGeometry(2, 2), blit));
 
@@ -1175,6 +1188,10 @@ export default function createSky(canvas, {
   // the finished sky on screen
   const present = () => {
     mark('present');
+    const f = filmUniforms();
+    if (f.uFilm.value > 0 && !still && !(calm && calm.matches)) {
+      f.uFilmSeed.value = (f.uFilmSeed.value + 1) % 97;
+    }
     renderer.clear();
     if (post) post.present();
     else renderer.render(screen, flat);
@@ -1298,6 +1315,13 @@ export default function createSky(canvas, {
     },
     // the land under the sky: kind 'sea' | 'hills' | 'plain' (landKind.js),
     // and a seed for which hills
+    // the film style (skyStyle.js): 0 clean, 1 film grain
+    setFilm(amount) {
+      const f = filmUniforms();
+      f.uFilm.value = amount;
+      // (grain a little over a CSS pixel, at any screen sharpness)
+      f.uFilmPx.value = 1.25 * Math.min(window.devicePixelRatio || 1, 2);
+    },
     setLand({ kind, seed = 0 }, instant = false) {
       landTo.land = kind === 'sea' ? 0 : 1;
       landTo.hills = kind === 'hills' ? 1 : 0;

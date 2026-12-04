@@ -2,19 +2,21 @@ import './navbar.css';
 import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
+  Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuItemIndicator, MenuSeparator, MenuTrigger,
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Star, Sun,
+  Check, CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import { skyLab } from '../sky/weatherState';
+import { skyStyle, useSkyStyle } from '../sky/skyStyle';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
   const isDark = resolved === 'dark';
+  const style = useSkyStyle();
 
   const toggleTheme = (event) => {
     const next = isDark ? 'light' : 'dark';
@@ -69,6 +71,16 @@ const NavBar = () => {
                 <FlaskConical aria-hidden="true" />
                 Sky lab
               </MenuItem>
+              <MenuCheckboxItem
+                value="film"
+                checked={style === 'film'}
+                onCheckedChange={(on) => skyStyle.set(on ? 'film' : 'clean')}
+              >
+                <MenuItemIndicator keepMounted>
+                  <Check aria-hidden="true" />
+                </MenuItemIndicator>
+                Film grain
+              </MenuCheckboxItem>
               <MenuSeparator />
               <MenuItem
                 render={(

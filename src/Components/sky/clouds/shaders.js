@@ -142,13 +142,15 @@ export const CLOUD_FRAGMENT = /* glsl */`
     if (uCover < 0.01) return 1.0;
     float ly = max(uLightDir.y, 0.02);
     float od = 0.0;
-    for (int k = 0; k < 4; k++) {
-      float hs = BASE + 0.25 + float(k) * 1.1;
+    for (int k = 0; k < 3; k++) {
+      float hs = BASE + 0.3 + float(k) * 1.0;
       float s = min((hs - h) / ly, 90.0);
       vec3 q = pos + uLightDir * s;
-      od += density(vec3(q.x, 0.0, q.z), hs, true) * 1.1;
+      // (the full shape: the cheap one, without the detail that erodes it,
+      // leaves a thin film everywhere, which would shadow all the air)
+      od += smoothstep(0.02, 0.2, density(vec3(q.x, 0.0, q.z), hs, false));
     }
-    return exp(-od * SIGMA * 0.25);
+    return exp(-od * 3.0);
   }
 
   // the air below the clouds, marched toward them: ground fog (thick in

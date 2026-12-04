@@ -3,48 +3,34 @@ import {
   PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, WebGLRenderTarget,
 } from 'three';
 
-// Rain on the glass: the screen is a window. Condensation fogs it (how
-// heavily follows the air's humidity and temperature, see glassFog.js),
-// so the world behind is soft, pale and grey. Beads of several sizes land,
-// sit and slowly evaporate, each clearing a little ring of fog round it;
-// bigger drops run down in stop-start jerks, wiping a clear track through
-// the fog that stays beaded with droplets. Every drop is a lens: a sharp,
-// flipped, magnified view of the world behind, a thin dark rim where the
-// light bends away, a focused bright crescent low inside it and a pin of
-// light from the sky above. Drawn last, at full resolution; procedural
-// (hashed cells), nothing stored.
+// Rain on a window, seen from the room. The screen is the glass: rain sits
+// on its outer face, condensation (when the air is close to its dew point,
+// see glassFog.js) mists its inner face, nearer to us. So the drops are
+// seen through the mist: softened and veiled by it, never clearing it.
+//
+// Drops are sized in CSS pixels, as real ones are a fixed size, so a
+// bigger window holds more of them rather than bigger ones: many small
+// beads, fewer large, and the odd runner sliding down in stop-start jerks,
+// leaving a trail of droplets. Every drop is a lens lit from behind: a
+// sharp, flipped, magnified view of the world outside, a thin dark contact
+// line where it wets the glass, darker sides where the light bends away,
+// and the bright sky focused into a crescent along its lower edge. The
+// room's light catches it only faintly. Drawn last, at full resolution;
+// procedural (hashed cells), nothing stored. The soft parts (the blurred
+// world and the night city's bokeh in the mist) are drawn at an eighth of
+// the resolution.
+
+// drops are sized against this many CSS pixels of screen height (a phone's
+// height: there they look as they always did; taller screens hold more)
+const REF_PX = 820;
 
 const VERTEX = /* glsl */`
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `;
 
-// the world behind, softened as fogged glass shows it (a small, blurred
-// copy of the sky, scaled up smoothly)
-const BLUR_FRAGMENT = /* glsl */`
-  precision highp float;
-  uniform sampler2D tSky;
-  uniform vec2 uTexel;
-  varying vec2 vUv;
-  void main() {
-    vec3 c = vec3(0.0);
-    float w = 0.0;
-    for (int y = -3; y <= 3; y++)
-    for (int x = -3; x <= 3; x++) {
-      float k = exp(-float(x * x + y * y) / 6.0);
-      c += texture2D(tSky, vUv + vec2(x, y) * uTexel).rgb * k;
-      w += k;
-    }
-    gl_FragColor = vec4(c / w, 1.0);
-  }
-`;
-
-const FRAGMENT = /* glsl */`
-  precision highp float;
-  uniform sampler2D tSky, tBlur;
-  uniform float uTime, uRain, uFog, uAspect, uHeight, uNight;
-  varying vec2 vUv;
-
+const COMMON = /* glsl */`
+  uniform float uAspect;
   // hashes without sine (after Dave Hoskins), steady across GPUs
   vec3 hash32(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -94,6 +80,44 @@ const FRAGMENT = /* glsl */`
     return sum;
   }
 
+`;
+
+// the world behind, softened as fogged glass shows it (a small, blurred
+// copy of the sky, scaled up smoothly)
+// (and, at night, the city's lights behind as soft bokeh discs, which the
+// mist on the glass shows; soft, so an eighth of the resolution will do)
+const BLUR_FRAGMENT = /* glsl */`
+  precision highp float;
+  uniform sampler2D tSky;
+  uniform vec2 uTexel;
+  uniform float uNight;
+  varying vec2 vUv;
+  ${COMMON}
+  void main() {
+    vec3 c = vec3(0.0);
+    float w = 0.0;
+    for (int y = -3; y <= 3; y++)
+    for (int x = -3; x <= 3; x++) {
+      float k = exp(-float(x * x + y * y) / 6.0);
+      c += texture2D(tSky, vUv + vec2(x, y) * uTexel).rgb * k;
+      w += k;
+    }
+    c /= w;
+    // (a = how much of it is the lights, for the drops to leave them out)
+    vec3 bokeh = uNight > 0.01 ? cityLights(vUv, 1.0) * uNight * 0.4 : vec3(0.0);
+    gl_FragColor = vec4(c + bokeh, dot(bokeh, vec3(0.333)));
+  }
+`;
+
+const FRAGMENT = /* glsl */`
+  precision highp float;
+  uniform sampler2D tSky, tBlur;
+  // uScale: the screen's height in reference units (REF_PX CSS pixels)
+  uniform float uTime, uRain, uFog, uScale, uNight;
+  varying vec2 vUv;
+  ${COMMON}
+  const float REF_PX = ${REF_PX.toFixed(1)};
+
   // one drop, as the shading needs it: where across it (xy, -1..1), how
   // much of the pixel it covers (z), and how much fog it has cleared (w)
   // (and its radius in pixels, and the wet edge of a wiped track)
@@ -105,9 +129,9 @@ const FRAGMENT = /* glsl */`
     best.edge = max(best.edge, d.edge);
   }
 
-  // one layer of beads in cells "cell" screen heights across: each cell
+  // one layer of beads in cells "cell" reference units across: each cell
   // may hold one, which lands at a random moment, sits and evaporates
-  Drop beads(vec2 p, float cell, float rate, float density, float seed) {
+  Drop beads(vec2 p, float cell, float rate, float density, float seed, float soft) {
     Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     vec2 g = p / cell;
     vec2 id = floor(g);
@@ -129,19 +153,20 @@ const FRAGMENT = /* glsl */`
     float fade = smoothstep(1.0, 0.85, life);
     // (edge antialiased over about a pixel)
     // (about a pixel; capped, or the jump at a cell's edge draws a line)
-    float aa = min(fwidth(dist), 0.05);
+    // (seen through mist, its outline blurs)
+    float aa = min(fwidth(dist), 0.05) + soft * rad * 0.16;
     o.cover = smoothstep(rad + aa, rad - aa, dist) * fade;
     o.n = d / max(rad, 1e-4);
-    o.px = rad * cell * uHeight;
+    o.px = rad * cell * REF_PX;
     // a drop gathers the mist round it as it grows
     o.clear = smoothstep(rad * 2.0, rad * 1.15, dist) * fade;
     return o;
   }
 
-  // drops running down columns w wide and hgt tall (screen heights), a few
-  // of them holding a drop that slides down its cell in jerks, wiping a
-  // clear, beaded track through the fog behind it
-  Drop runners(vec2 p, float w, float hgt, float seed) {
+  // drops running down columns w wide and hgt tall (reference units), a few
+  // of them holding a drop that slides down its cell in jerks, leaving a
+  // trail of droplets behind it
+  Drop runners(vec2 p, float w, float hgt, float seed, float soft) {
     Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     vec2 g = vec2(p.x / w, p.y / hgt);
     vec2 id = floor(g);
@@ -164,10 +189,10 @@ const FRAGMENT = /* glsl */`
     d.x *= 1.0 + 0.25 * smoothstep(0.0, -rad, d.y);   // flatter, wider foot
     float dist = length(d);
     float alive = smoothstep(0.98, 0.9, y) * smoothstep(0.0, 0.05, y);
-    float aa = min(fwidth(dist), 0.05);
+    float aa = min(fwidth(dist), 0.05) + soft * rad * 0.16;
     o.cover = smoothstep(rad + aa, rad - aa, dist) * alive;
     o.n = d / rad;
-    o.px = rad * w * uHeight;
+    o.px = rad * w * REF_PX;
     o.clear = smoothstep(rad * 1.8, rad * 1.05, dist) * alive;
     // the track above it: wiped clear, narrowing and misting over again
     // the further back it is
@@ -186,106 +211,117 @@ const FRAGMENT = /* glsl */`
     float trad = rad * mix(0.18, 0.42, tr.y) * back * step(0.35, tr.z);
     float taa = min(fwidth(length(td)), 0.05);
     float tm = smoothstep(trad + taa, trad - taa, length(td)) * track * alive;
-    if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; o.px = trad * w * uHeight; }
+    if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; o.px = trad * w * REF_PX; }
     return o;
   }
 
   void main() {
-    vec2 p = vec2(vUv.x * uAspect, vUv.y);
+    // in reference units: drops keep their size in CSS pixels whatever the
+    // screen, so a bigger window holds more of them
+    vec2 p = vec2(vUv.x * uAspect, vUv.y) * uScale;
     // the header (city, temperature) sits over the top of the screen: fewer,
     // smaller drops and lighter mist there, so it reads cleanly
     float header = smoothstep(0.55, 0.72, vUv.y);
-    Drop best = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
-    if (uRain > 0.01) {
-      Drop run = runners(p, 0.07, 0.42, 3.0);
-      Drop run2 = runners(p + vec2(0.031, 0.17), 0.09, 0.55, 11.0);
-      run.cover *= 1.0 - 0.85 * header;
-      run2.cover *= 1.0 - 0.85 * header;
-      float wiped = max(run.clear, run2.clear);
-      Drop b;
-      b = beads(p, 0.011, 0.09, 0.3 + uRain * 0.6, 23.0); b.cover *= 1.0 - wiped; keep(best, b);
-      b = beads(p, 0.024, 0.06, uRain * 0.85, 7.0); b.cover *= 1.0 - wiped; keep(best, b);
-      b = beads(p, 0.055, 0.035, uRain * 0.7 * (1.0 - 0.75 * header), 1.0);
-      b.cover *= 1.0 - wiped; keep(best, b);
-      keep(best, run);
-      keep(best, run2);
-    }
 
-    // ---- the fog on the glass: the world behind softened, paler and
+    // ---- the mist on the inner face: the world behind softened, paler and
     // greyer, uneven (thicker low down, in patches, with a fine grain).
     // (light fog is a faint veil; only near-saturated air turns it milky)
     float f = uFog * uFog * (3.0 - 2.0 * uFog);
     float patchy = 0.75 + 0.5 * noise(p * 3.0 + 7.0) - 0.15 * vUv.y;
     float grain = 0.9 + 0.2 * noise(p * 140.0);
-    float mist = clamp(f * patchy * grain, 0.0, 1.0) * (1.0 - best.clear) * (1.0 - 0.35 * header);
-    vec3 soft = texture2D(tBlur, vUv).rgb;
+    float mist = clamp(f * patchy * grain, 0.0, 1.0) * (1.0 - 0.35 * header);
+    vec4 blurred = texture2D(tBlur, vUv);
+    vec3 soft = blurred.rgb;
     float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
-    // (at night the mist is dark and cool, lit by the city's lights)
-    vec3 bokeh = uNight > 0.01 ? cityLights(vUv, 1.0) * uNight : vec3(0.0);
     vec3 above = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
     // (the mist's droplets scatter the bright sky above into it; at night
     // it keeps a little of its own glow rather than going murky)
     vec3 milk = vec3(l) * 1.08 + above * 0.22 + 0.03 * (1.0 - uNight);
     milk = mix(milk, vec3(l) * vec3(0.85, 0.92, 1.08) + 0.006, uNight);
+    // (the night city's lights are already in the soft copy, as bokeh)
     vec3 fogCol = mix(soft, milk, 0.35 + 0.45 * f);
-    // the lights glow through the mist as soft discs
-    fogCol += bokeh * mix(0.4, 0.22, f);
     float fogA = mist * 0.95;
-    // the wet borders of a wiped track, a shade darker than the mist
-    fogA = max(fogA, best.edge * f * 0.6);
-    fogCol *= 1.0 - 0.18 * best.edge;
 
-    // ---- the drops: lenses onto the sharp world behind
+    // ---- the rain on the outer face, behind the mist
+    Drop best = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    if (uRain > 0.01) {
+      Drop b;
+      // many small, fewer large: four sizes, the large ones rarest
+      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist); keep(best, b);
+      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist); keep(best, b);
+      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist); keep(best, b);
+      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist); keep(best, b);
+      Drop run = runners(p, 0.06, 0.36, 3.0, mist);
+      Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist);
+      run.cover *= 1.0 - 0.85 * header;
+      run2.cover *= 1.0 - 0.85 * header;
+      keep(best, run);
+      keep(best, run2);
+    }
+
+    // ---- the drops: lenses onto the sharp world outside, lit from behind
     vec3 dropCol = vec3(0.0);
     float a = best.cover;
     if (a > 0.003) {
       vec2 n = best.n;
       float r = min(length(n), 1.0);
-      float z = sqrt(1.0 - r * r);
+      float z = sqrt(max(0.0, 1.0 - r * r));
       vec3 sky = texture2D(tSky, vec2(0.5, 0.95)).rgb;
       // a lens gathers light from all round it, not just straight behind:
-      // the blurred surroundings, so a drop never goes darker than the
-      // glass it sits on (at night, when the sky above is near black,
-      // that light is most of what makes it read as water, not ink)
-      vec3 around = texture2D(tBlur, vUv).rgb;
+      // the softened surroundings, so a drop never goes darker than the
+      // glass round it (at night that light is most of what makes it read
+      // as water, not ink)
+      vec3 around = soft - blurred.a;
       vec3 lit = max(sky, around * mix(1.0, 1.6, uNight));
-      // a wide view of the world behind, flipped: strong magnification,
+      // a wide view of the world outside, flipped: strong magnification,
       // so the dark ground or sea shows at a drop's top, the sky below
       vec2 bend = -n * (0.05 + 0.11 * (1.0 - z));
       vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
       vec3 seen = texture2D(tSky, uv).rgb;
-      // (and the city's lights behind, as sharp points through the lens)
-      // (cooler at night: the eye reads a lit window against the dark)
+      // (and the city's lights outside, as sharp points through the lens,
+      // cooler at night: the eye reads a lit window against the dark)
       if (uNight > 0.01) {
         seen *= mix(vec3(1.0), vec3(0.78, 0.88, 1.1), uNight);
         seen += cityLights(uv, 0.0) * uNight * 1.4;
       }
-      if (best.px < 3.5) {
-        // too small to see into: a faint lighter speck in the mist
-        dropCol = fogCol * 1.18 + 0.004;
-        a *= 0.5;
+      if (best.px < 2.5) {
+        // too small to see into: a faint lighter speck
+        dropCol = mix(around, lit, 0.3) * 1.1 + 0.004;
+        a *= 0.55;
       } else {
         dropCol = mix(seen, around * 1.15, 0.12 + 0.2 * uNight) * 1.06;
-        // the rim: light bends out of view at the sides, much less at the
-        // top (lit from the sky above), and none along the bottom, where
-        // the light focused through it makes a bright edge
+        // the sides: light bends out of view there, less at the top (lit
+        // through from the sky above) and not at all along the bottom,
+        // where the light focused through it makes a bright edge
         float edge = smoothstep(0.72, 1.0, r);
         float side = mix(0.25, 1.0, smoothstep(0.4, -0.3, n.y)) * smoothstep(-0.95, -0.55, n.y);
         dropCol *= 1.0 - mix(0.5, 0.32, uNight) * edge * side;
+        // the contact line: a hairline where the water wets the glass, all
+        // round, that says it sits on the pane (about a pixel wide)
+        float px1 = 1.0 / max(best.px, 1.0);
+        float contact = smoothstep(1.0 - 2.2 * px1, 1.0 - 0.6 * px1, r);
+        dropCol *= 1.0 - 0.35 * contact * (1.0 - smoothstep(-0.5, -0.9, n.y));
+        // the bright sky outside, focused through it: a lip along the
+        // bottom and a soft crescent low inside
         float lip = smoothstep(0.8, 0.98, r) * smoothstep(-0.45, -0.9, n.y);
         dropCol += lit * mix(0.55, 0.9, uNight) * lip;
-        // the bright sky above, focused into a soft crescent low inside
         float cres = smoothstep(0.35, 0.8, r) * smoothstep(-0.15, -0.75, n.y) * (1.0 - edge);
         dropCol += lit * mix(0.28, 0.45, uNight) * cres;
-        // a small sharp glint near the top, from the sky behind the viewer
-        float pin = smoothstep(0.14, 0.03, length(n - vec2(-0.25, 0.52)));
-        dropCol += (lit * 0.7 + 0.15) * pin;
+        // the room's light, faintly, off its near face: a dim small glint
+        // (we look at it from behind, so no bright sun-side sparkle)
+        float pin = smoothstep(0.12, 0.03, length(n - vec2(-0.25, 0.5)));
+        dropCol += (lit * 0.25 + 0.05) * pin;
       }
+      dropCol = max(dropCol, vec3(0.0));
     }
 
-    // drops over the fog, both over the scene (premultiplied)
-    vec3 col = dropCol * a + fogCol * fogA * (1.0 - a);
-    float alpha = a + fogA * (1.0 - a);
+    // ---- outer drops over the world, the inner mist over both. Heavy mist
+    // would hide the drops altogether; over a drop it veils by at most
+    // ~30%, as a camera focused on the drops sees them: still clearly
+    // there, a little softened and paled (premultiplied).
+    float veil = mix(fogA, min(fogA, 0.3), a);
+    vec3 col = fogCol * veil + dropCol * a * (1.0 - veil);
+    float alpha = 1.0 - (1.0 - veil) * (1.0 - a);
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(col / alpha, alpha);
   }
@@ -306,7 +342,12 @@ export default function createGlass() {
     depthTest: false,
     depthWrite: false,
     blending: NoBlending,
-    uniforms: { tSky: { value: null }, uTexel: { value: new Vector2(1, 1) } },
+    uniforms: {
+      tSky: { value: null },
+      uTexel: { value: new Vector2(1, 1) },
+      uAspect: { value: 1 },
+      uNight: { value: 0 },
+    },
   });
   const mat = new ShaderMaterial({
     vertexShader: VERTEX,
@@ -323,7 +364,7 @@ export default function createGlass() {
       uRain: { value: 0 },
       uFog: { value: 0 },
       uAspect: { value: 1 },
-      uHeight: { value: 1 },
+      uScale: { value: 1 },
       uNight: { value: 0 },
     },
   });
@@ -337,10 +378,12 @@ export default function createGlass() {
     render(renderer) {
       const u = mat.uniforms;
       if (u.uRain.value < 0.01 && u.uFog.value < 0.01) return;
-      if (u.uFog.value >= 0.01) {
-        // the softened world behind, from the latest sky
+      {
+        // the softened world behind (and the night city's bokeh), from the
+        // latest sky: the mist shows it, and drops gather light from it
         const prev = renderer.getRenderTarget();
         blur.uniforms.tSky.value = u.tSky.value;
+        blur.uniforms.uNight.value = u.uNight.value;
         quad.material = blur;
         renderer.setRenderTarget(blurTarget);
         renderer.render(scene, camera);
@@ -351,7 +394,8 @@ export default function createGlass() {
     },
     setSize(w, h) {
       mat.uniforms.uAspect.value = w / h;
-      mat.uniforms.uHeight.value = h;
+      blur.uniforms.uAspect.value = w / h;
+      mat.uniforms.uScale.value = h / REF_PX;
       // (an eighth of the screen, blurred again: a soft, cheap copy)
       const bw = Math.max(1, Math.round(w / 8));
       const bh = Math.max(1, Math.round(h / 8));

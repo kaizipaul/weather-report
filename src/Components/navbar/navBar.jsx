@@ -6,10 +6,11 @@ import {
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  CodeXml, Ellipsis, Info, Moon, Search, Star, Sun,
+  CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
+import { skyLab } from '../sky/weatherState';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
@@ -63,6 +64,10 @@ const NavBar = () => {
               <MenuItem render={<NavLink to="/about" />}>
                 <Info aria-hidden="true" />
                 About
+              </MenuItem>
+              <MenuItem onClick={() => skyLab.setOpen(true)}>
+                <FlaskConical aria-hidden="true" />
+                Sky lab
               </MenuItem>
               <MenuSeparator />
               <MenuItem

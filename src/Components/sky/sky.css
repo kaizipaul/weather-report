@@ -110,3 +110,33 @@
     --frost: blur(12px) saturate(1.4);
   }
 }
+
+/* ---------- Text straight on the sky ----------
+   Titles, the hero and the bare header sit on the sky itself, not on
+   glass, so they follow the sky's own tone (measured by the sky, see
+   textTone.js), not the page theme: light text over a dark sky, dark text
+   over a bright one. Glass cards and buttons keep the theme's colours
+   (the desktop panel is glass, so its hero is left out). */
+/* stylelint-disable no-descending-specificity */
+:root.has-sky[data-sky-tone='dark'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
+:root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='dark'] .sheet[data-expanded] .hero {
+  --text: #ebebeb;
+  --text-strong: #fff;
+  --text-muted: rgb(255 255 255 / 72%);
+
+  color: var(--text);
+}
+
+:root.has-sky[data-sky-tone='light'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
+:root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='light'] .sheet[data-expanded] .hero {
+  --text: #2a2a2a;
+  --text-strong: #0a0a0a;
+  --text-muted: rgb(10 10 10 / 62%);
+
+  color: var(--text);
+}
+/* stylelint-enable no-descending-specificity */

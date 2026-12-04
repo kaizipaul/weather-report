@@ -25,10 +25,23 @@ export default function useSkyWeather() {
   }
   if (pick) {
     const {
-      code, isDay, lat, localTime, sunrise, sunset,
+      code, isDay, lat, localTime, sunrise, sunset, wind, gusts, temperature, humidity, dewpoint,
     } = pick;
     last.current = {
-      code, isDay, lat, localTime, sunrise, sunset,
+      code,
+      isDay,
+      lat,
+      localTime,
+      sunrise,
+      sunset,
+      // wind in km/h, and the compass bearing it blows from
+      wind,
+      gusts,
+      windDeg: pick.windDeg ?? pick.wind_deg,
+      // for the condensation on the glass: °C, %, °C
+      temperature,
+      humidity,
+      dewpoint,
     };
   }
   return last.current;

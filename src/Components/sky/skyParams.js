@@ -4,6 +4,7 @@
 //   rain   how hard it rains                snow   how hard it snows
 //   fog    how thick the mist is            storm  how often lightning strikes
 //   wind   how fast the clouds drift        day    daylight (1) or night (0)
+// (and elev, the sun's elevation in radians, which can go below 0)
 const KEYS = ['cover', 'dark', 'rain', 'snow', 'fog', 'storm', 'wind'];
 
 /* eslint-disable no-multi-spaces, array-bracket-spacing */
@@ -13,8 +14,8 @@ const LOOKS = [
   [[1003],                                   0.6,  0.05, 0,    0,    0,    0,    0.25],
   [[1006],                                   0.8,  0.25, 0,    0,    0,    0,    0.35],
   [[1009],                                   0.95, 0.5,  0,    0,    0,    0,    0.3 ],
-  [[1030],                                   0.55, 0.15, 0,    0,    0.45, 0,    0.25],
-  [[1135, 1147],                             0.7,  0.2,  0,    0,    0.85, 0,    0.15],
+  [[1030],                                   0.45, 0.1,  0,    0,    0.45, 0,    0.25],
+  [[1135, 1147],                             0.3,  0.1,  0,    0,    0.85, 0,    0.15],
   [[1063, 1150, 1153, 1180, 1183, 1240],     0.75, 0.45, 0.3,  0,    0,    0,    0.25],
   [[1072, 1168, 1171],                       0.8,  0.45, 0.25, 0.1,  0,    0,    0.25],
   [[1186, 1189, 1198],                       0.88, 0.6,  0.6,  0,    0,    0,    0.45],
@@ -37,7 +38,16 @@ export const skyFor = (code, isDay = true) => {
   const [, ...values] = LOOKS.find(([codes]) => codes.includes(code)) || GREY;
   const sky = Object.fromEntries(KEYS.map((key, i) => [key, values[i]]));
   return {
-    ...sky, day: isDay ? 1 : 0, glow: 0, height: isDay ? 0.8 : 0, rising: 0,
+    ...sky,
+    day: isDay ? 1 : 0,
+    glow: 0,
+    height: isDay ? 0.8 : 0,
+    rising: 0,
+    // the sun's elevation in radians, for the physical sky: a guess until
+    // the city's own clock and sun times give the real one
+    elev: isDay ? 0.8 : -0.6,
+    // before solar noon (1) or after (0): picks dawn or golden-hour grading
+    morning: 0,
   };
 };
 

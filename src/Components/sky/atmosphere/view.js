@@ -1,0 +1,69 @@
+import { Vector3 } from 'three';
+
+// The camera: standing still, looking out and a little up, toward the sun's
+// side of the sky. Its horizon sits a fifth of the way up the screen, so the
+// setting sun is still in view above the cards; the sun's azimuth is put
+// right of centre (the camera turns with it, like a person facing it).
+//
+// The 2D layers (moon, clouds, mist) work in "p" space: x across the screen
+// scaled by the aspect ratio, y from 0 at the bottom to 1 at the top.
+const HORIZON_NDC = -0.6;
+
+export const createView = () => {
+  const fwd = new Vector3();
+  const right = new Vector3();
+  const up = new Vector3();
+  const tan = { x: 1, y: 1 };
+  let aspect = 1;
+  let yaw = 0;
+
+  const dirAt = (ndcX, ndcY, out = new Vector3()) => out.copy(fwd)
+    .addScaledVector(right, ndcX * tan.x)
+    .addScaledVector(up, ndcY * tan.y)
+    .normalize();
+
+  return {
+    fwd,
+    right,
+    up,
+    tan,
+    resize(width, height) {
+      aspect = width / height;
+      // a taller field of view on a phone held upright
+      const portrait = 1 - Math.min(1, Math.max(0, (aspect - 0.7) / 0.5));
+      const vfov = (50 + 22 * portrait) * (Math.PI / 180);
+      tan.y = Math.tan(vfov / 2);
+      tan.x = tan.y * aspect;
+      const pitch = Math.atan(-HORIZON_NDC * tan.y);
+      // the sun about 60% of the way to the right edge
+      yaw = Math.atan(0.6 * tan.x);
+      fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+      right.crossVectors(fwd, new Vector3(0, 1, 0)).normalize();
+      up.crossVectors(right, fwd).normalize();
+    },
+    // the sun at `elevation` (radians), at the azimuth the camera is set by
+    sunDir(elevation, out = new Vector3()) {
+      return out.set(0, Math.sin(elevation), -Math.cos(elevation));
+    },
+    // the world direction through a point in p space
+    dirAtP(px, py, out) {
+      return dirAt((px / aspect) * 2 - 1, py * 2 - 1, out);
+    },
+    // where a direction lands in p space (far off screen if behind)
+    toP(dir) {
+      const z = dir.dot(fwd);
+      if (z <= 1e-4) return [-10, -10];
+      const x = dir.dot(right) / z / tan.x;
+      const y = dir.dot(up) / z / tan.y;
+      return [((x + 1) / 2) * aspect, (y + 1) / 2];
+    },
+    // the moon's place on screen, as the sky shader draws it
+    moonP() {
+      const portrait = 1 - Math.min(1, Math.max(0, (aspect - 0.7) / 0.5));
+      const mix = (a, b) => a + (b - a) * portrait;
+      return [aspect * mix(0.78, 0.84), mix(0.8, 0.86)];
+    },
+  };
+};
+
+export default createView;

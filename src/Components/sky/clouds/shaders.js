@@ -164,15 +164,19 @@ const CLOUD_COMMON = /* glsl */`
     vec3 wdir = normalize(vec3(1.0, 0.0, 0.35));
     vec3 q = pos - wdir * (BASE - h) * (0.2 + 0.8 * uWind);
     vec4 wx = weatherAt(q.xz);
-    // showers: patches of the heaviest cloud, more of it in heavy rain
-    float shower = smoothstep(0.75 - 0.35 * uRain, 1.0 - 0.25 * uRain, wx.x * 0.55 + wx.w * 0.6);
-    if (shower <= 0.0) return 0.0;
+    // the rain-filled air everywhere under it (visibility drops to a few
+    // km in heavy rain), and showers: columns a few km across under the
+    // heaviest cells, with clear air between
+    float haze = uRain * 0.05;
+    float cell = wx.w * 0.5 + wx.x * 0.25 + wx.z * 0.45;
+    float shower = smoothstep(0.82 - 0.12 * uRain, 0.95 - 0.1 * uRain, cell);
+    if (shower <= 0.0) return haze * smoothstep(BASE + 0.2, BASE - 0.3, h);
     // fine vertical streaks, drifting down with the rain
     vec3 sp = vec3(q.x / 0.6, (h + uTime * 0.008) / 4.0, q.z / 0.6) + windOffset() * 0.3;
     float streak = texture(tShape, sp).r;
     float top = smoothstep(BASE + 0.2, BASE - 0.3, h);
     float reach = mix(smoothstep(0.0, 0.9, h), 1.0, uRain);
-    return uRain * 1.4 * shower * (0.3 + 1.2 * streak) * top * reach;
+    return (haze + uRain * 0.45 * shower * (0.3 + 1.2 * streak) * reach) * top;
   }
 
   // the air below the clouds, marched toward them: ground fog (thick in

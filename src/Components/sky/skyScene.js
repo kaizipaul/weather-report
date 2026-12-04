@@ -490,7 +490,12 @@ const SKY_FRAGMENT = /* glsl */`
     // (in a storm's shadow: the haze is lit only by what gets through)
     greyLow *= mix(1.0, 0.15, uCover * uDark);
   #endif
+  #ifdef PHYSICAL
+    // (the rain itself is in the air march; only snow's haze is here)
+    col = mix(col, greyLow, uSnow * 0.12 * (1.0 - h * 0.5));
+  #else
     col = mix(col, greyLow, (uRain * 0.18 + uSnow * 0.12) * (1.0 - h * 0.5));
+  #endif
 
     // lightning lights the clouds from within
   #ifdef PHYSICAL

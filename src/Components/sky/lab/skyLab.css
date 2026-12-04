@@ -14,7 +14,8 @@
 }
 
 .lab-sheet[data-side='right'] {
-  width: min(380px, 100vw);
+  width: 380px;
+  max-width: 100vw;
   height: 100dvh;
   max-height: none;
   padding: 0;
@@ -205,15 +206,15 @@
   height: 12px;
 }
 
-.lab-undo:hover:not(:disabled) {
-  background: var(--recess);
-  color: var(--text-strong);
-}
-
 /* (kept in the layout so values don't jump when it appears) */
 .lab-undo:disabled {
   opacity: 0;
   cursor: default;
+}
+
+.lab-undo:hover:not(:disabled) {
+  background: var(--recess);
+  color: var(--text-strong);
 }
 
 .lab-control {
@@ -257,14 +258,14 @@
   transition: scale 0.2s var(--spring);
 }
 
-.lab-thumb[data-dragging],
-.lab-control:active .lab-thumb {
-  scale: 1.12;
-}
-
 .lab-thumb:has(:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.lab-thumb[data-dragging],
+.lab-control:active .lab-thumb {
+  scale: 1.12;
 }
 
 /* quality: the theme switch's segmented control, four across */

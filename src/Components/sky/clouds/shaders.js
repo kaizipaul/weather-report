@@ -213,12 +213,12 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // (stronger toward the sun, where the haze's forward glow is)
     // (bold, as a photographer's long lens on a hazy evening: the shadowed
     // air takes most of the sky's glow with it)
-    float share = (1.0 - exp(-airOd * 3.0)) * mix(0.6, 1.0, sat(cosT));
+    float share = (1.0 - exp(-airOd * 12.0)) * mix(0.6, 1.0, sat(cosT));
     dim = airOd > 0.0 ? min(share * shadowOd / airOd, 0.85) : 0.0;
     // and the sunlit shafts between the shadows glow: only where clouds
     // break the light up (a clear sky has its haze glow in the LUTs), less
     // under a heavy, dim deck
-    scat += beam * 0.12 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
+    scat += beam * 1.2 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
     return vec4(scat, T);
   }
 

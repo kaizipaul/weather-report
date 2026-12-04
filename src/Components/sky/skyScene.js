@@ -393,9 +393,19 @@ const SKY_FRAGMENT = /* glsl */`
         open += src;
       }
       float ratio = lit / max(open, 1e-4);
+      // only broken cloud round the sun makes stripes: a clear sun has its
+      // glow in the sky already, a hidden one throws none. How mixed the
+      // cloud is over a ring round the sun, 0 (all clear or all cloud) to 1
+      float m = 0.0;
+      for (int k = 0; k < 8; k++) {
+        float a = float(k) * 0.785398;
+        m += texture2D(tClouds, sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08).a;
+      }
+      m /= 8.0;
+      float broken = clamp(4.0 * m * (1.0 - m), 0.0, 1.0);
       float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
-                     * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog));
+                     * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken;
       float glowAt = 0.3 + 0.7 * exp(-len * 1.8);
       // beams: bright, warm sunlit air
       col += sunT * ratio * ratio * ratio * reach * glowAt * 0.16 * min(uHaze, 4.0) * strength;

@@ -306,7 +306,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float below = max(-dir.y, 0.0);
     // (steeper than the sky's reflection, so the sea mirrors the deck
     // overhead rather than the gap at the horizon)
-    if (below > 0.0) dir = normalize(vec3(dir.x, below * 0.5 + 0.03, dir.z));
+    // (eased in from level, so there is no seam at the horizon)
+    if (below > 0.0) {
+      dir = normalize(vec3(dir.x, below * 0.5 + 0.03 * smoothstep(0.0, 0.04, below), dir.z));
+    }
 
     float t0 = raySphere(VIEW_POS, dir, GROUND_R + BASE - 0.5);
     float t1 = raySphere(VIEW_POS, dir, GROUND_R + TOP);

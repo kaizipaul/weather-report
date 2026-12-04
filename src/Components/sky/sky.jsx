@@ -5,6 +5,7 @@ import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
 import { applyTone } from './textTone';
+import { windOnScreen } from './windOnScreen';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -13,6 +14,7 @@ import './sky.css';
 //   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
 //   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
 //   ?flash=1      (with freeze) a lightning flash inside the clouds
+//   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -25,6 +27,9 @@ const debug = (() => {
     tier: q.get('sky') || 'auto',
     grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
     flash: q.get('flash') === '1',
+    wind: num('wind'),
+    gust: num('gust'),
+    windDir: num('winddir'),
   };
 })();
 
@@ -37,6 +42,9 @@ const withDebug = (w) => {
   }
   if (debug.lat !== null) out.lat = debug.lat;
   if (debug.weather !== null) out.code = debug.weather;
+  if (debug.wind !== null) out.wind = debug.wind;
+  if (debug.gust !== null) out.gusts = debug.gust;
+  if (debug.windDir !== null) out.windDeg = debug.windDir;
   return out;
 };
 
@@ -132,15 +140,37 @@ const Sky = () => {
     ? [sun.day, sun.glow, sun.height, sun.rising, pos.elevation, pos.morning ? 1 : 0]
       .map((v) => v.toFixed(4)).join()
     : '';
+  const wind = pos ? windOnScreen({
+    kph: weather?.wind,
+    gustKph: weather?.gusts,
+    fromDeg: weather?.windDeg,
+    // (pos.hour is the sun's hour angle, radians from solar noon)
+    hour: 12 + (pos.hour * 12) / Math.PI,
+    lat: weather?.lat ?? 0,
+  }) : null;
+  const windKey = wind
+    ? [wind.mean, wind.gust, wind.side, wind.along, wind.cloud].map((v) => v.toFixed(2)).join()
+    : '';
   useEffect(() => {
     if (!ready || code === undefined) return;
     const [day, glow, height, rising, elev, morning] = sunKey ? sunKey.split(',').map(Number) : [];
     const timed = sunKey ? {
       day, glow, height, rising, elev, morning,
     } : {};
-    skyRef.current?.set({ ...skyFor(code, isDay), ...timed }, !shown.current);
+    // the clouds drift at the city's own wind, where it is known
+    const drift = windKey ? { wind: Number(windKey.split(',')[4]) } : {};
+    skyRef.current?.set({ ...skyFor(code, isDay), ...timed, ...drift }, !shown.current);
     shown.current = true;
-  }, [ready, code, isDay, sunKey]);
+  }, [ready, code, isDay, sunKey, windKey]);
+
+  // and the rain blows with it, gusting
+  useEffect(() => {
+    if (!ready) return;
+    const [mean, gust, side, along] = windKey ? windKey.split(',').map(Number) : [];
+    skyRef.current?.setWind(windKey ? {
+      mean, gust, side, along,
+    } : null);
+  }, [ready, windKey]);
 
   // the stars for the city's latitude and solar time
   const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';

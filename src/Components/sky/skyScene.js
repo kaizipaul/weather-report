@@ -601,6 +601,16 @@ const SNOW_FRAGMENT = /* glsl */`
 
 const MAX_SNOW = 900;
 
+// How gusty the wind is at time t (s), 0 (its mean) to 1 (a full gust):
+// a few slow waves together, so gusts come every 10-30 s, build over a
+// couple of seconds, and die away
+export const gustAt = (t) => {
+  const w = 0.55 * Math.sin(t * 0.23) + 0.3 * Math.sin(t * 0.61 + 1.7)
+    + 0.15 * Math.sin(t * 1.43 + 4.1);
+  const x = Math.min(1, Math.max(0, (w + 0.2) / 0.9));
+  return x * x * (3 - 2 * x);
+};
+
 // Random seeds for each drop or flake: x, y and depth (more of them far
 // away), plus, for rain, which end of its streak a vertex is.
 const seeds = (count, size, ends = false) => {
@@ -785,6 +795,11 @@ export default function createSky(canvas, {
   });
   let bolt = null;
 
+  // the city's wind for the rain (see windOnScreen), and how far it has
+  // carried the air sideways
+  let wind = null;
+  let drift = 0;
+
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
   const target = { ...EMPTY_SKY };
@@ -855,7 +870,19 @@ export default function createSky(canvas, {
     }
     const r = rain.uniforms;
     r.uTime.value = clock;
-    r.uWind.value = now.wind;
+    // the wind: the city's (eased), or a guess from the weather; gusts
+    // swell and die over a few seconds
+    {
+      const w = wind || {
+        mean: 0.6 + now.wind * 7, gust: (0.6 + now.wind * 7) * 1.4, side: -1, along: 0,
+      };
+      const g = gustAt(clock);
+      const speed = w.mean + (w.gust - w.mean) * g;
+      r.uWindX.value = speed * w.side;
+      r.uWindZ.value = speed * w.along;
+      // (a still frame: as if this wind had always blown)
+      r.uDrift.value = still ? speed * w.side * clock : drift;
+    }
     r.tSky.value = post ? post.display.texture : skyTarget.texture;
     // the sun, where it is on screen and how much it glints through the
     // drops (a bright sun behind thin cloud; nothing under a heavy deck)
@@ -1016,6 +1043,7 @@ export default function createSky(canvas, {
     const dt = last ? Math.min(0.1, (ms - last) / 1000) : 1 / 60;
     last = ms;
     clock += dt;
+    drift += rain.uniforms.uWindX.value * dt;
     skyAge += dt;
     toneAge += dt;
     const ease = 1 - Math.exp(-dt * 1.2);
@@ -1067,6 +1095,15 @@ export default function createSky(canvas, {
     set(next, instant = false) {
       Object.assign(target, next);
       if (instant || still) Object.assign(now, target);
+      if (!frame) {
+        apply();
+        render();
+      }
+    },
+    // { mean, gust } m/s, { side, along } its share across the screen and
+    // away from the viewer; null for a guess from the weather
+    setWind(next) {
+      wind = next;
       if (!frame) {
         apply();
         render();

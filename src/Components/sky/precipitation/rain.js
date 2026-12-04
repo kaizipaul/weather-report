@@ -15,7 +15,10 @@ import {
 const RAIN_VERTEX = /* glsl */`
   attribute vec2 aCorner;   // x across (-1, 1), y along the streak (0 head, 1 tail)
   attribute vec4 aSeed;     // x, y in 0..1, z depth 0..1, w size
-  uniform float uTime, uWind, uShutter, uTanY, uAspect, uFocus;
+  uniform float uTime, uShutter, uTanY, uAspect, uFocus;
+  // the wind now (m/s, across the screen and away from the viewer) and
+  // how far it has carried the air sideways so far (m)
+  uniform float uWindX, uWindZ, uDrift;
   uniform vec2 uRes;
   varying vec2 vUv;
   varying float vAlpha;
@@ -33,12 +36,15 @@ const RAIN_VERTEX = /* glsl */`
     float hw = hh * uAspect + z * 0.4;
     // terminal speed: 2 mm drops fall ~6.5 m/s, big ones ~9
     float speed = 6.0 + aSeed.w * 3.0;
-    vec3 vel = vec3(-(0.6 + uWind * 7.0), -speed, 0.0);
+    // drops ride the wind (small ones fully, big ones a little less),
+    // with some turbulence from drop to drop
+    float ride = (1.0 - aSeed.w * 0.25) * (0.85 + 0.3 * fract(aSeed.x * 13.7));
+    vec3 vel = vec3(uWindX * ride, -speed, -uWindZ * ride);
     float span = 2.0 * hh;
     float fall = mod(aSeed.y * span + uTime * speed, span);
     vec3 head = vec3(aSeed.x * 2.0 * hw - hw, hh - fall, -z);
-    // the wind drifts it sideways as it falls; wrap that across the box too
-    head.x = mod(head.x + hw + vel.x / speed * fall, 2.0 * hw) - hw;
+    // the air carries it sideways; wrap that across the box too
+    head.x = mod(head.x + hw + uDrift * ride, 2.0 * hw) - hw;
     vec3 tail = head - vel * uShutter;
 
     vec4 c0 = projectionMatrix * modelViewMatrix * vec4(head, 1.0);
@@ -132,7 +138,9 @@ export default function createRain() {
     uniforms: {
       tSky: { value: null },
       uTime: { value: 0 },
-      uWind: { value: 0 },
+      uWindX: { value: -2 },
+      uWindZ: { value: 0 },
+      uDrift: { value: 0 },
       uShutter: { value: 1 / 30 },
       uTanY: { value: Math.tan((30 * Math.PI) / 180) },
       uAspect: { value: 1 },

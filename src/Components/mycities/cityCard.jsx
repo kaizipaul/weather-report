@@ -83,7 +83,12 @@ const CityCard = ({
         {ready && (
           <>
             <p className="city-conditions">
-              <WeatherIcon code={weather.code} isDay={weather.isDay} size={18} />
+              <WeatherIcon
+                code={weather.code}
+                isDay={weather.isDay}
+                moonPhase={weather.moonPhase}
+                size={18}
+              />
               <span>{weather.conditions}</span>
             </p>
             <RangeBar

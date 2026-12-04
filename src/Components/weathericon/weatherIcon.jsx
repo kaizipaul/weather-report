@@ -1,11 +1,12 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import {
-  Sun, Moon, CloudSun, CloudMoon, Cloud, Cloudy, CloudFog, CloudDrizzle,
-  CloudRain, CloudSunRain, CloudMoonRain, CloudSnow, Snowflake, CloudHail,
-  CloudLightning,
-} from 'lucide-react';
 import './weatherIcon.css';
+
+// The app's own icon set (see ICONS.md), one file per drawing.
+const ICONS = Object.fromEntries(
+  Object.entries(import.meta.glob('./icons/*.svg', { query: '?react', import: 'default', eager: true }))
+    .map(([file, Icon]) => [file.slice('./icons/'.length, -'.svg'.length), Icon]),
+);
 
 // WeatherAPI condition codes, grouped by what they look like.
 // https://www.weatherapi.com/docs/weather_conditions.json
@@ -27,37 +28,61 @@ const BY_CODE = Object.fromEntries(
   Object.entries(GROUPS).flatMap(([group, codes]) => codes.map((code) => [code, group])),
 );
 
-// [day icon, night icon, tone]
+// [day icon, night icon, tone]. MOON stands for the night's phase:
+// a moon drawn in that phase, or sparkles (✨) on a new-moon night.
+const MOON = 'MOON';
 const LOOK = {
-  clear: [Sun, Moon, 'sun'],
-  partly: [CloudSun, CloudMoon, 'sun'],
-  cloudy: [Cloudy, Cloudy, 'cloud'],
-  fog: [CloudFog, CloudFog, 'cloud'],
-  drizzle: [CloudDrizzle, CloudDrizzle, 'rain'],
-  showers: [CloudSunRain, CloudMoonRain, 'rain'],
-  rain: [CloudRain, CloudRain, 'rain'],
-  sleet: [CloudHail, CloudHail, 'snow'],
-  snow: [CloudSnow, CloudSnow, 'snow'],
-  blizzard: [Snowflake, Snowflake, 'snow'],
-  thunder: [CloudLightning, CloudLightning, 'storm'],
+  clear: ['sun', MOON, 'sun'],
+  partly: ['cloud-sun', `cloud-${MOON}`, 'sun'],
+  cloudy: ['clouds', 'clouds', 'cloud'],
+  fog: ['fog', 'fog', 'cloud'],
+  drizzle: ['drizzle', 'drizzle', 'rain'],
+  showers: ['cloud-sun-rain', `cloud-${MOON}-rain`, 'rain'],
+  rain: ['rain', 'rain', 'rain'],
+  sleet: ['sleet', 'sleet', 'snow'],
+  snow: ['snow', 'snow', 'snow'],
+  blizzard: ['snowflake', 'snowflake', 'snow'],
+  thunder: ['cloud-bolt', 'cloud-bolt', 'storm'],
 };
 
-export const weatherLook = (code, isDay = true) => {
-  const [day, night, tone] = LOOK[BY_CODE[code]] || [Cloud, Cloud, 'cloud'];
-  return { Icon: isDay ? day : night, tone: isDay || tone !== 'sun' ? tone : 'moon' };
+const PHASES = [
+  'new', 'waxing-crescent', 'first-quarter', 'waxing-gibbous',
+  'full', 'waning-gibbous', 'last-quarter', 'waning-crescent',
+];
+
+// WeatherAPI's astro.moon_phase ("Waxing Crescent", "New Moon", "Full Moon"…)
+// → a phase key. Unknown or missing: a full moon, the plain "night" look.
+export const moonPhaseKey = (text) => {
+  const key = String(text || '').trim().toLowerCase()
+    .replace(/\s+moon$/, '')
+    .replace(/\s+/g, '-');
+  return PHASES.includes(key) ? key : 'full';
 };
 
-// One icon set for every condition, tinted by kind (sun, rain, snow, storm).
+const moonName = (moonPhase) => {
+  const phase = moonPhaseKey(moonPhase);
+  return phase === 'new' ? 'sparkles' : `moon-${phase}`;
+};
+
+export const weatherLook = (code, isDay = true, moonPhase = null) => {
+  const [day, night, tone] = LOOK[BY_CODE[code]] || ['cloud', 'cloud', 'cloud'];
+  const name = isDay ? day : night.replace(MOON, moonName(moonPhase));
+  return { name, tone: isDay || tone !== 'sun' ? tone : 'moon' };
+};
+
+// One icon set for every condition, tinted by kind (sun, moon, rain, snow, storm).
 const WeatherIcon = ({
-  code = 0, isDay = true, size = 20, label = '', className = '',
+  code = 0, isDay = true, moonPhase = null, size = 20, label = '', className = '',
 }) => {
-  const { Icon, tone } = weatherLook(code, isDay);
+  const { name, tone } = weatherLook(code, isDay, moonPhase);
+  const Icon = ICONS[name];
   return (
     <Icon
-      size={size}
-      strokeWidth={1.75}
+      width={size}
+      height={size}
       className={`wx-icon ${className}`}
       data-tone={tone}
+      data-icon={name}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
@@ -68,11 +93,11 @@ const WeatherIcon = ({
 WeatherIcon.propTypes = {
   code: PropTypes.number,
   isDay: PropTypes.bool,
+  // WeatherAPI's astro.moon_phase for that night
+  moonPhase: PropTypes.string,
   size: PropTypes.number,
   label: PropTypes.string,
   className: PropTypes.string,
 };
-
-WeatherIcon.defaultProps = undefined;
 
 export default WeatherIcon;

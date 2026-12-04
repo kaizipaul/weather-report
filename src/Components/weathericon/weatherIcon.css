@@ -1,5 +1,7 @@
 /* subtle semantic tints; everything else stays neutral grey */
 .wx-icon {
+  --wx-sheet: 0.4;
+
   color: var(--glyph);
 }
 
@@ -21,4 +23,34 @@
 
 .wx-icon[data-tone='storm'] {
   color: var(--wx-storm);
+}
+
+/* Parts with their own color, whatever the icon's tint:
+   the sun stays orange and clouds stay frosted beside rain, snow or a moon. */
+.wx-icon .wx-sun-part {
+  fill: var(--wx-sun);
+}
+
+.wx-icon .wx-moon-part {
+  fill: var(--wx-moon);
+}
+
+.wx-icon .wx-cloud-part {
+  fill: var(--wx-frost);
+}
+
+/* Vellum sheets: translucent layers (0.4 in the files, and --wx-sheet above).
+   On dark, a little denser, or the frosted clouds go muddy against black. */
+.wx-icon .wx-sheet {
+  fill-opacity: var(--wx-sheet);
+}
+
+[data-color-scheme='dark'] .wx-icon {
+  --wx-sheet: 0.58;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-color-scheme='system'] .wx-icon {
+    --wx-sheet: 0.58;
+  }
 }

@@ -1,0 +1,71 @@
+# Weather icons
+
+## Origin
+
+Asked for: the skill's Vellum style first, duotone second, to fit the app's glassy UI.
+Sun in the brand orange, frosted clouds, a ❄️-pattern snowflake, the moon in its real
+phase at night, and ✨ on new-moon nights. Cloud shape follows a reference the owner
+gave: a flat pill base with a small bump on the left and a big one right of centre, the
+sun or moon peeking out at the top right. Circles are true circles, to match Geist.
+
+## Rules
+
+- **Canvas:** `viewBox="0 0 20 20"`, 1 unit = 1 px at 20 px. Live area 0.5–19.5 for
+  round, single objects (sun, moon, sparkles, big flake); about 2–18.5 for cloud icons.
+  Nothing may leave the canvas.
+- **Construction:** filled shapes only, no strokes. Lines (rays, rain, bolt, flake arms,
+  fog bars) are strokes outlined to fills with round caps.
+- **Tones (Vellum):** translucent "sheets" at 0.4 (`class="wx-sheet"`, see below), and
+  full-tone parts. Layers never overlap: where two sheets cross, the overlap is its own
+  full-tone shape cut from both (only in `clouds`).
+- **Glow:** a full-tone sun or moon part behind a cloud shows through it at 0.6.
+- **Colors:** every path is `fill="currentColor"` (the icon's tint, by weather tone).
+  Parts with their own color carry a class: `wx-sun-part` (orange), `wx-moon-part`
+  (indigo), `wx-cloud-part` (frost). The CSS in `weatherIcon.css` sets them.
+- **Weights:** 1.5 for rain, bolt and the big flake; 1.25 for rays beside a cloud;
+  1 for small flake arms. Minimum gap 1 (it holds at 18 px).
+- **Moon:** the whole disc is a sheet; the lit part is full tone on top. Waxing is lit on
+  the right, waning on the left (northern view). Lit fraction: crescent 0.2, quarter
+  0.5, gibbous 0.75. Full moon is one full-tone disc.
+- **Signature:** frosted clouds (sheet tone, frost color, no outline), one full-tone
+  weather detail in the icon's tint.
+
+## Pipeline
+
+All 36 files come from `scripts/weather-icons.cjs` (the whole file is the pipeline:
+shared parts, `compose()` for anything behind or in front of a cloud, and `toSvg()`).
+Edit the geometry there and regenerate; don't hand-edit the SVGs.
+
+```bash
+npm i --no-save paper paperjs-offset
+node scripts/weather-icons.cjs src/Components/weathericon/icons
+```
+
+## Sizes
+
+Shown at 18 px (city cards, a day's 3-hour strip), 20 px (hourly strip) and 22 px
+(hero, daily list). Under 1.5× apart, so one drawing at 20 serves all three.
+
+## Shared parts
+
+In the script: `cloudShape()` and its positions (`CLOUD`: alone, raised over
+precipitation, beside a sun or moon), `SUN`, `MOON` and `SPARKLES` at the same three
+placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
+
+## Decisions
+
+- **No shine cut-outs** in clouds or the sun: tried, dropped at the owner's request.
+- **No rim** on cloud bases (the duotone-rim variant): the owner chose pure Vellum.
+- **Sheet opacity is themed:** 0.4 in the files and light theme, 0.58 on dark
+  (`--wx-sheet` in `weatherIcon.css`), or clouds go muddy against black.
+- **`--wx-sun` is the brand orange** (`#fc4c01`, `#ff6a2b` on dark), which also tints
+  sunny city cards so card and icon match.
+- **Night has three looks per phase** (clear, partly cloudy, showers), 8 phases each,
+  `new` drawn as sparkles. A missing or unknown phase shows the full moon.
+- **Snow under a cloud uses the ❄️ with branches at width 1**; the plain six-arm
+  asterisk is only for sleet, where the flake is too small for branches.
+- **The pipeline lives in a script, not in this file:** it's 200+ lines of geometry.
+
+## Neighbors
+
+Render new icons beside `cloud-sun`, `rain` and `moon-first-quarter`.

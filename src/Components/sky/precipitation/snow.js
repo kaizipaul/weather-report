@@ -61,8 +61,8 @@ const SNOW_VERTEX = /* glsl */`
     // depth: near 0.3-2.5 m (out of focus), mid 2.5-10, far 10-40
     float z;
     if (aSeed.z < 0.03) z = mix(0.3, 2.5, aSeed.z / 0.03);
-    else if (aSeed.z < 0.3) z = mix(2.5, 10.0, (aSeed.z - 0.03) / 0.27);
-    else z = mix(10.0, 40.0, (aSeed.z - 0.3) / 0.7);
+    else if (aSeed.z < 0.45) z = mix(2.5, 10.0, (aSeed.z - 0.03) / 0.42);
+    else z = mix(10.0, 40.0, (aSeed.z - 0.45) / 0.55);
     float hh = z * uTanY * 1.25;
     float hw = hh * uAspect + z * 0.6;
     // 0.5-1.5 m/s: big wet aggregates fall faster than fine dry flakes
@@ -86,7 +86,7 @@ const SNOW_VERTEX = /* glsl */`
     // its true size (2-8 mm across; big wet flakes more), never under a
     // pixel; out of focus near the lens: a wider, fainter disc
     float pxPerM = uRes.y / (2.0 * uTanY * z);
-    float dTrue = (0.003 + aSeed.w * aSeed.w * 0.011) * pxPerM;
+    float dTrue = (0.005 + aSeed.w * aSeed.w * 0.016) * pxPerM;
     float coc = abs(1.0 / z - 1.0 / uFocus) * uRes.y * 0.006;
     float d = max(dTrue + coc, 1.5);
     // (the light spread over a bigger disc, so fainter; square root, so
@@ -97,7 +97,7 @@ const SNOW_VERTEX = /* glsl */`
     vSoft = smoothstep(1.0, 8.0, coc);
 
     // (the eye follows a flake: never smeared much past its own size)
-    len = min(len, d * 0.8 + 1.0);
+    len = min(len, d * 0.3 + 1.0);
     vLen = len / (len + d);
     s1 = s0 + dir * len;
     vec2 mid = mix(s0, s1, 0.5);

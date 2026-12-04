@@ -846,7 +846,8 @@ export default function createSky(canvas, {
     // the window mists over in wet weather (rain, mist, fog), as heavily as
     // the air's humidity and temperature say (a guess without them)
     {
-      const wet = Math.max(Math.min(1, (now.rain + now.snow) * 4), now.fog);
+      // (snow mists it far less: the flakes are dry, and must show through)
+      const wet = Math.max(Math.min(1, now.rain * 4 + now.snow * 0.5), now.fog);
       glass.uniforms.uFog.value = wet * (fogOnGlass ?? 0.45);
     }
     // the sun, where it is on screen and how much it glints through the

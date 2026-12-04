@@ -86,17 +86,20 @@ const SNOW_VERTEX = /* glsl */`
     // its true size (2-8 mm across; big wet flakes more), never under a
     // pixel; out of focus near the lens: a wider, fainter disc
     float pxPerM = uRes.y / (2.0 * uTanY * z);
-    float dTrue = (0.002 + aSeed.w * aSeed.w * 0.008) * pxPerM;
+    float dTrue = (0.003 + aSeed.w * aSeed.w * 0.011) * pxPerM;
     float coc = abs(1.0 / z - 1.0 / uFocus) * uRes.y * 0.006;
-    float d = max(dTrue + coc, 1.2);
+    float d = max(dTrue + coc, 1.5);
     // (the light spread over a bigger disc, so fainter; square root, so
     // fine far flakes still read)
     vAlpha = sqrt(min(1.0, dTrue / d)) * mix(1.0, 0.55, smoothstep(0.0, 6.0, coc));
     // the far ones dissolve into the snowing air
     vAlpha *= exp(-z / 28.0);
     vSoft = smoothstep(1.0, 8.0, coc);
-    vLen = len / (len + d);
 
+    // (the eye follows a flake: never smeared much past its own size)
+    len = min(len, d * 0.8 + 1.0);
+    vLen = len / (len + d);
+    s1 = s0 + dir * len;
     vec2 mid = mix(s0, s1, 0.5);
     vec2 s = mid + nrm * aCorner.x * d * 0.5 + dir * aCorner.y * (d + len) * 0.5;
     vec4 c = mix(c0, c1, 0.5);

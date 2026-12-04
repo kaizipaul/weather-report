@@ -16,9 +16,8 @@ import {
 // line where it wets the glass, darker sides where the light bends away,
 // and the bright sky focused into a crescent along its lower edge. The
 // room's light catches it only faintly. Drawn last, at full resolution;
-// procedural (hashed cells), nothing stored. The soft parts (the blurred
-// world and the night city's bokeh in the mist) are drawn at an eighth of
-// the resolution.
+// procedural (hashed cells), nothing stored; the blurred world behind is
+// an eighth of the resolution.
 
 // drops are sized against this many CSS pixels of screen height (a phone's
 // height: there they look as they always did; taller screens hold more)
@@ -84,15 +83,11 @@ const COMMON = /* glsl */`
 
 // the world behind, softened as fogged glass shows it (a small, blurred
 // copy of the sky, scaled up smoothly)
-// (and, at night, the city's lights behind as soft bokeh discs, which the
-// mist on the glass shows; soft, so an eighth of the resolution will do)
 const BLUR_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky;
   uniform vec2 uTexel;
-  uniform float uNight;
   varying vec2 vUv;
-  ${COMMON}
   void main() {
     vec3 c = vec3(0.0);
     float w = 0.0;
@@ -102,10 +97,7 @@ const BLUR_FRAGMENT = /* glsl */`
       c += texture2D(tSky, vUv + vec2(x, y) * uTexel).rgb * k;
       w += k;
     }
-    c /= w;
-    // (a = how much of it is the lights, for the drops to leave them out)
-    vec3 bokeh = uNight > 0.01 ? cityLights(vUv, 1.0) * uNight * 0.4 : vec3(0.0);
-    gl_FragColor = vec4(c + bokeh, dot(bokeh, vec3(0.333)));
+    gl_FragColor = vec4(c / w, 1.0);
   }
 `;
 
@@ -230,16 +222,19 @@ const FRAGMENT = /* glsl */`
     float patchy = 0.75 + 0.5 * noise(p * 3.0 + 7.0) - 0.15 * vUv.y;
     float grain = 0.9 + 0.2 * noise(p * 140.0);
     float mist = clamp(f * patchy * grain, 0.0, 1.0) * (1.0 - 0.35 * header);
-    vec4 blurred = texture2D(tBlur, vUv);
-    vec3 soft = blurred.rgb;
+    vec3 soft = texture2D(tBlur, vUv).rgb;
     float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
     vec3 above = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
     // (the mist's droplets scatter the bright sky above into it; at night
     // it keeps a little of its own glow rather than going murky)
     vec3 milk = vec3(l) * 1.08 + above * 0.22 + 0.03 * (1.0 - uNight);
     milk = mix(milk, vec3(l) * vec3(0.85, 0.92, 1.08) + 0.006, uNight);
-    // (the night city's lights are already in the soft copy, as bokeh)
     vec3 fogCol = mix(soft, milk, 0.35 + 0.45 * f);
+    // the night city's lights glow through the mist as soft discs (only
+    // where there is mist to show them: elsewhere the loop is skipped)
+    if (uNight > 0.01 && mist > 0.02) {
+      fogCol += cityLights(vUv, 1.0) * uNight * mix(0.4, 0.22, f);
+    }
     float fogA = mist * 0.95;
 
     // ---- the rain on the outer face, behind the mist
@@ -271,7 +266,7 @@ const FRAGMENT = /* glsl */`
       // the softened surroundings, so a drop never goes darker than the
       // glass round it (at night that light is most of what makes it read
       // as water, not ink)
-      vec3 around = soft - blurred.a;
+      vec3 around = soft;
       vec3 lit = max(sky, around * mix(1.0, 1.6, uNight));
       // a wide view of the world outside, flipped: strong magnification,
       // so the dark ground or sea shows at a drop's top, the sky below
@@ -342,12 +337,7 @@ export default function createGlass() {
     depthTest: false,
     depthWrite: false,
     blending: NoBlending,
-    uniforms: {
-      tSky: { value: null },
-      uTexel: { value: new Vector2(1, 1) },
-      uAspect: { value: 1 },
-      uNight: { value: 0 },
-    },
+    uniforms: { tSky: { value: null }, uTexel: { value: new Vector2(1, 1) } },
   });
   const mat = new ShaderMaterial({
     vertexShader: VERTEX,
@@ -379,11 +369,10 @@ export default function createGlass() {
       const u = mat.uniforms;
       if (u.uRain.value < 0.01 && u.uFog.value < 0.01) return;
       {
-        // the softened world behind (and the night city's bokeh), from the
-        // latest sky: the mist shows it, and drops gather light from it
+        // the softened world behind, from the latest sky: the mist shows
+        // it, and drops gather light from it
         const prev = renderer.getRenderTarget();
         blur.uniforms.tSky.value = u.tSky.value;
-        blur.uniforms.uNight.value = u.uNight.value;
         quad.material = blur;
         renderer.setRenderTarget(blurTarget);
         renderer.render(scene, camera);
@@ -394,7 +383,6 @@ export default function createGlass() {
     },
     setSize(w, h) {
       mat.uniforms.uAspect.value = w / h;
-      blur.uniforms.uAspect.value = w / h;
       mat.uniforms.uScale.value = h / REF_PX;
       // (an eighth of the screen, blurred again: a soft, cheap copy)
       const bw = Math.max(1, Math.round(w / 8));

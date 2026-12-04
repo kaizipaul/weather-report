@@ -1,6 +1,7 @@
 import {
-  CustomBlending, HalfFloatType, LinearFilter, Mesh, OneFactor, OrthographicCamera, PlaneGeometry,
-  RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, NoBlending,
+  CustomBlending, HalfFloatType, LinearFilter, Mesh, NoBlending, OneFactor, OrthographicCamera,
+  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3,
+  WebGLRenderTarget,
 } from 'three';
 import {
   BLOOM_DOWN_FRAGMENT, BLOOM_UP_FRAGMENT, COMPOSITE_FRAGMENT, FINAL_FRAGMENT, POST_VERTEX,
@@ -82,6 +83,8 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     uFilmSeed: { value: 0 },
     uFilmPx: { value: 1 },
     uHalftone: { value: 0 },
+    uInk: { value: new Vector3(0.075, 0.17, 0.3) },
+    uPaper: { value: new Vector3(0.93, 0.89, 0.75) },
     tUiMask: { value: null },
     uUiOn: { value: 0 },
   }, { blending: NoBlending });

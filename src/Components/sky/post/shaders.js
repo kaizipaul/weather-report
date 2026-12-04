@@ -163,14 +163,16 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
 // in a bright sky; a new pattern each frame drawn (uFilmSeed), as film
 // moves through the gate. And the print: blacks lifted, whites softened.
 //
-// And the halftone style: the sky printed in one ink on cream paper, as an
-// old magazine plate, through a 45° screen of dots ~4.5 CSS pixels apart.
+// And the halftone style: the sky printed in one ink on paper, as an old
+// magazine plate (its colours follow the weather: inkPalette.js),
+// through a 45° screen of dots ~4.5 CSS pixels apart.
 // A dot of paper in each cell, as big as the tone there is light (area =
 // lightness), so a cloud is nearly all paper with ink pinpricks and the
-// sky open paper dots in ink; antialiased to the pixel. A sunset or a
-// moonlit night still tints the paper a little.
+// sky open paper dots in ink; antialiased to the pixel.
 export const FILM_GLSL = /* glsl */`
   uniform float uFilm, uFilmSeed, uFilmPx, uHalftone, uUiOn;
+  // the halftone's two inks, following the weather (post/inkPalette.js)
+  uniform vec3 uInk, uPaper;
   // where the page's text sits (precipitation/glass.js setUi): the print
   // goes smooth behind it, so the text stays readable
   uniform sampler2D tUiMask;
@@ -194,11 +196,11 @@ export const FILM_GLSL = /* glsl */`
     float rad = sqrt(tone / 3.14159) + rag;
     float aa = 0.7 / cell;
     float paper = smoothstep(rad + aa, rad - aa, length(f));
-    vec3 ink = vec3(0.075, 0.17, 0.3);
-    vec3 sheet = vec3(0.93, 0.89, 0.75);
+    // (and a breath of the scene's own hue, so a sunset's gold still shows
+    // where it is)
     vec3 hue = c / max(l, 0.04);
-    sheet = mix(sheet, clamp(sheet * hue, 0.0, 1.0), 0.22);
-    ink = mix(ink, clamp(ink * hue, 0.0, 1.0), 0.15);
+    vec3 sheet = mix(uPaper, clamp(uPaper * hue, 0.0, 1.0), 0.15);
+    vec3 ink = mix(uInk, clamp(uInk * hue, 0.0, 1.0), 0.1);
     // (behind text: the two inks blended evenly, as light as the scene
     // was, which is what the text's colour was chosen against)
     float li = dot(ink, vec3(0.2126, 0.7152, 0.0722));
@@ -218,7 +220,8 @@ export const FILM_GLSL = /* glsl */`
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
     float amt = 0.032 + 0.045 * (1.0 - abs(l * 2.0 - 1.0));
     c += n * amt * uFilm * (1.0 - 0.5 * quiet);
-    return mix(c, c * 0.94 + vec3(0.03, 0.032, 0.038), uFilm * (1.0 - uHalftone) * 0.8);
+    float matte = uFilm * (1.0 - uHalftone) * 0.8;
+    return mix(c, c * 0.94 + vec3(0.03, 0.032, 0.038), matte);
   }
 `;
 

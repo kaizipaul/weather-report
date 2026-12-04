@@ -21,6 +21,7 @@ import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import { FILM_GLSL } from './post/shaders';
+import { inkFor } from './post/inkPalette';
 import { createFrameWatch } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
@@ -852,6 +853,8 @@ export default function createSky(canvas, {
       uFilmSeed: { value: 0 },
       uFilmPx: { value: 1 },
       uHalftone: { value: 0 },
+      uInk: { value: new Vector3(0.075, 0.17, 0.3) },
+      uPaper: { value: new Vector3(0.93, 0.89, 0.75) },
       tUiMask: { value: null },
       uUiOn: { value: 0 },
     },
@@ -932,6 +935,13 @@ export default function createSky(canvas, {
     u.uTime.value = clock;
     u.uLand.value = land.land;
     u.uHills.value = land.hills;
+    // the halftone's inks follow the weather (eased with it)
+    const fu = filmUniforms();
+    if (fu.uHalftone.value > 0) {
+      const { ink, paper } = inkFor(now);
+      fu.uInk.value.set(...ink);
+      fu.uPaper.value.set(...paper);
+    }
     if (atmosphere) {
       view.sunDir(now.elev, sunDir);
       view.dirAtP(...view.moonP(), moonDir);
@@ -1325,6 +1335,9 @@ export default function createSky(canvas, {
       const f = filmUniforms();
       f.uFilm.value = { film: 1, halftone: 0.35 }[style] ?? 0;
       f.uHalftone.value = style === 'halftone' ? 1 : 0;
+      const { ink, paper } = inkFor(now);
+      f.uInk.value.set(...ink);
+      f.uPaper.value.set(...paper);
       // (grain a little over a CSS pixel, at any screen sharpness)
       f.uFilmPx.value = 1.25 * Math.min(window.devicePixelRatio || 1, 2);
     },

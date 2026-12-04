@@ -266,3 +266,7 @@ dot screen (~4.5 CSS px pitch), dot area following lightness, with a
 little grain for the paper. Behind the page's text (the same mask the
 drops on the glass keep clear of) both styles go smooth: an even tone as
 light as the scene was, so the text colour chosen for it still holds.
+Its two inks follow the weather (`post/inkPalette.js`, eased with the
+sky): navy on cream on a clear day, sepia on warm paper at sunrise and
+sunset, graphite under a storm, slate in rain, steel blue on white in
+snow, soft grey in fog, indigo on silver at night.

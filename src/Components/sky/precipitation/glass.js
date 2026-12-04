@@ -42,7 +42,7 @@ const BLUR_FRAGMENT = /* glsl */`
 const FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky, tBlur;
-  uniform float uTime, uRain, uFog, uAspect;
+  uniform float uTime, uRain, uFog, uAspect, uHeight;
   varying vec2 vUv;
 
   // hashes without sine (after Dave Hoskins), steady across GPUs
@@ -60,17 +60,19 @@ const FRAGMENT = /* glsl */`
 
   // one drop, as the shading needs it: where across it (xy, -1..1), how
   // much of the pixel it covers (z), and how much fog it has cleared (w)
-  struct Drop { vec2 n; float cover; float clear; };
+  // (and its radius in pixels, and the wet edge of a wiped track)
+  struct Drop { vec2 n; float cover; float clear; float px; float edge; };
 
   void keep(inout Drop best, Drop d) {
-    if (d.cover > best.cover) { best.n = d.n; best.cover = d.cover; }
+    if (d.cover > best.cover) { best.n = d.n; best.cover = d.cover; best.px = d.px; }
     best.clear = max(best.clear, d.clear);
+    best.edge = max(best.edge, d.edge);
   }
 
   // one layer of beads in cells "cell" screen heights across: each cell
   // may hold one, which lands at a random moment, sits and evaporates
   Drop beads(vec2 p, float cell, float rate, float density, float seed) {
-    Drop o = Drop(vec2(0.0), 0.0, 0.0);
+    Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     vec2 g = p / cell;
     vec2 id = floor(g);
     vec2 f = fract(g) - 0.5;
@@ -90,11 +92,13 @@ const FRAGMENT = /* glsl */`
     float dist = length(d);
     float fade = smoothstep(1.0, 0.85, life);
     // (edge antialiased over about a pixel)
-    float aa = fwidth(dist);
+    // (about a pixel; capped, or the jump at a cell's edge draws a line)
+    float aa = min(fwidth(dist), 0.05);
     o.cover = smoothstep(rad + aa, rad - aa, dist) * fade;
     o.n = d / max(rad, 1e-4);
+    o.px = rad * cell * uHeight;
     // a drop gathers the mist round it as it grows
-    o.clear = smoothstep(rad * 1.7, rad * 1.1, dist) * fade;
+    o.clear = smoothstep(rad * 2.0, rad * 1.15, dist) * fade;
     return o;
   }
 
@@ -102,7 +106,7 @@ const FRAGMENT = /* glsl */`
   // of them holding a drop that slides down its cell in jerks, wiping a
   // clear, beaded track through the fog behind it
   Drop runners(vec2 p, float w, float hgt, float seed) {
-    Drop o = Drop(vec2(0.0), 0.0, 0.0);
+    Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     vec2 g = vec2(p.x / w, p.y / hgt);
     vec2 id = floor(g);
     vec2 f = fract(g);
@@ -124,77 +128,106 @@ const FRAGMENT = /* glsl */`
     d.x *= 1.0 + 0.25 * smoothstep(0.0, -rad, d.y);   // flatter, wider foot
     float dist = length(d);
     float alive = smoothstep(0.98, 0.9, y) * smoothstep(0.0, 0.05, y);
-    float aa = fwidth(dist);
+    float aa = min(fwidth(dist), 0.05);
     o.cover = smoothstep(rad + aa, rad - aa, dist) * alive;
     o.n = d / rad;
-    o.clear = smoothstep(rad * 1.6, rad * 1.05, dist) * alive;
+    o.px = rad * w * uHeight;
+    o.clear = smoothstep(rad * 1.8, rad * 1.05, dist) * alive;
     // the track above it: wiped clear, narrowing and misting over again
     // the further back it is
     float above = f.y - y;
     float back = smoothstep(1.0 - y, 0.0, above);
-    float track = smoothstep(rad * 0.95, rad * 0.55, abs(f.x - pathX)) * step(0.0, above);
+    float off = abs(f.x - pathX);
+    float track = smoothstep(rad * 1.25, rad * 0.95, off) * step(0.0, above);
     o.clear = max(o.clear, track * back * alive);
+    // (its wet borders: a thin line where the film meets the mist)
+    o.edge = smoothstep(rad * 0.18, 0.0, abs(off - rad * 1.12)) * step(0.0, above) * back * alive;
     // beaded with droplets left behind, smaller further back
     float n = aspect * 3.0;
     float ty = fract(f.y * n);
     vec3 tr = hash32(vec2(id.x, floor(f.y * n)) + seed);
     vec2 td = vec2(f.x - pathX + (tr.x - 0.5) * rad * 0.6, (ty - 0.5) * aspect / n);
     float trad = rad * mix(0.18, 0.42, tr.y) * back * step(0.35, tr.z);
-    float taa = fwidth(length(td));
+    float taa = min(fwidth(length(td)), 0.05);
     float tm = smoothstep(trad + taa, trad - taa, length(td)) * track * alive;
-    if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; }
+    if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; o.px = trad * w * uHeight; }
     return o;
   }
 
   void main() {
     vec2 p = vec2(vUv.x * uAspect, vUv.y);
-    Drop best = Drop(vec2(0.0), 0.0, 0.0);
+    // the header (city, temperature) sits over the top of the screen: fewer,
+    // smaller drops and lighter mist there, so it reads cleanly
+    float header = smoothstep(0.55, 0.72, vUv.y);
+    Drop best = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     if (uRain > 0.01) {
       Drop run = runners(p, 0.07, 0.42, 3.0);
       Drop run2 = runners(p + vec2(0.031, 0.17), 0.09, 0.55, 11.0);
+      run.cover *= 1.0 - 0.85 * header;
+      run2.cover *= 1.0 - 0.85 * header;
       float wiped = max(run.clear, run2.clear);
       Drop b;
       b = beads(p, 0.011, 0.09, 0.3 + uRain * 0.6, 23.0); b.cover *= 1.0 - wiped; keep(best, b);
       b = beads(p, 0.024, 0.06, uRain * 0.85, 7.0); b.cover *= 1.0 - wiped; keep(best, b);
-      b = beads(p, 0.055, 0.035, uRain * 0.7, 1.0); b.cover *= 1.0 - wiped; keep(best, b);
+      b = beads(p, 0.055, 0.035, uRain * 0.7 * (1.0 - 0.75 * header), 1.0);
+      b.cover *= 1.0 - wiped; keep(best, b);
       keep(best, run);
       keep(best, run2);
     }
 
     // ---- the fog on the glass: the world behind softened, paler and
-    // greyer, uneven (thicker low down, in patches, with a fine grain)
+    // greyer, uneven (thicker low down, in patches, with a fine grain).
+    // (light fog is a faint veil; only near-saturated air turns it milky)
+    float f = uFog * uFog * (3.0 - 2.0 * uFog);
     float patchy = 0.75 + 0.5 * noise(p * 3.0 + 7.0) - 0.15 * vUv.y;
     float grain = 0.9 + 0.2 * noise(p * 140.0);
-    float mist = clamp(uFog * patchy * grain, 0.0, 1.0) * (1.0 - best.clear);
+    float mist = clamp(f * patchy * grain, 0.0, 1.0) * (1.0 - best.clear) * (1.0 - 0.35 * header);
     vec3 soft = texture2D(tBlur, vUv).rgb;
     float l = dot(soft, vec3(0.2126, 0.7152, 0.0722));
-    vec3 top = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
-    // (the droplets of the mist scatter the bright sky above into it)
-    vec3 fogCol = mix(soft, vec3(l) * 1.05 + top * 0.18 + 0.025, 0.55 * uFog);
-    float fogA = mist * 0.92;
+    vec3 above = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
+    // (the mist's droplets scatter the bright sky above into it; at night
+    // it keeps a little of its own glow rather than going murky)
+    vec3 milk = vec3(l) * 1.08 + above * 0.22 + 0.03;
+    vec3 fogCol = mix(soft, milk, 0.35 + 0.45 * f);
+    float fogA = mist * 0.95;
+    // the wet borders of a wiped track, a shade darker than the mist
+    fogA = max(fogA, best.edge * f * 0.6);
+    fogCol *= 1.0 - 0.18 * best.edge;
 
     // ---- the drops: lenses onto the sharp world behind
     vec3 dropCol = vec3(0.0);
     float a = best.cover;
     if (a > 0.003) {
       vec2 n = best.n;
-      float r2 = min(dot(n, n), 1.0);
-      float z = sqrt(1.0 - r2);
-      // refraction through a cap: little at the centre, strong at the
-      // edge, and the image flipped
-      vec2 bend = -n * (0.02 + 0.05 * (1.0 - z));
-      vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
-      dropCol = texture2D(tSky, uv).rgb * 1.04;
-      // a thin dark rim where the light bends out of view
-      float rim = smoothstep(0.8, 1.0, sqrt(r2));
-      dropCol *= 1.0 - 0.55 * rim;
-      // the bright sky above, focused into a crescent low inside it
+      float r = min(length(n), 1.0);
+      float z = sqrt(1.0 - r * r);
       vec3 sky = texture2D(tSky, vec2(0.5, 0.95)).rgb;
-      float cres = smoothstep(0.45, 0.85, sqrt(r2)) * smoothstep(-0.1, -0.7, n.y) * (1.0 - rim);
-      dropCol += sky * 0.45 * cres;
-      // and a small sharp glint near the top, from the sky behind the viewer
-      float pin = smoothstep(0.16, 0.04, length(n - vec2(-0.28, 0.5)));
-      dropCol += (sky * 0.8 + 0.18) * pin;
+      // a wide view of the world behind, flipped: strong magnification,
+      // so the dark ground or sea shows at a drop's top, the sky below
+      vec2 bend = -n * (0.05 + 0.11 * (1.0 - z));
+      vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
+      vec3 seen = texture2D(tSky, uv).rgb;
+      if (best.px < 3.5) {
+        // too small to see into: a faint lighter speck in the mist
+        dropCol = mix(fogCol, seen * 1.1 + 0.01, 0.6);
+        a *= 0.55;
+      } else {
+        dropCol = seen * 1.06;
+        // the rim: light bends out of view at the sides, much less at the
+        // top (lit from the sky above), and none along the bottom, where
+        // the light focused through it makes a bright edge
+        float edge = smoothstep(0.72, 1.0, r);
+        float side = mix(0.25, 1.0, smoothstep(0.4, -0.3, n.y)) * smoothstep(-0.95, -0.55, n.y);
+        dropCol *= 1.0 - 0.5 * edge * side;
+        float lip = smoothstep(0.8, 0.98, r) * smoothstep(-0.45, -0.9, n.y);
+        dropCol += sky * 0.55 * lip;
+        // the bright sky above, focused into a soft crescent low inside
+        float cres = smoothstep(0.35, 0.8, r) * smoothstep(-0.15, -0.75, n.y) * (1.0 - edge);
+        dropCol += sky * 0.28 * cres;
+        // a small sharp glint near the top, from the sky behind the viewer
+        float pin = smoothstep(0.14, 0.03, length(n - vec2(-0.25, 0.52)));
+        dropCol += (sky * 0.7 + 0.15) * pin;
+      }
     }
 
     // drops over the fog, both over the scene (premultiplied)
@@ -237,6 +270,7 @@ export default function createGlass() {
       uRain: { value: 0 },
       uFog: { value: 0 },
       uAspect: { value: 1 },
+      uHeight: { value: 1 },
     },
   });
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
@@ -263,6 +297,7 @@ export default function createGlass() {
     },
     setSize(w, h) {
       mat.uniforms.uAspect.value = w / h;
+      mat.uniforms.uHeight.value = h;
       // (an eighth of the screen, blurred again: a soft, cheap copy)
       const bw = Math.max(1, Math.round(w / 8));
       const bh = Math.max(1, Math.round(h / 8));

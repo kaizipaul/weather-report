@@ -52,6 +52,9 @@ const FRAGMENT = /* glsl */`
               * smoothstep(0.0, 0.02, life) * (1.0 - life * 0.6);
     vec2 d = f - c;
     d.y *= 1.0 + 0.15 * r2.y;   // a little flattened
+    // (never quite round: water clings to the glass unevenly)
+    float a = atan(d.y, d.x);
+    rad *= 1.0 + 0.1 * sin(a * 2.0 + r2.z * 6.3) + 0.06 * sin(a * 3.0 + r.x * 6.3);
     float dist = length(d);
     float m = smoothstep(rad, rad * 0.8, dist) * smoothstep(1.0, 0.85, life);
     return vec3(d / max(rad, 1e-4), m);
@@ -66,7 +69,7 @@ const FRAGMENT = /* glsl */`
     vec2 id = floor(g);
     vec2 f = fract(g);
     vec3 r = hash32(id + seed);
-    if (r.x > uRain * 0.55) return vec4(0.0);
+    if (r.x > 0.15 + uRain * 0.6) return vec4(0.0);
     // stop-start: the speed varies with a wobble that never runs backward
     float speed = mix(0.06, 0.16, r.y);
     float ph = uTime * speed + r.z * 5.0;
@@ -76,9 +79,9 @@ const FRAGMENT = /* glsl */`
     float x = 0.5 + 0.18 * sin(y * 9.0 + r.y * 40.0) * (0.4 + r.z);
     float aspect = hgt / w;                  // cell units: make them square
     vec2 d = vec2(f.x - x, (f.y - y) * aspect);
-    float rad = mix(0.16, 0.26, r.y);
+    float rad = mix(0.22, 0.34, r.y);
     // (rounder below, drawn out above, where it is pulling free)
-    d.y *= d.y > 0.0 ? 0.75 : 1.1;
+    d.y *= d.y > 0.0 ? 0.55 : 1.15;
     float dist = length(d);
     float m = smoothstep(rad, rad * 0.8, dist) * smoothstep(0.98, 0.9, y) * smoothstep(0.0, 0.05, y);
     vec3 drop = vec3(d / rad, m);
@@ -94,6 +97,9 @@ const FRAGMENT = /* glsl */`
     float trad = rad * 0.35 * smoothstep(1.0 - y, 0.0, above);
     float tm = smoothstep(trad, trad * 0.7, length(td)) * inPath;
     if (tm > drop.z) drop = vec3(td / max(trad, 1e-4), tm);
+    // (and the wet path itself: a thin film, a faint smear of the sky)
+    float film = inPath * 0.35 * smoothstep(1.0 - y, 0.0, above * 1.2);
+    if (film > drop.z) drop = vec3(vec2((f.x - trailX) / (rad * 1.1), 0.0) * 0.4, film);
     return vec4(drop, inPath);
   }
 
@@ -101,13 +107,16 @@ const FRAGMENT = /* glsl */`
     vec2 p = vec2(vUv.x * uAspect, vUv.y);
     vec3 big = beads(p, 0.055, 0.035, uRain * 0.7, 1.0);
     vec3 small = beads(p, 0.024, 0.06, uRain * 0.85, 7.0);
+    vec3 tiny = beads(p, 0.011, 0.09, 0.3 + uRain * 0.6, 23.0);
     vec4 run = runners(p, 0.07, 0.42, 3.0);
     vec4 run2 = runners(p + vec2(0.031, 0.17), 0.09, 0.55, 11.0);
     float wiped = max(run.w, run2.w);
     big.z *= 1.0 - wiped;
     small.z *= 1.0 - wiped;
+    tiny.z *= 1.0 - wiped;
     // the nearest (biggest cover) drop wins
-    vec3 d = small;
+    vec3 d = tiny;
+    if (small.z > d.z) d = small;
     if (big.z > d.z) d = big;
     if (run.z > d.z) d = run.xyz;
     if (run2.z > d.z) d = run2.xyz;
@@ -117,7 +126,9 @@ const FRAGMENT = /* glsl */`
     vec2 uv = clamp(vUv - d.xy * vec2(1.0 / uAspect, 1.0) * 0.045, 0.002, 0.998);
     vec3 col = texture2D(tSky, uv).rgb;
     // darker toward the rim (light bent away), a glint of the sky above
-    col *= mix(1.05, 0.55, smoothstep(0.55, 1.0, r));
+    col *= mix(1.08, 0.72, smoothstep(0.6, 1.0, r));
+    // (and a bright crescent low inside it: the sky above, focused)
+    col += texture2D(tSky, vec2(0.5, 0.9)).rgb * 0.35 * smoothstep(0.5, 0.9, r) * smoothstep(0.2, -0.6, d.y);
     vec3 top = texture2D(tSky, vec2(0.5, 0.95)).rgb;
     float glint = smoothstep(0.32, 0.0, length(d.xy - vec2(-0.3, 0.42)));
     col += (top * 0.6 + 0.12) * glint * 0.8;

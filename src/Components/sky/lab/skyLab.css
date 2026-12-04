@@ -1,0 +1,293 @@
+/* ---------- Sky lab (ui-sdk Drawer, non-modal) ----------
+   Built from the app's own parts: the card surface, eyebrow labels, pill
+   and icon buttons, the recessed segmented control. Sliders follow the
+   same idea: a recessed track, an accent fill, a raised thumb. */
+
+.lab-sheet {
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--pop-shadow);
+  color: var(--text);
+}
+
+.lab-sheet[data-side='right'] {
+  width: min(380px, 100vw);
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--pop-shadow), -1px 0 0 var(--hairline);
+}
+
+.lab-sheet[data-side='bottom'] {
+  width: 100%;
+  max-width: var(--content-width);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+}
+
+.lab-sheet:focus-visible {
+  outline: none;
+}
+
+.lab-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem var(--gutter) 0.75rem;
+  box-shadow: 0 1px 0 var(--hairline);
+}
+
+.lab-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.lab-sub {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.lab-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lab-reset svg {
+  width: 14px;
+  height: 14px;
+}
+
+.lab-reset:disabled {
+  opacity: 0.45;
+  cursor: default;
+  scale: 1;
+}
+
+.lab-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.lab-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem var(--gutter) calc(1.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.lab-group + .lab-group {
+  margin-top: 1.1rem;
+}
+
+.lab-group-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.5rem 0.25rem;
+}
+
+.lab-group-title svg {
+  width: 13px;
+  height: 13px;
+}
+
+.lab-card {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.85rem 1rem 1rem;
+}
+
+/* presets: a wrap of small pills; the chosen one in accent */
+.lab-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.lab-chip {
+  height: 1.875rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--ring);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s, scale 0.2s var(--spring);
+}
+
+.lab-chip:hover {
+  background: var(--surface-raised);
+  color: var(--text-strong);
+}
+
+.lab-chip:active {
+  scale: 0.95;
+}
+
+.lab-chip[aria-pressed='true'] {
+  background: var(--accent);
+  box-shadow: none;
+  color: #fff;
+}
+
+/* ---- a slider row: label, value, reset; then the track ---- */
+.lab-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+}
+
+.lab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text-strong);
+}
+
+/* overridden: a small accent dot after the label */
+.lab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.lab-value {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.lab-field[data-overridden] .lab-value {
+  color: var(--text-strong);
+}
+
+.lab-undo {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: -0.3rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--glyph);
+  cursor: pointer;
+  transition: opacity 0.2s, background-color 0.2s;
+}
+
+.lab-undo svg {
+  width: 12px;
+  height: 12px;
+}
+
+.lab-undo:hover:not(:disabled) {
+  background: var(--recess);
+  color: var(--text-strong);
+}
+
+/* (kept in the layout so values don't jump when it appears) */
+.lab-undo:disabled {
+  opacity: 0;
+  cursor: default;
+}
+
+.lab-control {
+  display: flex;
+  align-items: center;
+  height: 1.5rem;
+  margin-top: 0.15rem;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.lab-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--recess);
+}
+
+.lab-fill {
+  position: absolute;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--glyph);
+  transition: background-color 0.2s;
+}
+
+.lab-field[data-overridden] .lab-fill {
+  background: var(--accent);
+}
+
+.lab-thumb {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 22%);
+  translate: -50% -50%;
+  transition: scale 0.2s var(--spring);
+}
+
+.lab-thumb[data-dragging],
+.lab-control:active .lab-thumb {
+  scale: 1.12;
+}
+
+.lab-thumb:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* quality: the theme switch's segmented control, four across */
+.lab-quality {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.lab-note {
+  margin: 0.5rem 0.25rem 0;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-chip,
+  .lab-thumb {
+    transition: none;
+  }
+}
+
+.lab-quality [data-slot='segmented-control-item'] {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 550;
+}

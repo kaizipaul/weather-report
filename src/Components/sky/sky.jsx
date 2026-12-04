@@ -7,6 +7,7 @@ import { sunPosition } from './celestial/sunPosition';
 import { applyTone } from './textTone';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
+import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -73,8 +74,17 @@ const pageTone = () => {
 const Sky = () => {
   const canvasRef = useRef(null);
   const skyRef = useRef(null);
-  const [ready, setReady] = useState(false);
-  const weather = withDebug(useSkyWeather());
+  const shown = useRef(false);
+  // (a count, not a flag: each new scene re-sends everything to it)
+  const [ready, setReady] = useState(0);
+  const lab = useSkyLab();
+  const weather = withLab(withDebug(useSkyWeather()), lab.set);
+  // the quality tier: the lab's choice, or the URL's; changing it builds
+  // the scene again
+  const tier = lab.set.tier ?? debug.tier;
+  // and a lost WebGL context (the GPU reset, or the browser reclaimed it
+  // from a background tab) gets a fresh canvas and scene once it is back
+  const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -91,7 +101,7 @@ const Sky = () => {
         sky = createSky(canvas, {
           still,
           seed: debug.freeze ? 42 : null,
-          tier: debug.tier,
+          tier,
           gradeMode: debug.grade,
           flash: debug.flash,
           onTone: (lum) => applyTone(lum),
@@ -119,13 +129,21 @@ const Sky = () => {
       media?.addEventListener?.('change', theme);
       document.addEventListener('visibilitychange', play);
       document.documentElement.classList.add('has-sky');
-      setReady(true);
+      // a lost context: stop drawing (preventDefault asks the browser to
+      // restore it), then start over on a new canvas when it comes back
+      const lost = (e) => { e.preventDefault(); sky.stop(); };
+      const restored = () => setGeneration((g) => g + 1);
+      canvas.addEventListener('webglcontextlost', lost);
+      canvas.addEventListener('webglcontextrestored', restored);
+      setReady((n) => n + 1);
 
       stop = () => {
         resize.disconnect();
         scheme.disconnect();
         media?.removeEventListener?.('change', theme);
         document.removeEventListener('visibilitychange', play);
+        canvas.removeEventListener('webglcontextlost', lost);
+        canvas.removeEventListener('webglcontextrestored', restored);
         document.documentElement.classList.remove('has-sky');
         delete document.documentElement.dataset.skyTone;
         sky.dispose();
@@ -136,11 +154,11 @@ const Sky = () => {
     return () => {
       alive = false;
       stop();
+      shown.current = false;
     };
-  }, []);
+  }, [tier, generation]);
 
   // ease toward the weather in view; the first reading shows straight away
-  const shown = useRef(false);
   const code = weather?.code;
   const isDay = weather?.isDay ?? true;
   // dawn, day, dusk and night from the city's own clock and sun times
@@ -162,6 +180,9 @@ const Sky = () => {
   const windKey = wind
     ? [wind.mean, wind.gust, wind.side, wind.along, wind.cloud].map((v) => v.toFixed(2)).join()
     : '';
+  // the lab's own look (cover, rain, ...) over the condition's
+  const look = lookOverrides(lab.set);
+  const lookKey = JSON.stringify(look);
   useEffect(() => {
     if (!ready || code === undefined) return;
     const [day, glow, height, rising, elev, morning] = sunKey ? sunKey.split(',').map(Number) : [];
@@ -170,9 +191,11 @@ const Sky = () => {
     } : {};
     // the clouds drift at the city's own wind, where it is known
     const drift = windKey ? { wind: Number(windKey.split(',')[4]) } : {};
-    skyRef.current?.set({ ...skyFor(code, isDay), ...timed, ...drift }, !shown.current);
+    skyRef.current?.set({
+      ...skyFor(code, isDay), ...timed, ...drift, ...JSON.parse(lookKey),
+    }, !shown.current);
     shown.current = true;
-  }, [ready, code, isDay, sunKey, windKey]);
+  }, [ready, code, isDay, sunKey, windKey, lookKey]);
 
   // the fog on the glass, from the air's humidity and temperature
   const fog = glassFog({
@@ -205,19 +228,21 @@ const Sky = () => {
   // while it is above the city's horizon; checked again each hour
   const south = (weather?.lat ?? 0) < 0;
   const clock = minutes(weather?.localTime);
+  const labMoon = lab.set.moon ?? null;
   useEffect(() => {
     if (!ready) return undefined;
     const update = () => {
-      const phase = debug.moon ?? moonPhase();
+      const phase = debug.moon ?? labMoon ?? moonPhase();
       skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
     };
     update();
     const hourly = setInterval(update, 3600000);
     return () => clearInterval(hourly);
-  }, [ready, south, clock]);
+  }, [ready, south, clock, labMoon]);
 
   return (
     <canvas
+      key={generation}
       ref={canvasRef}
       className={`sky${ready ? ' is-ready' : ''}`}
       aria-hidden="true"

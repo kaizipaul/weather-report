@@ -181,15 +181,23 @@ export const CLOUD_FRAGMENT = /* glsl */`
       // thins in wisps (the cloud noise, drifting with the wind)
       vec3 wp = vec3(pos.x, h * 3.0, pos.z) + windOffset() * 0.5;
       float wisp = texture(tShape, wp / 2.5).r;
-      float layer = uFog * 6.0 * exp(-h / 0.45);
+      float layer = uFog * 3.0 * exp(-h / 0.3);
       float fog = layer * (0.35 + 1.3 * wisp);
       float vis = sunVisible(local, h);
       // the sun reaches into the fog through the fog above: a low sun
       // barely does; light scattered many times inside it comes out
       // softened and whiter, from every side
-      float odUp = layer * 0.45 / ly;
-      vec3 sun = E * vis * (ph * exp(-odUp) + 0.06 * exp(-odUp * 0.15));
-      vec3 S = (sun + amb) * fog;
+      float odUp = layer * 0.3 / ly;
+      float odV = layer * 0.3;    // straight up through the layer
+      vec3 sun = E * vis * (ph * exp(-odUp)
+        // diffused down through the fog, as through a thin cloud
+        + ly / PI / (1.0 + odV * 0.5)
+        // and a soft golden glow toward the sun, its forward peak
+        // widened by the many bounces
+        + hg(cosT, 0.55) * 0.35 / (1.0 + odUp * 0.25));
+      // the sky's light, bounced around inside the fog, comes out whiter
+      vec3 fill = mix(vec3(dot(amb, vec3(0.2126, 0.7152, 0.0722))), amb, mix(1.0, 0.35, sat(odV)));
+      vec3 S = (sun + fill) * fog;
       float stepT = exp(-fog * st);
       scat += T * (fog > 1e-5 ? (S - S * stepT) / fog : vec3(0.0));
       // the air (haze and the blue), denser low down

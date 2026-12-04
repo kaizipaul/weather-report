@@ -782,7 +782,7 @@ export default function createSky(canvas, {
       // (as a long exposure would) so a moonlit night reads blue
       const moonLight = 4e-4 * illumination(moon.phase) * moon.up;
       // aerosols: mist, cloud and rain thicken the air
-      const haze = 1 + now.fog * 8 + now.cover * 1.5 + now.rain * 2 + now.snow * 2;
+      const haze = 1 + now.fog * 2 + now.cover * 1.5 + now.rain * 2 + now.snow * 2;
       u.uHaze.value = haze;
       u.uMoonLight.value = moonLight;
       u.uSunP.value.set(...view.toP(sunDir));

@@ -277,9 +277,11 @@ export const CLOUD_FRAGMENT = /* glsl */`
   void main() {
     vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
     vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
-    vec3 E = sharedLight(2.0);              // sun + moon through the air
-    vec3 zenith = sharedLight(0.0);
-    vec3 horizon = sharedLight(1.0);
+    // (greyed under a heavy deck: see overcastLight)
+    float oc = smoothstep(0.6, 0.95, uCover);
+    vec3 E = overcastLight(sharedLight(2.0), oc * 0.6);   // sun + moon through the air
+    vec3 zenith = overcastLight(sharedLight(0.0), oc * 0.5);
+    vec3 horizon = overcastLight(sharedLight(1.0), oc * 0.85);
     // the ground lit by the sun and sky, but in the clouds' own shadow: a
     // heavy deck lets only a few percent through
     float shadow = mix(1.0, 0.06, uCover * uDark * uDark);

@@ -23,6 +23,13 @@ export const ATMOSPHERE_COMMON = /* glsl */`
   // a city's light reflected off cloud and haze at night: today mostly
   // white LEDs with some old sodium amber, a pale peach overall
   const vec3 CITY_GLOW = vec3(0.8, 0.79, 0.8);
+  // under a closed deck the light has scattered through a kilometre of
+  // cloud, which whitens it: the low sun's warmth (and the warm horizon
+  // facing it) is lost, leaving a cool neutral grey. amount 0..1
+  vec3 overcastLight(vec3 c, float amount) {
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return mix(c, l * vec3(0.95, 0.99, 1.05), amount);
+  }
 
   #define PI 3.14159265358979
   const float GROUND_R = 6360.0;

@@ -164,7 +164,8 @@ const SKY_FRAGMENT = /* glsl */`
     // a deck glows with sunlight diffused through it (its colour kept, so a
     // golden-hour deck stays faintly warm) on top of the skylight
     vec3 sunAbove = sharedLight(2.0);
-    vec3 diffuse = sunAbove * 0.1 + zenith * 0.7 + nightGlow(vec3(0.0, 0.2, -1.0));
+    vec3 diffuse = overcastLight(sunAbove * 0.1 + zenith * 0.7, smoothstep(0.6, 0.95, uCover) * 0.6)
+                 + nightGlow(vec3(0.0, 0.2, -1.0));
     float dl = dot(diffuse, vec3(0.2126, 0.7152, 0.0722));
     vec3 deck = mix(vec3(dl), diffuse, 0.35 * (1.0 - uDark * 0.75)) * mix(1.5, 0.35, uDark) * (0.85 + 0.3 * h);
     // (the volumetric clouds cover most of it; this greys the gaps a little)
@@ -198,7 +199,8 @@ const SKY_FRAGMENT = /* glsl */`
     // a closed deck shades itself: little direct light reaches the
     // undersides we see, which is why storms stay slate even at sunset
     sunAtCloud *= 1.0 - 0.9 * smoothstep(0.55, 1.0, uCover);
-    vec3 horizonRad = sharedLight(1.0) + nightGlow(vec3(0.0, 0.03, -1.0));
+    vec3 horizonRad = overcastLight(sharedLight(1.0), smoothstep(0.6, 0.95, uCover) * 0.85)
+                    + nightGlow(vec3(0.0, 0.03, -1.0));
     vec3 greyLow = mix(horizonRad, deck, grey);
     vec3 band = sunAtCloud * 0.35 + horizonRad;
     vec2 sunAt = uSunP;

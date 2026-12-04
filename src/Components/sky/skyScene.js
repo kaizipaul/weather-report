@@ -167,7 +167,10 @@ const SKY_FRAGMENT = /* glsl */`
     // would burn through a deck; it falls off exponentially instead and is
     // gone under a closed one, as a real sun is
     // (the clouds in front of it are composited over it below)
-    radiance += sunT * disk * limb / (PI * sunR * sunR);
+    vec3 sunDisk = sunT * disk * limb / (PI * sunR * sunR);
+  #ifndef PHYSICAL
+    radiance += sunDisk;
+  #endif
     radiance += sunT * (0.03 * exp(-ang * 45.0) + 0.006 * exp(-ang * 7.0));
 
     vec3 col = radiance;
@@ -338,6 +341,21 @@ const SKY_FRAGMENT = /* glsl */`
     // ---- the volumetric clouds, in front of everything above ----
     vec4 cl = texture2D(tClouds, uv);
     col = col * cl.a + cl.rgb;
+    // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
+    // light still shows it as a dot, and the half-resolution cloud texture
+    // smears gaps across it. So the disk takes the thickest cloud anywhere
+    // over it (a few taps round its centre), cubed: a real sun is gone
+    // behind anything but the thinnest veil
+    if (disk > 0.0) {
+      vec2 sunC = vec2(uSunP.x / aspect, uSunP.y);
+      vec2 tx = 2.0 / uRes;
+      float tSun = texture2D(tClouds, sunC).a;
+      tSun = min(tSun, texture2D(tClouds, sunC + vec2(tx.x, 0.0)).a);
+      tSun = min(tSun, texture2D(tClouds, sunC - vec2(tx.x, 0.0)).a);
+      tSun = min(tSun, texture2D(tClouds, sunC + vec2(0.0, tx.y)).a);
+      tSun = min(tSun, texture2D(tClouds, sunC - vec2(0.0, tx.y)).a);
+      col += sunDisk * tSun * tSun * tSun;
+    }
     // crepuscular rays (Mitchell, GPU Gems 3): the bright air just round
     // the sun, where the clouds let it through, smeared out along lines
     // from the sun; each gap near the sun throws its own beam across the

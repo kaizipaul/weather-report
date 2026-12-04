@@ -28,7 +28,8 @@
     "test": "react-scripts test --resolver ./jest.resolver.js",
     "eject": "react-scripts eject",
     "sky:bake-lut": "node scripts/sky/bake-lut.js",
-    "sky:cube-to-strip": "node scripts/sky/cube-to-strip.js"
+    "sky:cube-to-strip": "node scripts/sky/cube-to-strip.js",
+    "sky:matrix": "node scripts/sky/matrix.js"
   },
   "eslintConfig": {
     "extends": [

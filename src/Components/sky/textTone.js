@@ -87,6 +87,22 @@ export const applyTint = (rgb, root = document.documentElement) => {
 };
 
 export const clearTint = (root = document.documentElement) => {
+  root.style.removeProperty('--frost-blur');
   lastTint = null;
   root.style.removeProperty('--sky-tint');
+};
+
+// ---- how much the glass frosts ----
+// A bright sky needs less blur behind the glass for its text to read (and
+// shows more of the scene); a dark or murky one more, so a night sky's
+// stars and lights don't speckle the text. 16 px in full day to 26 px at
+// night, eased between.
+export const frostFor = (lum) => {
+  const t = Math.min(1, Math.max(0, (lum - 0.015) / (0.2 - 0.015)));
+  return Math.round(26 - 10 * t * t * (3 - 2 * t));
+};
+
+export const applyFrost = (lum, root = document.documentElement) => {
+  const next = `${frostFor(lum)}px`;
+  if (root.style.getPropertyValue('--frost-blur') !== next) root.style.setProperty('--frost-blur', next);
 };

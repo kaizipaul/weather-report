@@ -187,3 +187,47 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 - A low sun under an overcast deck (London, 15:20) still reads flat and brown. This predates stage 5.
 - The close-up adds one small pass (about 15% of the cloud pass on `mid`). Stage 8's tiers can drop it on low-end phones.
 
+
+## 9. The land under the sky
+
+- **Where:** `land/shaders.js`. `LAND_COMMON` (the hit test) is shared by the sky shader and the cloud march; `LAND_SHADE` (the look) is the sky shader's. No geometry: everything comes from the view ray.
+- **Which:** `land/landKind.js` sorts each city once by its ground height and that of 16 points round it (two rings of 8, 6 and 18 km out), from Open-Meteo's elevation API (Copernicus DEM, sea = 0 m), and keeps the answer on the device:
+  - **sea:** 2 or more points read 0 m;
+  - **hills:** the land rises and falls 120 m or more;
+  - **plain:** otherwise.
+  - The viewer's own location is not looked up (it goes to the weather API only). Override with `?land=sea|hills|plain` or the Sky lab's Land switch.
+- **Sea:**
+  - 9 wave trains (deep-water dispersion, `ω² = g·k`) rolling toward the shore. Short waves cross at wider angles.
+  - A wave finer than about four pixels' worth of water is dropped and its slope variance becomes roughness (LEAN-style), so the far sea turns to a sheen with no shimmer. That roughness spreads the sun and moon into glitter paths (Beckmann-like slope distribution).
+  - Fresnel reflection of the sky. The clouds' reflection, marched off a flat mirror, is rescaled by each pixel's own Fresnel and rippled by the wave slopes.
+  - Whitecaps from about 25 km/h of wind; rain roughens the surface; haze far out.
+- **Land:**
+  - 4 rows of hills (0.6, 1.8, 5 and 14 km out). Each skyline is folded-ridge noise across the view, measured from straight ahead, so its seam is behind the viewer.
+  - Aerial perspective toward the horizon's colour. Mist pools at the foot of each row, cloud shadows drift over, ground is wet in rain and white in snow, and towns light up at night.
+  - Flat land keeps the same rows at 45–105 m: tree lines and rises.
+  - The cloud march stops at the hills. A texel counts as land only if all of it is, and the sky shader reads the hills' air from the texels below, so no cloud stairs show along a skyline.
+- **Not yet:** the painted sky (`low` tier) has no land; the camera faces the sun, not the sea.
+
+## 10. Measuring: the screenshot matrix and GPU time
+
+- **Matrix:** `npm run sky:matrix -- --url http://localhost:5000` (against a served build) renders 31 still frames with the UI hidden into `sky-shots/`, with a `report.md`:
+  - noon, golden hour, sunset, −4° and −10° at 6.8° S and 50° N;
+  - partly cloudy, cloudy and overcast;
+  - drizzle, rain, heavy rain, a storm with a flash, snow, blizzard and fog;
+  - new, crescent, quarter and full moons north and south, and a moonlit cloudy night;
+  - sea, hills and plain.
+- **Options:** `--compare` diffs each frame against `scripts/sky/baselines/` (changed: a mean difference over 3/255, or over 1% of pixels off by more than 24). `--update` makes the new frames the baselines; `--only a,b` and `--tier mid` narrow the run.
+- **Baselines** are headless Chromium's software GPU at `lite`, 480×300: compare like with like. Every case is on the March equinox (`?date=2026-03-20`), so frames don't change with the day the matrix runs; crescent moons are shot at 19:30, before they set.
+- **GPU time:** with the Sky lab open (or `?perf=1`, logged every 2 s), each pass is timed with WebGL2 timer queries (`perf/gpuTimer.js`) and checked against the briefs' budgets (`perf/budgets.js`):
+  - atmosphere tables 0.5 ms; clouds 2 (4 on `high`); sky, night and land 1.7 (2.5); bloom and grade 1.5 (2.5); rain, snow and glass 1 (2).
+  - Timer queries exist on desktop Chrome, Edge and Firefox, but not on Safari or most phones (the lab says so).
+
+## 11. The page in the sky's light
+
+- **Rims:** each card and panel has a hairline rim (`skyRim.css`) brightest on the side facing the sun, or the moon once it outshines a set sun.
+  - The scene reports the light's place on screen, strength through the cloud and colour (warm at golden hour, cool under the moon) when it moves (`skyLight.js`, `onLight`).
+  - `sky.jsx` points each card at it (`--rim-angle`), checked twice a second and on scroll.
+  - Lightning flashes the rims (`onFlash`, `--sky-flash`). Hidden in forced-colours mode.
+- **Frost:** the glass's blur follows the sky's measured brightness: 16 px in full day to 26 px at night (`frostFor`, `--frost-blur`).
+- **Drops keep off text:** the page's cards, panels and headings (with a 12 px margin for text straight on the sky) are drawn small and soft into a mask (`uiRects.js`, `glass.setUi`). Under it the bigger drops and the runners fade to faint specks; they fade rather than thin, so no drop is cut in half.
+- The UI SDK's components already take the sky's tint: their tokens (`--ui-background`, `--ui-muted`) point at our tinted surfaces.

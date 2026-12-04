@@ -1,6 +1,7 @@
 import {
-  HalfFloatType, LinearFilter, Mesh, NoBlending, NormalBlending, OrthographicCamera,
-  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, WebGLRenderTarget,
+  CanvasTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, NormalBlending,
+  OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2,
+  WebGLRenderTarget,
 } from 'three';
 
 // Rain on a window, seen from the room. The screen is the glass: rain sits
@@ -18,6 +19,10 @@ import {
 // room's light catches it only faintly. Drawn last, at full resolution;
 // procedural (hashed cells), nothing stored; the blurred world behind is
 // an eighth of the resolution.
+//
+// Text keeps clear: where the page's cards and headings sit (setUi), the
+// bigger drops and the runners fade to a few faint specks, so a word is
+// never read through a lens.
 
 // drops are sized against this many CSS pixels of screen height (a phone's
 // height: there they look as they always did; taller screens hold more)
@@ -105,7 +110,8 @@ const FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky, tBlur;
   // uScale: the screen's height in reference units (REF_PX CSS pixels)
-  uniform float uTime, uRain, uFog, uScale, uNight;
+  uniform float uTime, uRain, uFog, uScale, uNight, uUiOn;
+  uniform sampler2D tUi;
   varying vec2 vUv;
   ${COMMON}
   const float REF_PX = ${REF_PX.toFixed(1)};
@@ -214,6 +220,8 @@ const FRAGMENT = /* glsl */`
     // the header (city, temperature) sits over the top of the screen: fewer,
     // smaller drops and lighter mist there, so it reads cleanly
     float header = smoothstep(0.55, 0.72, vUv.y);
+    // and where the page's cards and headings are (soft-edged, see setUi)
+    float ui = uUiOn > 0.5 ? texture2D(tUi, vUv).r : 0.0;
 
     // ---- the mist on the inner face: the world behind softened, paler and
     // greyer, uneven (thicker low down, in patches, with a fine grain).
@@ -242,14 +250,19 @@ const FRAGMENT = /* glsl */`
     if (uRain > 0.01) {
       Drop b;
       // many small, fewer large: four sizes, the large ones rarest
-      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist); keep(best, b);
-      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist); keep(best, b);
-      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist); keep(best, b);
-      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist); keep(best, b);
+      // (faded, not thinned, behind text: a drop is never cut in half)
+      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist);
+      b.cover *= 1.0 - 0.4 * ui; keep(best, b);
+      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist);
+      b.cover *= 1.0 - 0.6 * ui; keep(best, b);
+      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist);
+      b.cover *= 1.0 - 0.85 * ui; keep(best, b);
+      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist);
+      b.cover *= 1.0 - 0.9 * ui; keep(best, b);
       Drop run = runners(p, 0.06, 0.36, 3.0, mist);
       Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist);
-      run.cover *= 1.0 - 0.85 * header;
-      run2.cover *= 1.0 - 0.85 * header;
+      run.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
+      run2.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
       keep(best, run);
       keep(best, run2);
     }
@@ -356,9 +369,19 @@ export default function createGlass() {
       uAspect: { value: 1 },
       uScale: { value: 1 },
       uNight: { value: 0 },
+      tUi: { value: null },
+      uUiOn: { value: 0 },
     },
   });
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
+  // the page's text areas, drawn small and soft into a canvas (setUi)
+  const uiCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+  const uiTexture = uiCanvas ? new CanvasTexture(uiCanvas) : null;
+  if (uiTexture) {
+    uiTexture.minFilter = LinearFilter;
+    uiTexture.generateMipmaps = false;
+    mat.uniforms.tUi.value = uiTexture;
+  }
   const scene = new Scene();
   scene.add(quad);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -390,8 +413,30 @@ export default function createGlass() {
       blurTarget.setSize(bw, bh);
       blur.uniforms.uTexel.value.set(1 / bw, 1 / bh);
     },
+    // where text sits on the page: [{ x, y, w, h }] in CSS pixels of a
+    // viewport `vw` × `vh` (empty: nowhere)
+    setUi(rects, vw, vh) {
+      if (!uiTexture || !vw || !vh) return;
+      const cw = 128;
+      const ch = Math.max(1, Math.round((cw * vh) / vw));
+      uiCanvas.width = cw;
+      uiCanvas.height = ch;
+      const g = uiCanvas.getContext('2d');
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, cw, ch);
+      // (a soft edge: the drops fade in over a couple of drop widths)
+      g.filter = 'blur(2px)';
+      g.fillStyle = '#fff';
+      const sx = cw / vw;
+      const sy = ch / vh;
+      rects.forEach((r) => g.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy));
+      g.filter = 'none';
+      uiTexture.needsUpdate = true;
+      mat.uniforms.uUiOn.value = rects.length ? 1 : 0;
+    },
     dispose() {
       [mat, blur].forEach((m) => m.dispose());
+      uiTexture?.dispose();
       blurTarget.dispose();
       quad.geometry.dispose();
     },

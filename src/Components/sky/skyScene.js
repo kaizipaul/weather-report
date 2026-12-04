@@ -29,6 +29,8 @@ import createGlass from './precipitation/glass';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 import { LAND_COMMON, LAND_SHADE } from './land/shaders';
+import createGpuTimer from './perf/gpuTimer';
+import { lightFor, lightMoved } from './skyLight';
 
 // how often the sky behind the text is measured, for its tone (seconds)
 const TONE_EVERY = 1.5;
@@ -689,12 +691,17 @@ const boltGeometry = () => {
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  onSlow = null,
+  onSlow = null, onLight = null, onFlash = null,
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
     canvas, antialias: false, alpha: false, powerPreference: 'low-power',
   });
+  // each pass's GPU time, while someone is looking (setProfile; perf/)
+  const timer = createGpuTimer(renderer.getContext());
+  let profiling = false;
+  const mark = (name) => { if (profiling && timer) timer.begin(name); };
+  const unmark = () => { if (profiling && timer) timer.end(); };
   renderer.autoClear = false;
   // the physical atmosphere where the GPU can render to half-float
   // textures; otherwise (or with ?sky=low) the painted sky
@@ -843,6 +850,14 @@ export default function createSky(canvas, {
   let toneAge = Infinity;
   const toneRows = new Uint8Array(4 * 4096);
   let nextStrike = 3;
+  let lastLight = null;
+  let lastFlash = 0;
+  // lightning on the page's glass too (skyLight.js): only on change
+  const tellFlash = (v) => {
+    if (!onFlash || (Math.abs(v - lastFlash) < 0.03 && !(v === 0 && lastFlash > 0))) return;
+    lastFlash = v;
+    onFlash(v);
+  };
   let strikeAt = -10;
 
   const apply = () => {
@@ -957,6 +972,27 @@ export default function createSky(canvas, {
     // how many drops and flakes fall, and how strongly they show
     rain.setAmount(now.rain);
     snow.setAmount(now.snow);
+
+    // the light the page's glass catches (skyLight.js), when it moves
+    if (onLight) {
+      const aspect = u.uRes.value.x / u.uRes.value.y;
+      const sp = u.uSunP.value;
+      const [mx, my] = view.moonP();
+      const light = lightFor({
+        sunUv: atmosphere ? [sp.x / aspect, sp.y] : [0.8, 0.3 + now.height * 0.5],
+        moonUv: [mx / aspect, my],
+        day: now.day,
+        glow: now.glow,
+        cover: now.cover,
+        dark: now.dark,
+        moonLit: illumination(moon.phase),
+        moonUp: moon.up,
+      });
+      if (lightMoved(lastLight, light)) {
+        lastLight = light;
+        onLight(light);
+      }
+    }
   };
 
   // where the next flash lights the clouds from inside: somewhere in view,
@@ -986,6 +1022,7 @@ export default function createSky(canvas, {
     if (now.storm < 0.05 || still) {
       sky.uniforms.uFlash.value = 0;
       boltMat.opacity = 0;
+      tellFlash(0);
       return;
     }
     nextStrike -= dt;
@@ -1004,6 +1041,7 @@ export default function createSky(canvas, {
     const second = since > 0.12 ? Math.exp(-(since - 0.12) * 10) * 0.8 : 0;
     const pulse = Math.exp(-since * 14) + second;
     sky.uniforms.uFlash.value = Math.min(1, pulse) * (themeDark ? 0.55 : 0.35) * now.storm;
+    tellFlash(pulse > 0.02 ? Math.min(1, pulse) * now.storm : 0);
     if (clouds) clouds.uniforms.uFlash.value = Math.min(1, pulse) * now.storm;
     boltMat.opacity = Math.min(1, pulse * 1.4);
   };
@@ -1060,8 +1098,10 @@ export default function createSky(canvas, {
 
   const drawSky = () => {
     const u = sky.uniforms;
+    mark('atmosphere');
     updateAtmosphere();
     stars?.render();
+    mark('clouds');
     if (clouds) {
       // a lightning flash changes the clouds faster than history can follow
       const flash = clouds.uniforms.uFlash.value > 0.01;
@@ -1076,9 +1116,12 @@ export default function createSky(canvas, {
         u.tSunMask.value = clouds.renderMask(sx, sy, aspect);
       }
     }
+    mark('sky');
     renderer.setRenderTarget(post ? post.hdr : skyTarget);
     renderer.render(back, flat);
+    mark('post');
     if (post) post.compose();
+    unmark();
     measureTone(post ? post.display : skyTarget);
     renderer.setRenderTarget(null);
     skyAge = 0;
@@ -1086,9 +1129,18 @@ export default function createSky(canvas, {
 
   // the finished sky on screen
   const present = () => {
+    mark('present');
     renderer.clear();
     if (post) post.present();
     else renderer.render(screen, flat);
+    unmark();
+  };
+  // rain, snow and the drops on the glass
+  const drawWeather = (falling) => {
+    mark('weather');
+    if (falling) renderer.render(front, camera);
+    glass.render(renderer);
+    unmark();
   };
 
   const render = () => {
@@ -1102,8 +1154,7 @@ export default function createSky(canvas, {
     }
     drawSky();
     present();
-    renderer.render(front, camera);
-    glass.render(renderer);
+    drawWeather(true);
   };
 
   // how quickly the sky eases toward its target, per second: gently between
@@ -1147,8 +1198,7 @@ export default function createSky(canvas, {
     const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
     if (!fresh && !falling) return;
     present();
-    if (falling) renderer.render(front, camera);
-    glass.render(renderer);
+    drawWeather(falling);
   };
 
   const resize = () => {
@@ -1213,6 +1263,12 @@ export default function createSky(canvas, {
         render();
       }
     },
+    // where the page's text sits, for the drops on the glass to keep
+    // clear: [{ x, y, w, h }] CSS pixels in a vw × vh viewport
+    setUi(rects, vw, vh) {
+      glass.setUi(rects, vw, vh);
+      if (!frame) render();
+    },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess
     setGlassFog(next) {
       fogOnGlass = next;
@@ -1251,6 +1307,20 @@ export default function createSky(canvas, {
         render();
       }
     },
+    // time each pass on the GPU (where the browser can), or stop
+    setProfile(on) {
+      profiling = Boolean(on && timer);
+    },
+    // { atmosphere, clouds, sky, post, weather } ms per run of each, or
+    // null where the GPU can't be timed
+    getPerf() {
+      if (!timer) return null;
+      const t = timer.read();
+      const out = { ...t };
+      if (t.present !== undefined) out.post = (t.post ?? 0) + t.present;
+      delete out.present;
+      return out;
+    },
     resize,
     render,
     start() {
@@ -1277,6 +1347,7 @@ export default function createSky(canvas, {
       stars?.dispose();
       moonMaps?.color.dispose();
       moonMaps?.height.dispose();
+      timer?.dispose();
       renderer.dispose();
     },
   };

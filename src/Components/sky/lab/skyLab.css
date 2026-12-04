@@ -292,3 +292,39 @@
   font-size: 0.78rem;
   font-weight: 550;
 }
+
+/* the GPU timings: numbers right-aligned in tabular figures, a pass over
+   its budget in the danger colour */
+.lab-perf {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-perf th,
+.lab-perf td {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--hairline);
+  font-weight: 400;
+  text-align: right;
+}
+
+.lab-perf thead th {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.lab-perf tr > :first-child {
+  text-align: left;
+}
+
+.lab-perf .is-total > * {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.lab-perf .is-over > :nth-child(2) {
+  color: var(--danger);
+  font-weight: 600;
+}

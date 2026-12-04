@@ -13,7 +13,7 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Wind, X,
+  CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
@@ -21,6 +21,8 @@ import {
 import { skyFor } from '../skyParams';
 import useSkyWeather from '../useSkyWeather';
 import { useAutoTier } from '../quality';
+import { useSkyPerf } from '../perf/perfStore';
+import { checkBudgets, PASS_LABELS } from '../perf/budgets';
 import './skyLab.css';
 
 // The Sky lab: a sheet of sliders over the live sky, for trying any
@@ -109,6 +111,8 @@ Group.propTypes = {
 
 const SkyLab = () => {
   const auto = useAutoTier();
+  const perf = useSkyPerf();
+  const perfRows = checkBudgets(perf.times, perf.tier);
   const lab = useSkyLab();
   const city = useSkyWeather();
 
@@ -268,6 +272,43 @@ const SkyLab = () => {
               {`Auto is on ${auto} for this device. `}
               Low paints the sky without the atmosphere and clouds; lite keeps them, coarser.
               The scene rebuilds on change.
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="GPU time">
+            <h3 className="eyebrow lab-group-title">
+              <Timer aria-hidden="true" />
+              GPU time
+            </h3>
+            {perfRows.length ? (
+              <table className="lab-perf">
+                <thead>
+                  <tr>
+                    <th scope="col">Pass</th>
+                    <th scope="col">ms</th>
+                    <th scope="col">{`Budget (${perf.tier})`}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {perfRows.map((r) => (
+                    <tr key={r.pass} className={`${r.over ? 'is-over' : ''}${r.pass === 'total' ? ' is-total' : ''}`}>
+                      <th scope="row">{PASS_LABELS[r.pass] ?? 'Total'}</th>
+                      <td>{r.ms.toFixed(2)}</td>
+                      <td>{r.budget ? r.budget.toFixed(1) : '–'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="lab-note">
+                {perf.times === null && perf.tier
+                  ? 'This browser can’t time the GPU (no timer queries). Desktop Chrome or Edge can.'
+                  : 'Measuring…'}
+              </p>
+            )}
+            <p className="lab-note">
+              Per run of each pass, against the sky briefs’ budgets. The sky itself is redrawn
+              about 20 times a second; rain, snow and the glass every frame.
             </p>
           </section>
         </div>

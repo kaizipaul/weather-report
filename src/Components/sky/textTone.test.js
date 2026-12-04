@@ -49,3 +49,13 @@ describe('the glass tint', () => {
     expect(tintMoved(tintFor([120, 120, 121]), tintFor([121, 120, 120]))).toBe(false);
   });
 });
+
+test('the glass frosts less over a bright sky, more over a dark one', () => {
+  // eslint-disable-next-line global-require
+  const { frostFor } = require('./textTone');
+  expect(frostFor(0.6)).toBe(16);
+  expect(frostFor(0.01)).toBe(26);
+  const mid = frostFor(0.08);
+  expect(mid).toBeGreaterThan(16);
+  expect(mid).toBeLessThan(26);
+});

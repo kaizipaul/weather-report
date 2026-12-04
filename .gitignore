@@ -22,3 +22,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# the sky screenshot matrix (scripts/sky/matrix.js)
+/sky-shots

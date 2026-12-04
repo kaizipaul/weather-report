@@ -4,17 +4,26 @@ import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
-import { applyTint, applyTone, clearTint } from './textTone';
+import {
+  applyFrost, applyTint, applyTone, clearTint,
+} from './textTone';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import { autoTier, useAutoTier } from './quality';
 import { useSkyScrub } from './skyScrub';
 import { LAND_KINDS } from './land/landKind';
+import { skyPerf } from './perf/perfStore';
+import { rectsKey, textRects } from './uiRects';
+import {
+  applyFlash, applyLight, clearLight, rimAngle,
+} from './skyLight';
 import './sky.css';
+import './skyRim.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
+//   ?date=YYYY-MM-DD  its date (the sun's declination, the stars)
 //   ?weather=1183 a WeatherAPI condition code  ?moon=0.5   phase (0 new, 0.5 full)
 //   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
 //   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
@@ -22,11 +31,13 @@ import './sky.css';
 //   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
+//   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
   return {
     time: /^\d{1,2}:\d{2}$/.test(q.get('time') || '') ? q.get('time') : null,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') || '') ? q.get('date') : null,
     lat: num('lat'),
     weather: num('weather'),
     moon: num('moon'),
@@ -41,15 +52,17 @@ const debug = (() => {
     humidity: num('humidity'),
     dew: num('dew'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
+    perf: q.get('perf') === '1',
   };
 })();
 
 const withDebug = (w) => {
   if (!w) return w;
   const out = { ...w };
-  if (debug.time) {
-    const date = /\d{4}-\d{2}-\d{2}/.exec(w.localTime || '');
-    out.localTime = date ? `${date[0]} ${debug.time}` : debug.time;
+  if (debug.time || debug.date) {
+    const date = debug.date ?? /\d{4}-\d{2}-\d{2}/.exec(w.localTime || '')?.[0];
+    const time = debug.time ?? /\d{1,2}:\d{2}/.exec(w.localTime || '')?.[0] ?? '12:00';
+    out.localTime = date ? `${date} ${time}` : time;
   }
   if (debug.lat !== null) out.lat = debug.lat;
   if (debug.weather !== null) out.code = debug.weather;
@@ -71,6 +84,26 @@ const pageTone = () => {
   const rgb = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [255, 255, 255];
   const light = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
   return { rgb, dark: light < 0.5 };
+};
+
+// The sky's latest light (skyLight.js). Each glass card's rim brightens on
+// the side facing it (sky.css): its angle to the light, set on the card
+// when that changes by a couple of degrees.
+const lightRef = { current: null };
+const RIMMED = '.card, .city-panel';
+const aimRims = () => {
+  const light = lightRef.current;
+  if (!light) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  document.querySelectorAll(RIMMED).forEach((el) => {
+    const a = rimAngle(el.getBoundingClientRect(), light, vw, vh);
+    const was = Number(el.dataset.rim);
+    if (Number.isFinite(was) && Math.abs(((a - was + 540) % 360) - 180) < 2) return;
+    // eslint-disable-next-line no-param-reassign
+    el.dataset.rim = String(a);
+    el.style.setProperty('--rim-angle', `${a}deg`);
+  });
 };
 
 // One animated three.js sky behind the whole app, showing the weather of
@@ -120,10 +153,18 @@ const Sky = () => {
           flash: debug.flash,
           onTone: (lum, rgb) => {
             applyTone(lum);
+            applyFrost(lum);
             if (rgb) applyTint(rgb);
           },
           // only a tier left on auto steps itself down
           onSlow: () => { if (onAuto.current) autoTier.stepDown(); },
+          // the light and the lightning the page's glass catches
+          onLight: (l) => {
+            lightRef.current = l;
+            applyLight(l);
+            aimRims();
+          },
+          onFlash: (f) => applyFlash(f),
         });
       } catch {
         return; // no WebGL after all
@@ -166,6 +207,7 @@ const Sky = () => {
         document.documentElement.classList.remove('has-sky');
         delete document.documentElement.dataset.skyTone;
         clearTint();
+        clearLight();
         sky.dispose();
         skyRef.current = null;
       };
@@ -247,6 +289,49 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setLand({ kind: landKind, seed: landSeed });
   }, [ready, landKind, landSeed]);
+
+  // where the page's text is, for the drops on the glass to keep clear:
+  // looked at twice a second (cheap: a few rectangles), sent on change
+  useEffect(() => {
+    if (!ready) return undefined;
+    let last = '';
+    const look = () => {
+      if (document.hidden) return;
+      aimRims();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const rects = textRects(document, vw, vh);
+      const key = rectsKey(rects, vw, vh);
+      if (key === last) return;
+      last = key;
+      skyRef.current?.setUi(rects, vw, vh);
+    };
+    look();
+    const every = setInterval(look, 500);
+    // (inner scroll areas too: scroll doesn't bubble, so listen in capture)
+    document.addEventListener('scroll', look, { passive: true, capture: true });
+    return () => {
+      clearInterval(every);
+      document.removeEventListener('scroll', look, { capture: true });
+    };
+  }, [ready]);
+
+  // GPU timings while the lab is open (or with ?perf=1)
+  const profiling = lab.open || debug.perf;
+  useEffect(() => {
+    if (!ready || !profiling) return undefined;
+    skyRef.current?.setProfile(true);
+    const read = setInterval(() => {
+      const times = skyRef.current?.getPerf() ?? null;
+      skyPerf.set({ times, tier });
+      // eslint-disable-next-line no-console
+      if (debug.perf) console.info('sky perf', tier, times);
+    }, 2000);
+    return () => {
+      clearInterval(read);
+      skyRef.current?.setProfile(false);
+    };
+  }, [ready, profiling, tier]);
 
   // the stars for the city's latitude and solar time
   const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';

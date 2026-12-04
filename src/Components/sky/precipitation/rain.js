@@ -1,6 +1,6 @@
 import {
-  InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, Mesh, NormalBlending,
-  ShaderMaterial, Vector2,
+  InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, DoubleSide, Mesh,
+  NormalBlending, ShaderMaterial, Vector2,
 } from 'three';
 
 // Rain: each drop a thin quad stretched along its motion over one camera
@@ -52,12 +52,14 @@ const RAIN_VERTEX = /* glsl */`
     // its true width (a 1-4 mm drop), never under a pixel: a thinner one
     // covers less of its pixel, so it is fainter instead
     float pxPerM = uRes.y / (2.0 * uTanY * z);
-    float wTrue = (0.001 + aSeed.w * 0.003) * pxPerM;
+    // (a little larger than life: rain on a phone screen reads thin)
+    float wTrue = (0.0015 + aSeed.w * 0.004) * pxPerM;
     // out of focus close to the lens: a wider, fainter blur (the light
     // spread over it, not lost)
     float coc = abs(1.0 / z - 1.0 / uFocus) * uRes.y * 0.004;
     float w = max(wTrue + coc, 1.0);
-    vAlpha = min(1.0, wTrue / w) * min(1.0, len / max(wTrue, 1.0));
+    // (square root: a sub-pixel streak still reads, as the eye sees it)
+    vAlpha = sqrt(min(1.0, wTrue / w)) * min(1.0, len / max(wTrue, 1.0));
     // the far curtain dissolves into the rain-filled air
     vAlpha *= exp(-z / 40.0);
     vDepth = z;
@@ -92,7 +94,7 @@ const RAIN_FRAGMENT = /* glsl */`
     // above: lighter and greyer than what is behind it
     vec3 top = (texture2D(tSky, vec2(0.2, 0.95)).rgb + texture2D(tSky, vec2(0.5, 0.97)).rgb
               + texture2D(tSky, vec2(0.8, 0.95)).rgb) / 3.0;
-    vec3 col = mix(bg, top, 0.55) * 1.25 + 0.04;
+    vec3 col = max(mix(bg, top, 0.6) * 1.6, bg + 0.08);
     // backlit by the sun: drops near it glint
     vec2 d = (uv - uSunUv) * vec2(uAspect, 1.0);
     col += vec3(1.0, 0.95, 0.85) * uGlint * exp(-dot(d, d) * 6.0);
@@ -125,6 +127,8 @@ export default function createRain() {
     depthTest: false,
     depthWrite: false,
     blending: NormalBlending,
+    // (the quad's winding flips with the streak's direction)
+    side: DoubleSide,
     uniforms: {
       tSky: { value: null },
       uTime: { value: 0 },

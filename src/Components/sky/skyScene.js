@@ -388,7 +388,7 @@ const SKY_FRAGMENT = /* glsl */`
       for (int i = 0; i < RAY_TAPS; i++) {
         at += stepUv;
         float r = length((at - sunUv) * vec2(aspect, 1.0));
-        float src = exp(-r * 6.0);
+        float src = exp(-r * 4.0);
         lit += texture2D(tClouds, at).a * src;
         open += src;
       }
@@ -398,9 +398,9 @@ const SKY_FRAGMENT = /* glsl */`
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog));
       float glowAt = 0.3 + 0.7 * exp(-len * 1.8);
       // beams: bright, warm sunlit air
-      col += sunT * ratio * ratio * ratio * reach * glowAt * 0.05 * min(uHaze, 4.0) * strength;
+      col += sunT * ratio * ratio * ratio * reach * glowAt * 0.16 * min(uHaze, 4.0) * strength;
       // shadows between them: the air's own glow taken out
-      col *= 1.0 - 0.45 * (1.0 - ratio) * reach * glowAt * strength;
+      col *= 1.0 - 0.6 * (1.0 - ratio) * reach * glowAt * strength;
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----

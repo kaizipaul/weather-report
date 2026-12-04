@@ -84,6 +84,7 @@ const Sky = () => {
   const city = useSkyWeather();
   const scrub = useSkyScrub();
   const weather = withLab(withDebug(city && scrub ? { ...city, ...scrub } : city), lab.set);
+  const following = Boolean(city && scrub);
   // the quality tier: the lab's choice, or the URL's, else the device's
   // (guessed, then lowered while the frames come too slow); changing it
   // builds the scene again
@@ -207,11 +208,14 @@ const Sky = () => {
     } : {};
     // the clouds drift at the city's own wind, where it is known
     const drift = windKey ? { wind: Number(windKey.split(',')[4]) } : {};
+    // a scrubbed or played moment is followed closely; back to now (or to
+    // another city) eases gently
+    skyRef.current?.follow(following);
     skyRef.current?.set({
       ...skyFor(code, isDay), ...timed, ...drift, ...JSON.parse(lookKey),
     }, !shown.current);
     shown.current = true;
-  }, [ready, code, isDay, sunKey, windKey, lookKey]);
+  }, [ready, code, isDay, sunKey, windKey, lookKey, following]);
 
   // the fog on the glass, from the air's humidity and temperature
   const fog = glassFog({

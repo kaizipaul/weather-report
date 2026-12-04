@@ -1035,6 +1035,12 @@ export default function createSky(canvas, {
     glass.render(renderer);
   };
 
+  // how quickly the sky eases toward its target, per second: gently between
+  // cities and weathers, briskly while it follows a scrubbed or played time
+  const EASE_GENTLE = 1.2;
+  const EASE_FOLLOW = 7;
+  let easeRate = EASE_GENTLE;
+
   // too slow for this tier? (once; the painted sky has nowhere lower to go)
   let watch = onSlow && physical ? createFrameWatch() : null;
 
@@ -1051,7 +1057,7 @@ export default function createSky(canvas, {
     drift += rain.uniforms.uWindX.value * dt;
     skyAge += dt;
     toneAge += dt;
-    const ease = 1 - Math.exp(-dt * 1.2);
+    const ease = 1 - Math.exp(-dt * easeRate);
     KEYS.forEach((k) => { now[k] += (target[k] - now[k]) * ease; });
     strike(dt);
     apply();
@@ -1106,6 +1112,10 @@ export default function createSky(canvas, {
         apply();
         render();
       }
+    },
+    // follow the target closely (a scrubbed or played moment) or ease gently
+    follow(on) {
+      easeRate = on ? EASE_FOLLOW : EASE_GENTLE;
     },
     // { mean, gust } m/s, { side, along } its share across the screen and
     // away from the viewer; null for a guess from the weather

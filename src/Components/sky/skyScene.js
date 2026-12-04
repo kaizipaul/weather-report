@@ -36,6 +36,7 @@ const SKY_VERTEX = /* glsl */`
 const SKY_FRAGMENT = /* glsl */`
   precision highp float;
   uniform vec2 uRes;
+  uniform float uFogOd;
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   uniform vec3 uBg;
@@ -354,7 +355,22 @@ const SKY_FRAGMENT = /* glsl */`
       tSun = min(tSun, texture2D(tClouds, sunC - vec2(tx.x, 0.0)).a);
       tSun = min(tSun, texture2D(tClouds, sunC + vec2(0.0, tx.y)).a);
       tSun = min(tSun, texture2D(tClouds, sunC - vec2(0.0, tx.y)).a);
-      col += sunDisk * tSun * tSun * tSun;
+      // fog: the march's alpha holds the fog too, which a thick bank
+      // would leave at nothing; take the fog's share out (its optical
+      // depth toward the sun, uFogOd) and dim the disk by it here instead.
+      // Through fog the sun is a pale white coin: crisp, barely brighter
+      // than the fog round it, never a blinding flare
+      float fogT = exp(-uFogOd);
+      tSun = min(1.0, tSun / max(fogT, 1e-4));
+      vec3 coin = sunDisk * fogT * tSun * tSun * tSun;
+      if (uFog > 0.01) {
+        float around = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float cap = mix(1e6, around * 2.2 + 1e-4, smoothstep(0.01, 0.25, uFog));
+        float lum = dot(coin, vec3(0.2126, 0.7152, 0.0722));
+        // (white: the fog has scattered the colour out of it)
+        coin = mix(coin, vec3(lum), smoothstep(0.01, 0.25, uFog)) * min(1.0, cap / max(lum, 1e-6));
+      }
+      col += coin;
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----
@@ -671,6 +687,7 @@ export default function createSky(canvas, {
       uCover: { value: 0 },
       uDark: { value: 0 },
       uFog: { value: 0 },
+      uFogOd: { value: 0 },
       uDay: { value: 1 },
       uWind: { value: 0 },
       uFlash: { value: 0 },
@@ -795,6 +812,10 @@ export default function createSky(canvas, {
       c.uNight.value = 1 - now.day;
       c.uHaze.value = haze;
       c.uFog.value = now.fog;
+      // the fog layer's optical depth toward the sun (see fogMarch in
+      // clouds/shaders.js: 3/km × fog at the ground, 300 m deep, the eye
+      // 200 m up), for the sun's disk seen through it
+      u.uFogOd.value = (now.fog * 3 * 0.3 * Math.exp(-0.2 / 0.3)) / Math.max(sunDir.y, 0.02);
       // lit by the sun until it is well down, then by the moon
       c.uLightDir.value.copy(now.elev > -0.06 ? sunDir : moonDir);
       // at night the eye doesn't open up for a storm: exposure barely

@@ -2,14 +2,15 @@
 //   1. a full-screen shader for the sky itself: its colour by day or night,
 //      the sun or the moon in its current phase, stars, drifting clouds, mist and the
 //      glow of lightning;
-//   2. a 3D box of rain streaks and snowflakes in front of a perspective
-//      camera, so near drops are big and fast and far ones small and slow.
+//   2. rain (lit, motion-blurred streaks in three depths; precipitation/)
+//      and snowflakes in front of a perspective camera, so near ones are
+//      big and fast and far ones small and slow.
 // Everything moves on the GPU from a clock; the CPU only eases a handful of
 // numbers toward the next city's weather, so changing city fades the sky
 // across rather than cutting.
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
-  Mesh, NormalBlending, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
+  Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
   SRGBColorSpace, TextureLoader,
 } from 'three';
@@ -21,6 +22,7 @@ import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
+import createRain from './precipitation/rain';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 
@@ -568,31 +570,6 @@ const SKY_MAX_PIXELS = 900000;
 // and the screen itself still move at the display's own rate
 const SKY_EVERY = 1 / 20;
 
-// Rain: each drop is a short line, two vertices, falling through a box in
-// front of the camera and wrapping round to the top.
-const RAIN_VERTEX = /* glsl */`
-  attribute vec4 aSeed;   // x, y, z in 0..1 and which end of the streak
-  uniform float uTime, uWind;
-  varying float vFade;
-  void main() {
-    float speed = 18.0 + aSeed.y * 6.0;
-    vec3 pos = vec3(aSeed.x * 44.0 - 22.0, 0.0, -3.0 - aSeed.z * 30.0);
-    pos.y = 14.0 - mod(aSeed.y * 28.0 + uTime * speed, 28.0);
-    vec3 dir = normalize(vec3(-0.25 - uWind * 0.35, -1.0, 0.0));
-    pos += dir * aSeed.w * (0.5 + aSeed.z * 0.25);
-    vFade = 1.0 - aSeed.z * 0.6;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-  }
-`;
-
-const RAIN_FRAGMENT = /* glsl */`
-  precision mediump float;
-  uniform vec3 uColor;
-  uniform float uAlpha;
-  varying float vFade;
-  void main() { gl_FragColor = vec4(uColor, uAlpha * vFade); }
-`;
-
 // Snow: soft round flakes that sway as they fall.
 const SNOW_VERTEX = /* glsl */`
   attribute vec3 aSeed;
@@ -622,7 +599,6 @@ const SNOW_FRAGMENT = /* glsl */`
   }
 `;
 
-const MAX_RAIN = 1400;
 const MAX_SNOW = 900;
 
 // Random seeds for each drop or flake: x, y and depth (more of them far
@@ -780,25 +756,9 @@ export default function createSky(canvas, {
   const camera = new PerspectiveCamera(60, 1, 0.1, 100);
   const front = new Scene();
 
-  const rainGeo = new BufferGeometry();
-  rainGeo.setAttribute('aSeed', new BufferAttribute(seeds(MAX_RAIN, 4, true), 4));
-  rainGeo.setAttribute('position', new BufferAttribute(new Float32Array(MAX_RAIN * 2 * 3), 3));
-  const rainMat = new ShaderMaterial({
-    vertexShader: RAIN_VERTEX,
-    fragmentShader: RAIN_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: NormalBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uWind: { value: 0 },
-      uColor: { value: new Color() },
-      uAlpha: { value: 0 },
-    },
-  });
-  const rain = new LineSegments(rainGeo, rainMat);
-  rain.frustumCulled = false;
-  front.add(rain);
+  // rain: lit streaks over the finished sky (precipitation/rain.js)
+  const rain = createRain();
+  front.add(rain.mesh);
 
   const snowGeo = new BufferGeometry();
   snowGeo.setAttribute('aSeed', new BufferAttribute(seeds(MAX_SNOW, 3), 3));
@@ -893,17 +853,25 @@ export default function createSky(canvas, {
         dark: now.dark,
       }));
     }
-    rainMat.uniforms.uTime.value = clock;
-    rainMat.uniforms.uWind.value = now.wind;
+    const r = rain.uniforms;
+    r.uTime.value = clock;
+    r.uWind.value = now.wind;
+    r.tSky.value = post ? post.display.texture : skyTarget.texture;
+    // the sun, where it is on screen and how much it glints through the
+    // drops (a bright sun behind thin cloud; nothing under a heavy deck)
+    {
+      const p = sky.uniforms.uSunP.value;
+      const aspect = sky.uniforms.uRes.value.x / sky.uniforms.uRes.value.y;
+      r.uSunUv.value.set(p.x / aspect, p.y);
+      r.uGlint.value = now.day * Math.max(0, Math.min(1, now.elev * 6)) * (1 - now.dark) * 0.5;
+      r.uFlash.value = sky.uniforms.uFlash.value * 0.6;
+    }
     snowMat.uniforms.uTime.value = clock;
     snowMat.uniforms.uWind.value = now.wind;
 
     // how many drops and flakes fall, and how strongly they show
-    rainGeo.setDrawRange(0, Math.round(MAX_RAIN * now.rain) * 2);
+    rain.setAmount(now.rain);
     snowGeo.setDrawRange(0, Math.round(MAX_SNOW * now.snow));
-    const ink = themeDark ? [0.78, 0.84, 0.95] : [0.32, 0.4, 0.55];
-    rainMat.uniforms.uColor.value.setRGB(...ink);
-    rainMat.uniforms.uAlpha.value = (themeDark ? 0.32 : 0.38) * Math.min(1, now.rain * 3);
     snowMat.uniforms.uColor.value.setRGB(...(themeDark ? [0.92, 0.94, 1] : [1, 1, 1]));
     snowMat.uniforms.uAlpha.value = (themeDark ? 0.75 : 0.95) * Math.min(1, now.snow * 3);
   };
@@ -1086,6 +1054,7 @@ export default function createSky(canvas, {
     stars?.setSize(sw, sh, Math.min(1.6, Math.max(1, sh / 700)));
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
     snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
+    rain.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (!frame) {
@@ -1147,8 +1116,9 @@ export default function createSky(canvas, {
     dispose() {
       cancelAnimationFrame(frame);
       frame = 0;
-      [rainGeo, snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
-      [sky, blit, rainMat, snowMat, boltMat].forEach((m) => m.dispose());
+      [snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
+      [sky, blit, snowMat, boltMat].forEach((m) => m.dispose());
+      rain.dispose();
       skyTarget.dispose();
       atmosphere?.dispose();
       post?.dispose();

@@ -76,19 +76,19 @@ const FRAGMENT = /* glsl */`
         vec2 at = (c + 0.2 + 0.6 * r.xy - float(k) * 7.3) * cell;
         // (low in the view: the city along the horizon and below)
         float low = smoothstep(0.62, 0.38, at.y);
-        if (r.z > 0.55 * low) continue;
+        if (r.z > 0.3 * low) continue;
         vec3 h = hash32(c + 91.3);
         vec3 tint = h.x < 0.55 ? vec3(1.0, 0.86, 0.68)
                   : h.x < 0.8 ? vec3(1.0, 0.62, 0.3)
                   : h.x < 0.9 ? vec3(1.0, 0.25, 0.2) : vec3(0.45, 1.0, 0.6);
-        float rad = mix(0.006, 0.016, h.y) * mix(0.25, 1.0, soft);
+        float rad = mix(0.008, 0.024, h.y * h.y) * mix(0.2, 1.0, soft);
         float d = length(p - at);
         // (a bokeh disc: flat, with a slightly brighter rim; a point: a
         // tight core)
         float disc = soft > 0.5
-          ? smoothstep(rad, rad * 0.85, d) * (0.75 + 0.25 * smoothstep(rad * 0.5, rad, d))
+          ? smoothstep(rad, rad * 0.55, d) * (0.8 + 0.2 * smoothstep(rad * 0.3, rad * 0.8, d))
           : exp(-d * d / (rad * rad * 0.15));
-        sum += tint * disc * mix(0.25, 1.0, h.z);
+        sum += tint * disc * mix(0.15, 0.7, h.z * h.z);
       }
     }
     return sum;
@@ -229,7 +229,7 @@ const FRAGMENT = /* glsl */`
     milk = mix(milk, vec3(l) * vec3(0.85, 0.92, 1.08) + 0.006, uNight);
     vec3 fogCol = mix(soft, milk, 0.35 + 0.45 * f);
     // the lights glow through the mist as soft discs
-    fogCol += bokeh * mix(0.55, 0.3, f);
+    fogCol += bokeh * mix(0.4, 0.22, f);
     float fogA = mist * 0.95;
     // the wet borders of a wiped track, a shade darker than the mist
     fogA = max(fogA, best.edge * f * 0.6);
@@ -249,11 +249,15 @@ const FRAGMENT = /* glsl */`
       vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
       vec3 seen = texture2D(tSky, uv).rgb;
       // (and the city's lights behind, as sharp points through the lens)
-      if (uNight > 0.01) seen += cityLights(uv, 0.0) * uNight * 1.4;
+      // (cooler at night: the eye reads a lit window against the dark)
+      if (uNight > 0.01) {
+        seen *= mix(vec3(1.0), vec3(0.78, 0.88, 1.1), uNight);
+        seen += cityLights(uv, 0.0) * uNight * 1.4;
+      }
       if (best.px < 3.5) {
         // too small to see into: a faint lighter speck in the mist
-        dropCol = mix(fogCol, seen * 1.1 + 0.01, 0.6);
-        a *= 0.55;
+        dropCol = fogCol * 1.18 + 0.004;
+        a *= 0.5;
       } else {
         dropCol = seen * 1.06;
         // the rim: light bends out of view at the sides, much less at the

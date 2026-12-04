@@ -35,7 +35,7 @@ src/Components/sky/
   celestial/            sunPosition.js ✅, moonPhase.js ✅; stars, moon texture (stage 4)
   post/                 HDR targets, bloom chain, AgX, LUT grade, dither (stage 2)
   clouds/               runtime Perlin-Worley 3D noise, raymarch, TAA (stage 3)
-  fog/                  height fog with sun in-scattering (stage 5)
+  (fog)                 stage 5 lives in clouds/: the fog and shafts are marched in the cloud pass
   precipitation/        instanced rain/snow streaks (stages 6–7)
   weather/              WeatherState, presets, transitions (stage 8)
 ```
@@ -59,8 +59,8 @@ src/Components/sky/
 | 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | ✅ done |
 | 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume (storms first) | ✅ done |
 | 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | ✅ done (volumetric god rays move to 5) |
-| 5 | Height fog with sun in-scattering, shadowed by the clouds (volumetric god rays) | next |
-| 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | |
+| 5 | Height fog with sun in-scattering, shadowed by the clouds (volumetric god rays) | ✅ done |
+| 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | next |
 | 7 | Snow: instanced, curl-noise turbulence, near bokeh | |
 | 8 | WeatherState, presets, lil-gui, quality tiers, context-loss handling | |
 
@@ -159,4 +159,31 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 
 ### Known gaps
 - The Moon is placed for the design, not at its true position among the stars.
-- Distinct god-ray beams wait for stage 5.
+- Distinct god-ray beams wait for stage 5 (done there; see section 8).
+
+## 8. Stage 5 notes: fog, the sun through it, god rays
+
+![The sun as a pale coin through fog, golden beams under a low deck in London, sharp rays fanning from the sun behind broken cumulus](stage5-fog-rays.png)
+
+- **Where:** the fog and the shafts are marched in the cloud pass (`clouds/shaders.js`, `fogMarch`), before the clouds and in front of them, so they share its jitter and temporal accumulation. The pass outputs `rgb = fog + fogT · cloudLight` and `a = fogT · cloudT · (1 − dim)`.
+- **Fog:**
+  - A layer a few hundred metres deep (`uFog · 3 · e^(−h/0.3)`) that rolls in wisps of the cloud noise drifting with the wind. 16 steps, squared spacing (denser near the eye).
+  - Lit by the sun through the fog above it (a low sun barely gets in), plus light diffused down through it as through a thin cloud, plus a soft golden forward glow toward the sun. The sky's fill light comes out whiter the thicker the fog.
+  - Mist and fog weather now carry thin cloud (cover 0.45 and 0.3), so a fog bank isn't hidden under a deck. Fog's share of the atmosphere LUT haze was cut from 8× to 2×; the march does the rest.
+- **The sun through fog:** composited in the sky shader. Its disk takes the thinnest cloud alpha of 5 taps round its centre, with the fog's share divided out (`uFogOd`, the analytic fog depth toward the sun, from JS). In fog it turns into a **pale white coin**: desaturated and capped at 2.2× the fog round it. Behind cloud it fades well before the cloud is opaque (`smoothstep(0.15, 0.6, t)` on top of the cube), so a low sun doesn't show through as a dot.
+- **Volumetric shafts:** the air in front (`0.01 + 0.012 · haze`, falling off over 1.5 km) is tested against the clouds above at each step (`sunVisible`: the full cloud shape at three heights, thresholded hard). The sky's haze glow is already in the LUTs as if all the air were sunlit, so:
+  - shadowed air **dims** the sky behind it multiplicatively (`dim`, at most 85%). Negative light broke the exposure meter.
+  - sunlit air between the shadows adds a forward-scattered **beam** glow, only where cloud breaks the light up, less under a heavy deck.
+  - This gives broad, soft shafts, strongest under a low deck at golden hour.
+- **Sharp stripes (screen space, after Mitchell):** for crisp rays through broken cloud.
+  - A **sun close-up** (`SUNMASK_FRAGMENT`): cloud transmittance over a small window round the sun (half-width 0.22 screen heights; 256² `mid`, 384² `high`). Full detail, 64 steps, no jitter or history, so gaps stay sharp. Rendered only while cloud is about and the sun is up and on or near screen. The cloud shader's shared code is in `CLOUD_COMMON`.
+  - The sky shader marches from each pixel toward the sun (32 taps, 48 on `high`) over the hardened occluder (`smoothstep(0.25, 0.75)`; the close-up near the sun, the main cloud texture beyond).
+  - **Contrast only:** each line is lit or shaded against the average round the sun (`(ratio − m) · 6`), so the sky's overall brightness is kept. An added glow greyed the whole fan.
+  - Only where cloud is **broken** round the sun (`4m(1 − m)` over a ring): a clear sun's glow is in the LUTs, a hidden one casts none. Only on open sky: a cloud near the sun would count itself as the shadow and go muddy. Off in fog.
+- Removed: the stage 4 screen-space sun glow (replaced by the above) and the 2D rolling mist on the physical path.
+
+### Known gaps
+- Stripes are clearest with the sun partly behind small, broken cloud. Behind a big soft cloud or a deck they are faint, as in life.
+- A low sun under an overcast deck (London, 15:20) still reads flat and brown. This predates stage 5.
+- The close-up adds one small pass (about 15% of the cloud pass on `mid`). Stage 8's tiers can drop it on low-end phones.
+

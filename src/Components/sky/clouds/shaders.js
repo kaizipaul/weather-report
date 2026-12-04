@@ -160,11 +160,14 @@ export const CLOUD_FRAGMENT = /* glsl */`
   // air is taken back out of it; those dark bands are the crepuscular rays.
   vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out float dim) {
     vec3 scat = vec3(0.0);
+    vec3 beam = vec3(0.0);
     float T = 1.0;
     float cosT = dot(dir, uLightDir);
     float ly = max(uLightDir.y, 0.02);
     // forward scattering (a bright glow toward the sun) with some even fill
     float ph = mix(hg(cosT, 0.0), hg(cosT, 0.75), 0.6);
+    // the shafts' own glow: wider, so they fan out across the sky
+    float phB = mix(hg(cosT, 0.3), hg(cosT, 0.8), 0.5);
     float airOd = 0.0, shadowOd = 0.0;
     const int N = 16;
     for (int i = 0; i < N; i++) {
@@ -204,11 +207,18 @@ export const CLOUD_FRAGMENT = /* glsl */`
       float air = (0.01 + 0.012 * uHaze) * exp(-h / 1.5) * st * T;
       airOd += air;
       shadowOd += air * (1.0 - vis);
+      beam += E * phB * vis * air;
       T *= stepT;
     }
     // (stronger toward the sun, where the haze's forward glow is)
-    float share = (1.0 - exp(-airOd * 1.5)) * mix(0.5, 1.0, sat(cosT));
-    dim = airOd > 0.0 ? share * shadowOd / airOd : 0.0;
+    // (bold, as a photographer's long lens on a hazy evening: the shadowed
+    // air takes most of the sky's glow with it)
+    float share = (1.0 - exp(-airOd * 3.0)) * mix(0.6, 1.0, sat(cosT));
+    dim = airOd > 0.0 ? min(share * shadowOd / airOd, 0.85) : 0.0;
+    // and the sunlit shafts between the shadows glow: only where clouds
+    // break the light up (a clear sky has its haze glow in the LUTs), less
+    // under a heavy, dim deck
+    scat += beam * 0.12 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
     return vec4(scat, T);
   }
 

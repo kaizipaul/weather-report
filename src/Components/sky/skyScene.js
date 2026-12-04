@@ -20,6 +20,7 @@ import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosp
 import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
+import { createFrameWatch } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import createRain from './precipitation/rain';
@@ -574,6 +575,12 @@ const BLIT_FRAGMENT = /* glsl */`
 // three texture pixels for every four CSS pixels, and never more than
 // this many in all (a big desktop window).
 const SKY_SCALE = 0.75;
+// per tier: the sky texture's share of the screen, and the rays' taps
+const SKY_TIER = {
+  lite: { scale: 0.6, rays: 24 },
+  mid: { scale: SKY_SCALE, rays: 32 },
+  high: { scale: SKY_SCALE, rays: 48 },
+};
 const SKY_MAX_PIXELS = 900000;
 // it changes slowly, so ~20 updates a second look continuous; rain, snow
 // and the screen itself still move at the display's own rate
@@ -617,11 +624,14 @@ const boltGeometry = () => {
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
- * page's top half, so text over it can pick a readable colour.
+ * page's top half, so text over it can pick a readable colour. onSlow():
+ * called once if the frames come too slow for this tier (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
+  onSlow = null,
 } = {}) {
+  const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
     canvas, antialias: false, alpha: false, powerPreference: 'low-power',
   });
@@ -638,7 +648,7 @@ export default function createSky(canvas, {
   // volumetric clouds on the physical path
   const clouds = physical
     ? createClouds(renderer, {
-      view, light: atmosphere.textures.light, tier: tier === 'high' ? 'high' : 'mid',
+      view, light: atmosphere.textures.light, tier: SKY_TIER[tier] ? tier : 'mid',
     })
     : null;
   const stars = physical ? createStarField(renderer, {
@@ -667,7 +677,7 @@ export default function createSky(canvas, {
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,
-    defines: physical ? { PHYSICAL: '', RAY_TAPS: tier === 'high' ? 48 : 32 } : {},
+    defines: physical ? { PHYSICAL: '', RAY_TAPS: tierSet.rays } : {},
     depthTest: false,
     depthWrite: false,
     uniforms: {
@@ -1013,9 +1023,17 @@ export default function createSky(canvas, {
     glass.render(renderer);
   };
 
+  // too slow for this tier? (once; the painted sky has nowhere lower to go)
+  let watch = onSlow && physical ? createFrameWatch() : null;
+
   const tick = (ms) => {
     frame = requestAnimationFrame(tick);
     const dt = last ? Math.min(0.1, (ms - last) / 1000) : 1 / 60;
+    // (the first frame after a start has no interval to judge)
+    if (watch && last && watch.feed(dt)) {
+      watch = null;
+      onSlow();
+    }
     last = ms;
     clock += dt;
     drift += rain.uniforms.uWindX.value * dt;
@@ -1047,7 +1065,7 @@ export default function createSky(canvas, {
     // shader on a small texture that is smoothly scaled up
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    const fit = Math.min(SKY_SCALE, Math.sqrt(SKY_MAX_PIXELS / (w * h)));
+    const fit = Math.min(tierSet.scale, Math.sqrt(SKY_MAX_PIXELS / (w * h)));
     const sw = Math.max(1, Math.round(w * fit));
     const sh = Math.max(1, Math.round(h * fit));
     skyTarget.setSize(sw, sh);

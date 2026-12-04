@@ -8,6 +8,7 @@ import { applyTone } from './textTone';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
+import { autoTier, useAutoTier } from './quality';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -79,9 +80,14 @@ const Sky = () => {
   const [ready, setReady] = useState(0);
   const lab = useSkyLab();
   const weather = withLab(withDebug(useSkyWeather()), lab.set);
-  // the quality tier: the lab's choice, or the URL's; changing it builds
-  // the scene again
-  const tier = lab.set.tier ?? debug.tier;
+  // the quality tier: the lab's choice, or the URL's, else the device's
+  // (guessed, then lowered while the frames come too slow); changing it
+  // builds the scene again
+  const chosen = lab.set.tier ?? debug.tier;
+  const auto = useAutoTier();
+  const tier = chosen === 'auto' ? auto : chosen;
+  const onAuto = useRef(chosen === 'auto');
+  onAuto.current = chosen === 'auto';
   // and a lost WebGL context (the GPU reset, or the browser reclaimed it
   // from a background tab) gets a fresh canvas and scene once it is back
   const [generation, setGeneration] = useState(0);
@@ -105,6 +111,8 @@ const Sky = () => {
           gradeMode: debug.grade,
           flash: debug.flash,
           onTone: (lum) => applyTone(lum),
+          // only a tier left on auto steps itself down
+          onSlow: () => { if (onAuto.current) autoTier.stepDown(); },
         });
       } catch {
         return; // no WebGL after all

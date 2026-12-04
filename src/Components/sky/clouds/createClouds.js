@@ -10,6 +10,7 @@ import {
 // how finely the clouds are marched, per quality tier (and the share of the
 // sky texture's resolution they render at)
 export const CLOUD_TIERS = {
+  lite: { steps: 40, scale: 0.4, mask: 192 },
   mid: { steps: 56, scale: 0.5, mask: 256 },
   high: { steps: 96, scale: 0.75, mask: 384 },
 };

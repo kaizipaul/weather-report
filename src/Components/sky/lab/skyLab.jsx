@@ -20,6 +20,7 @@ import {
 } from '../weatherState';
 import { skyFor } from '../skyParams';
 import useSkyWeather from '../useSkyWeather';
+import { useAutoTier } from '../quality';
 import './skyLab.css';
 
 // The Sky lab: a sheet of sliders over the live sky, for trying any
@@ -107,6 +108,7 @@ Group.propTypes = {
 };
 
 const SkyLab = () => {
+  const auto = useAutoTier();
   const lab = useSkyLab();
   const city = useSkyWeather();
 
@@ -237,14 +239,16 @@ const SkyLab = () => {
               onValueChange={(next) => { if (next) skyLab.update({ tier: next === 'auto' ? null : next }); }}
             >
               <SegmentedControlIndicator className="theme-indicator" />
-              {['auto', 'low', 'mid', 'high'].map((t) => (
+              {['auto', 'low', 'lite', 'mid', 'high'].map((t) => (
                 <SegmentedControlItem key={t} value={t}>
                   {t[0].toUpperCase() + t.slice(1)}
                 </SegmentedControlItem>
               ))}
             </SegmentedControl>
             <p className="lab-note">
-              Low paints the sky without the atmosphere and clouds; the scene rebuilds on change.
+              {`Auto is on ${auto} for this device. `}
+              Low paints the sky without the atmosphere and clouds; lite keeps them, coarser.
+              The scene rebuilds on change.
             </p>
           </section>
         </div>

@@ -1,11 +1,21 @@
 import { useSyncExternalStore } from 'react';
 
-// A moment the sky is asked to show instead of now: the time scrubber on the
-// details page sets it while its thumb is away from now ({ code, isDay,
-// localTime, temperature }), and clears it otherwise. The rest of the
-// city's weather (wind, air, sun times) stays as it is.
+// A moment the sky is asked to show instead of now ({ code, isDay,
+// localTime, temperature, and optionally that day's sunrise and sunset }).
+// The rest of the city's weather (wind, air) stays as it is. Two sources
+// can ask: the time scrubber ('scrub', while its thumb is away from now) and
+// a day's time-lapse ('play', while it runs). A playing day wins; when it
+// stops, the scrubbed moment (if any) shows again.
+const sources = { scrub: null, play: null };
 let moment = null;
 const listeners = new Set();
+
+const emit = () => {
+  const next = sources.play || sources.scrub;
+  if (next === moment) return;
+  moment = next;
+  listeners.forEach((l) => l());
+};
 
 export const skyScrub = {
   get: () => moment,
@@ -13,10 +23,15 @@ export const skyScrub = {
     listeners.add(l);
     return () => listeners.delete(l);
   },
+  // the scrubber's moment, or null
   set(next) {
-    if (next === moment) return;
-    moment = next;
-    listeners.forEach((l) => l());
+    sources.scrub = next;
+    emit();
+  },
+  // the playing day's moment, or null when it stops
+  play(next) {
+    sources.play = next;
+    emit();
   },
 };
 

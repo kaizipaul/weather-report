@@ -940,3 +940,70 @@
   stroke: var(--glyph);
   stroke-width: 1.5;
 }
+
+/* ---------- A day on the sky ----------
+   The opened day's summary, with a pill that plays the day on the page's
+   sky; while it plays, a stop button, the played time and a progress line. */
+.day-details-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+.play-day svg {
+  width: 12px;
+  height: 12px;
+}
+
+.play-day.is-playing {
+  position: relative;
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  padding-bottom: 0.375rem;
+}
+
+.play-day.is-playing .pill-button {
+  flex: none;
+  width: 2rem;
+  color: var(--accent);
+}
+
+.play-day.is-playing .pill-button svg {
+  fill: currentColor;
+}
+
+.play-day-now {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.play-day-now b {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+/* the day so far, along the bottom */
+.play-day-progress {
+  position: absolute;
+  inset-inline: 2.625rem 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / calc(var(--p) * 100%) 100% no-repeat,
+    var(--recess);
+}

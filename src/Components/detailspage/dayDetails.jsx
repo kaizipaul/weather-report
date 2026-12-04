@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
 import { uvLevel } from './datacards/instruments';
+import PlayDay from './playDay';
 
 const Stat = ({ icon: Icon, label, value }) => (
   <div className="day-stat">
@@ -24,7 +25,7 @@ Stat.propTypes = {
 
 // What opens under a day: its conditions in words, a few hours across the
 // day (when the source has them), and the day's key numbers.
-const DayDetails = ({ day }) => {
+const DayDetails = ({ day, label = 'this day', open = true }) => {
   const d = day.details || {};
   // say snow when the day's conditions are wintry
   const wet = /snow|sleet|ice|blizzard/i.test(d.text || '') ? 'snow' : 'rain';
@@ -49,7 +50,10 @@ const DayDetails = ({ day }) => {
 
   return (
     <div className="day-details-body">
-      {summary && <p className="day-summary">{summary}</p>}
+      <div className="day-details-top">
+        {summary && <p className="day-summary">{summary}</p>}
+        <PlayDay day={day} label={label} active={open} />
+      </div>
 
       {d.hours && d.hours.length > 0 && (
         <ol className="day-hours" aria-label="Through the day">
@@ -93,6 +97,8 @@ DayDetails.propTypes = {
       })),
     }),
   }).isRequired,
+  label: PropTypes.string,
+  open: PropTypes.bool,
 };
 
 export default DayDetails;

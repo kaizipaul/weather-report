@@ -10,7 +10,7 @@
 // across rather than cutting.
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
-  Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Points, Scene,
+  Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
   SRGBColorSpace, TextureLoader,
 } from 'three';
@@ -23,6 +23,7 @@ import createPost from './post/createPost';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import createRain from './precipitation/rain';
+import createSnow from './precipitation/snow';
 import createGlass from './precipitation/glass';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
@@ -576,37 +577,6 @@ const SKY_MAX_PIXELS = 900000;
 // and the screen itself still move at the display's own rate
 const SKY_EVERY = 1 / 20;
 
-// Snow: soft round flakes that sway as they fall.
-const SNOW_VERTEX = /* glsl */`
-  attribute vec3 aSeed;
-  uniform float uTime, uWind, uScale;
-  varying float vFade;
-  void main() {
-    float speed = 1.2 + aSeed.y * 1.4;
-    vec3 pos = vec3(aSeed.x * 44.0 - 22.0, 0.0, -3.0 - aSeed.z * 30.0);
-    pos.y = 14.0 - mod(aSeed.y * 28.0 + uTime * speed, 28.0);
-    pos.x += sin(uTime * 0.6 + aSeed.y * 30.0) * 0.6 - uTime * uWind * 1.5;
-    pos.x = mod(pos.x + 22.0, 44.0) - 22.0;
-    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = uScale * (0.8 + aSeed.x) * 70.0 / -mv.z;
-    vFade = 1.0 - aSeed.z * 0.55;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const SNOW_FRAGMENT = /* glsl */`
-  precision mediump float;
-  uniform vec3 uColor;
-  uniform float uAlpha;
-  varying float vFade;
-  void main() {
-    float d = length(gl_PointCoord - 0.5);
-    gl_FragColor = vec4(uColor, uAlpha * vFade * smoothstep(0.5, 0.15, d));
-  }
-`;
-
-const MAX_SNOW = 900;
-
 // How gusty the wind is at time t (s), 0 (its mean) to 1 (a full gust):
 // a few slow waves together, so gusts come every 10-30 s, build over a
 // couple of seconds, and die away
@@ -615,18 +585,6 @@ export const gustAt = (t) => {
     + 0.15 * Math.sin(t * 1.43 + 4.1);
   const x = Math.min(1, Math.max(0, (w + 0.2) / 0.9));
   return x * x * (3 - 2 * x);
-};
-
-// Random seeds for each drop or flake: x, y and depth (more of them far
-// away), plus, for rain, which end of its streak a vertex is.
-const seeds = (count, size, ends = false) => {
-  const per = ends ? 2 : 1;
-  const data = new Float32Array(count * size * per);
-  for (let n = 0; n < count; n += 1) {
-    const s = [Math.random(), Math.random(), Math.random() ** 1.4];
-    for (let e = 0; e < per; e += 1) data.set(ends ? [...s, e] : s, (n * per + e) * size);
-  }
-  return data;
 };
 
 // A jagged bolt with a fork or two, in the far distance.
@@ -778,25 +736,9 @@ export default function createSky(canvas, {
   // and drops on the glass, over everything (precipitation/glass.js)
   const glass = createGlass();
 
-  const snowGeo = new BufferGeometry();
-  snowGeo.setAttribute('aSeed', new BufferAttribute(seeds(MAX_SNOW, 3), 3));
-  snowGeo.setAttribute('position', new BufferAttribute(new Float32Array(MAX_SNOW * 3), 3));
-  const snowMat = new ShaderMaterial({
-    vertexShader: SNOW_VERTEX,
-    fragmentShader: SNOW_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    uniforms: {
-      uTime: { value: 0 },
-      uWind: { value: 0 },
-      uScale: { value: 1 },
-      uColor: { value: new Color() },
-      uAlpha: { value: 0 },
-    },
-  });
-  const snow = new Points(snowGeo, snowMat);
-  snow.frustumCulled = false;
-  front.add(snow);
+  // snow: lit flakes, swirling in the wind (precipitation/snow.js)
+  const snow = createSnow();
+  front.add(snow.mesh);
 
   const boltMat = new LineBasicMaterial({
     color: 0xe8ecff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false,
@@ -902,7 +844,7 @@ export default function createSky(canvas, {
     // the window mists over in wet weather (rain, mist, fog), as heavily as
     // the air's humidity and temperature say (a guess without them)
     {
-      const wet = Math.max(Math.min(1, now.rain * 4), now.fog);
+      const wet = Math.max(Math.min(1, (now.rain + now.snow) * 4), now.fog);
       glass.uniforms.uFog.value = wet * (fogOnGlass ?? 0.45);
     }
     // the sun, where it is on screen and how much it glints through the
@@ -914,14 +856,22 @@ export default function createSky(canvas, {
       r.uGlint.value = now.day * Math.max(0, Math.min(1, now.elev * 6)) * (1 - now.dark) * 0.5;
       r.uFlash.value = sky.uniforms.uFlash.value * 0.6;
     }
-    snowMat.uniforms.uTime.value = clock;
-    snowMat.uniforms.uWind.value = now.wind;
+    {
+      const f = snow.uniforms;
+      f.uTime.value = clock;
+      f.uWindX.value = r.uWindX.value;
+      f.uWindZ.value = r.uWindZ.value;
+      f.uDrift.value = r.uDrift.value;
+      // (the air churns harder the stronger it blows)
+      f.uTurb.value = 0.35 + Math.min(1.2, Math.abs(r.uWindX.value) * 0.12);
+      f.tSky.value = r.tSky.value;
+      f.uNight.value = 1 - now.day;
+      f.uFlash.value = r.uFlash.value;
+    }
 
     // how many drops and flakes fall, and how strongly they show
     rain.setAmount(now.rain);
-    snowGeo.setDrawRange(0, Math.round(MAX_SNOW * now.snow));
-    snowMat.uniforms.uColor.value.setRGB(...(themeDark ? [0.92, 0.94, 1] : [1, 1, 1]));
-    snowMat.uniforms.uAlpha.value = (themeDark ? 0.75 : 0.95) * Math.min(1, now.snow * 3);
+    snow.setAmount(now.snow);
   };
 
   // where the next flash lights the clouds from inside: somewhere in view,
@@ -1104,8 +1054,8 @@ export default function createSky(canvas, {
     clouds?.setSize(sw, sh);
     stars?.setSize(sw, sh, Math.min(1.6, Math.max(1, sh / 700)));
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
-    snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
     rain.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
+    snow.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
     glass.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -1185,9 +1135,10 @@ export default function createSky(canvas, {
     dispose() {
       cancelAnimationFrame(frame);
       frame = 0;
-      [snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
-      [sky, blit, snowMat, boltMat].forEach((m) => m.dispose());
+      [bolt?.geometry].forEach((g) => g?.dispose());
+      [sky, blit, boltMat].forEach((m) => m.dispose());
       rain.dispose();
+      snow.dispose();
       glass.dispose();
       skyTarget.dispose();
       atmosphere?.dispose();

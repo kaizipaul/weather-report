@@ -23,6 +23,7 @@ import createPost from './post/createPost';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import createRain from './precipitation/rain';
+import createGlass from './precipitation/glass';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 
@@ -774,6 +775,8 @@ export default function createSky(canvas, {
   // rain: lit streaks over the finished sky (precipitation/rain.js)
   const rain = createRain();
   front.add(rain.mesh);
+  // and drops on the glass, over everything (precipitation/glass.js)
+  const glass = createGlass();
 
   const snowGeo = new BufferGeometry();
   snowGeo.setAttribute('aSeed', new BufferAttribute(seeds(MAX_SNOW, 3), 3));
@@ -890,6 +893,9 @@ export default function createSky(canvas, {
       r.uDrift.value = still ? speed * w.side * clock : drift;
     }
     r.tSky.value = post ? post.display.texture : skyTarget.texture;
+    glass.uniforms.tSky.value = r.tSky.value;
+    glass.uniforms.uTime.value = clock;
+    glass.uniforms.uRain.value = now.rain;
     // the sun, where it is on screen and how much it glints through the
     // drops (a bright sun behind thin cloud; nothing under a heavy deck)
     {
@@ -1042,6 +1048,7 @@ export default function createSky(canvas, {
     drawSky();
     present();
     renderer.render(front, camera);
+    glass.render(renderer);
   };
 
   const tick = (ms) => {
@@ -1067,7 +1074,10 @@ export default function createSky(canvas, {
     const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
     if (!fresh && !falling) return;
     present();
-    if (falling) renderer.render(front, camera);
+    if (falling) {
+      renderer.render(front, camera);
+      glass.render(renderer);
+    }
   };
 
   const resize = () => {
@@ -1089,6 +1099,7 @@ export default function createSky(canvas, {
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
     snowMat.uniforms.uScale.value = renderer.getPixelRatio() * Math.min(1.6, h / 700);
     rain.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
+    glass.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (!frame) {
@@ -1162,6 +1173,7 @@ export default function createSky(canvas, {
       [snowGeo, bolt?.geometry].forEach((g) => g?.dispose());
       [sky, blit, snowMat, boltMat].forEach((m) => m.dispose());
       rain.dispose();
+      glass.dispose();
       skyTarget.dispose();
       atmosphere?.dispose();
       post?.dispose();

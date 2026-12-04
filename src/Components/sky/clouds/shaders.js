@@ -181,15 +181,16 @@ const CLOUD_COMMON = /* glsl */`
     float haze = uRain * 0.02;
     // (seen as a column only from outside it: close by, the rain is the
     // streaks in front of the lens)
-    shower *= smoothstep(4.0, 9.0, length(pos.xz));
+    shower *= smoothstep(2.0, 4.5, length(pos.xz));
     if (shower <= 0.0) return haze * smoothstep(BASE + 0.2, BASE - 0.3, h);
     // fine vertical streaks, drifting down with the rain
-    vec3 sp = vec3(q.x / 0.6, (h + uTime * 0.008) / 4.0, q.z / 0.6) + windOffset() * 0.3;
+    // (broad enough not to alias in the coarse far steps)
+    vec3 sp = vec3(q.x / 1.6, (h + uTime * 0.008) / 5.0, q.z / 1.6) + windOffset() * 0.3;
     float streak = texture(tShape, sp).r;
     float top = smoothstep(BASE + 0.2, BASE - 0.3, h);
     float reach = mix(smoothstep(0.0, 0.9, h), 1.0, uRain);
     // (a shaft is dense: a few km of it hides what is behind)
-    return (haze + (0.6 + uRain) * 1.2 * shower * (0.4 + 1.2 * streak) * reach) * top;
+    return (haze + (0.6 + uRain) * 1.2 * shower * (0.6 + 0.8 * streak) * reach) * top;
   }
 
   // the air below the clouds, marched toward them: ground fog (thick in

@@ -95,30 +95,28 @@ const moonParts = ({ cx, cy, r }, phase) => {
 };
 
 // ✨ for new-moon nights: lens-flare stars, crossed streaks of light. Each streak is
-// a thin tapered needle: a long vertical one, a horizontal one half its length and
-// two short diagonals, crossed over a bright core (full tone) and a soft halo (sheet).
+// a thin tapered needle; four of equal reach (vertical, horizontal, two diagonals)
+// cross over a bright core. No halo.
 const needle = (cx, cy, L, w, angle) => {
   const ux = Math.cos(angle); const uy = Math.sin(angle);
   const tip1 = [cx + L * ux, cy + L * uy]; const tip2 = [cx - L * ux, cy - L * uy];
   const side1 = [cx - w * uy, cy + w * ux]; const side2 = [cx + w * uy, cy - w * ux];
   return new Path(`M${tip1}Q${side1} ${tip2}Q${side2} ${tip1}Z`);
 };
-// [cx, cy, vertical reach, tone]: full-tone flares get the diagonals, core and halo.
-const flareLayers = ([cx, cy, ry, opacity]) => {
-  const cross = union(needle(cx, cy, ry, 1.1, Math.PI / 2), needle(cx, cy, ry / 2, 1, 0));
-  if (opacity < 1) return [{ d: cross, tone: 'moon', opacity }];
-  const bright = union(
-    cross,
-    needle(cx, cy, ry * 0.42, 0.7, Math.PI / 4),
-    needle(cx, cy, ry * 0.42, 0.7, -Math.PI / 4),
-    circle(cx, cy, Math.max(ry * 0.13, 0.75)),
-  );
-  return [{ d: minus(circle(cx, cy, ry * 0.24), bright), tone: 'moon', opacity: SHEET }, { d: bright, tone: 'moon' }];
+// [cx, cy, reach, tone]: full-tone flares get a core, small sheet ones are bare streaks.
+const flareLayers = ([cx, cy, r, opacity]) => {
+  const k = Math.min(1, r / 6);
+  const streaks = [
+    needle(cx, cy, r, 1.1 * k + 0.2, Math.PI / 2), needle(cx, cy, r, 1.1 * k + 0.2, 0),
+    needle(cx, cy, r, 0.75 * k + 0.15, Math.PI / 4), needle(cx, cy, r, 0.75 * k + 0.15, -Math.PI / 4),
+  ];
+  if (opacity < 1) return [{ d: union(...streaks), tone: 'moon', opacity }];
+  return [{ d: union(...streaks, circle(cx, cy, Math.max(r * 0.13, 0.75))), tone: 'moon' }];
 };
 const SPARKLES = {
-  alone: [[7.5, 10.5, 9, 1], [15.25, 5.25, 4.75, 1], [16, 15.75, 2.5, SHEET]],
-  beside: [[14, 7, 6.5, 1], [7.75, 2.75, 2.25, SHEET]],
-  besideRaised: [[14.5, 6.25, 5.75, 1], [8.5, 2.25, 1.75, SHEET]],
+  alone: [[8.25, 11.5, 7.75, 1], [15.25, 3.75, 3.25, 1], [17.25, 16.75, 2.25, SHEET]],
+  beside: [[13.75, 6.75, 5.5, 1], [5, 3, 2, SHEET]],
+  besideRaised: [[14, 6, 5, 1], [6.5, 2.5, 1.75, SHEET]],
 };
 
 // Precipitation under a raised cloud.

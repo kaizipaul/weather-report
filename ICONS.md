@@ -27,9 +27,10 @@ sun or moon peeking out at the top right. Circles are true circles, to match Gei
 - **Moon:** the whole disc is a sheet; the lit part is full tone on top. Waxing is lit on
   the right, waning on the left (northern view). Lit fraction: crescent 0.2, quarter
   0.5, gibbous 0.75. Full moon is one full-tone disc.
-- **Sparkles (✨, new moon):** lens-flare stars after a reference the owner gave: crossed
-  tapered needles (vertical reach R, horizontal R/2, diagonals 0.42R), a full-tone core
-  (0.13R) and a small sheet halo (0.24R). Small flares are the cross alone, at sheet tone.
+- **Sparkles (✨, new moon):** lens-flare stars after a reference the owner gave: eight
+  tapered streaks of equal reach R (vertical, horizontal, two diagonals; diagonals
+  thinner) over a full-tone core (0.13R). No halo. Small flares are the streaks alone,
+  at sheet tone.
 - **Signature:** frosted clouds (sheet tone, frost color, no outline), one full-tone
   weather detail in the icon's tint.
 
@@ -59,7 +60,8 @@ placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
 
 - **No shine cut-outs** in clouds or the sun: tried, dropped at the owner's request.
 - **Sparkles are crossed needles, not a concave four-point star:** the concave star
-  read as a classic ✨ glyph, not light. A larger halo (0.4R) read as a compass rose.
+  read as a classic ✨ glyph, not light. Halos (0.24R, 0.4R) and short
+  diagonals were dropped at the owner's request: all limbs equal, no glow.
 - **No rim** on cloud bases (the duotone-rim variant): the owner chose pure Vellum.
 - **Sheet opacity is themed:** 0.4 in the files and light theme, 0.58 on dark
   (`--wx-sheet` in `weatherIcon.css`), or clouds go muddy against black.

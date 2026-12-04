@@ -807,6 +807,8 @@ export default function createSky(canvas, {
   // carried the air sideways
   let wind = null;
   let drift = 0;
+  // how readily the glass fogs (glassFog.js), null for a guess
+  let fogOnGlass = null;
 
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
@@ -896,6 +898,12 @@ export default function createSky(canvas, {
     glass.uniforms.tSky.value = r.tSky.value;
     glass.uniforms.uTime.value = clock;
     glass.uniforms.uRain.value = now.rain;
+    // the window mists over in wet weather (rain, mist, fog), as heavily as
+    // the air's humidity and temperature say (a guess without them)
+    {
+      const wet = Math.max(Math.min(1, now.rain * 4), now.fog);
+      glass.uniforms.uFog.value = wet * (fogOnGlass ?? 0.45);
+    }
     // the sun, where it is on screen and how much it glints through the
     // drops (a bright sun behind thin cloud; nothing under a heavy deck)
     {
@@ -1074,10 +1082,8 @@ export default function createSky(canvas, {
     const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
     if (!fresh && !falling) return;
     present();
-    if (falling) {
-      renderer.render(front, camera);
-      glass.render(renderer);
-    }
+    if (falling) renderer.render(front, camera);
+    glass.render(renderer);
   };
 
   const resize = () => {
@@ -1121,6 +1127,14 @@ export default function createSky(canvas, {
     // away from the viewer; null for a guess from the weather
     setWind(next) {
       wind = next;
+      if (!frame) {
+        apply();
+        render();
+      }
+    },
+    // how readily the window fogs, 0–1 (glassFog.js); null for a guess
+    setGlassFog(next) {
+      fogOnGlass = next;
       if (!frame) {
         apply();
         render();

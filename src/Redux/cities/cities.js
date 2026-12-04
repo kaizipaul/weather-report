@@ -36,6 +36,8 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     wind: data.current.wind_kph,
     gusts: data.current.gust_kph,
     windDeg: data.current.wind_degree,
+    humidity: data.current.humidity,
+    dewpoint: data.current.dewpoint_c,
     high: today.day.maxtemp_c,
     low: today.day.mintemp_c,
     localTime: data.location.localtime.split(' ')[1],

@@ -6,6 +6,7 @@ import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
 import { applyTone } from './textTone';
 import { windOnScreen } from './windOnScreen';
+import { glassFog } from './glassFog';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -15,6 +16,7 @@ import './sky.css';
 //   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
 //   ?flash=1      (with freeze) a lightning flash inside the clouds
 //   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
+//   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -30,6 +32,9 @@ const debug = (() => {
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
+    temp: num('temp'),
+    humidity: num('humidity'),
+    dew: num('dew'),
   };
 })();
 
@@ -45,6 +50,12 @@ const withDebug = (w) => {
   if (debug.wind !== null) out.wind = debug.wind;
   if (debug.gust !== null) out.gusts = debug.gust;
   if (debug.windDir !== null) out.windDeg = debug.windDir;
+  if (debug.temp !== null) out.temperature = debug.temp;
+  if (debug.humidity !== null) out.humidity = debug.humidity;
+  if (debug.dew !== null) out.dewpoint = debug.dew;
+  // (a debug temperature or humidity without a dew point: work it out)
+  const airSet = debug.temp !== null || debug.humidity !== null;
+  if (airSet && debug.dew === null) out.dewpoint = undefined;
   return out;
 };
 
@@ -162,6 +173,16 @@ const Sky = () => {
     skyRef.current?.set({ ...skyFor(code, isDay), ...timed, ...drift }, !shown.current);
     shown.current = true;
   }, [ready, code, isDay, sunKey, windKey]);
+
+  // the fog on the glass, from the air's humidity and temperature
+  const fog = glassFog({
+    tempC: weather?.temperature, humidity: weather?.humidity, dewC: weather?.dewpoint,
+  });
+  const fogKey = fog === null ? '' : fog.toFixed(2);
+  useEffect(() => {
+    if (!ready) return;
+    skyRef.current?.setGlassFog(fogKey === '' ? null : Number(fogKey));
+  }, [ready, fogKey]);
 
   // and the rain blows with it, gusting
   useEffect(() => {

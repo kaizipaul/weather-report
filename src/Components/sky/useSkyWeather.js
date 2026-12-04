@@ -25,7 +25,7 @@ export default function useSkyWeather() {
   }
   if (pick) {
     const {
-      code, isDay, lat, localTime, sunrise, sunset, wind, gusts,
+      code, isDay, lat, localTime, sunrise, sunset, wind, gusts, temperature, humidity, dewpoint,
     } = pick;
     last.current = {
       code,
@@ -38,6 +38,10 @@ export default function useSkyWeather() {
       wind,
       gusts,
       windDeg: pick.windDeg ?? pick.wind_deg,
+      // for the condensation on the glass: °C, %, °C
+      temperature,
+      humidity,
+      dewpoint,
     };
   }
   return last.current;

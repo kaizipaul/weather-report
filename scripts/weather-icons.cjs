@@ -94,15 +94,31 @@ const moonParts = ({ cx, cy, r }, phase) => {
   return { lit, dark: minus(disc, lit) };
 };
 
-// ✨ for new-moon nights: a four-point star with curved sides, and smaller ones.
-const star = (cx, cy, R) => {
-  const k = 0.18 * R; // how far the sides bow in
-  return new Path(`M${cx},${cy - R}Q${cx + k},${cy - k} ${cx + R},${cy}Q${cx + k},${cy + k} ${cx},${cy + R}Q${cx - k},${cy + k} ${cx - R},${cy}Q${cx - k},${cy - k} ${cx},${cy - R}Z`);
+// ✨ for new-moon nights: lens-flare stars, crossed streaks of light. Each streak is
+// a thin tapered needle: a long vertical one, a horizontal one half its length and
+// two short diagonals, crossed over a bright core (full tone) and a soft halo (sheet).
+const needle = (cx, cy, L, w, angle) => {
+  const ux = Math.cos(angle); const uy = Math.sin(angle);
+  const tip1 = [cx + L * ux, cy + L * uy]; const tip2 = [cx - L * ux, cy - L * uy];
+  const side1 = [cx - w * uy, cy + w * ux]; const side2 = [cx + w * uy, cy - w * ux];
+  return new Path(`M${tip1}Q${side1} ${tip2}Q${side2} ${tip1}Z`);
+};
+// [cx, cy, vertical reach, tone]: full-tone flares get the diagonals, core and halo.
+const flareLayers = ([cx, cy, ry, opacity]) => {
+  const cross = union(needle(cx, cy, ry, 1.1, Math.PI / 2), needle(cx, cy, ry / 2, 1, 0));
+  if (opacity < 1) return [{ d: cross, tone: 'moon', opacity }];
+  const bright = union(
+    cross,
+    needle(cx, cy, ry * 0.42, 0.7, Math.PI / 4),
+    needle(cx, cy, ry * 0.42, 0.7, -Math.PI / 4),
+    circle(cx, cy, Math.max(ry * 0.13, 0.75)),
+  );
+  return [{ d: minus(circle(cx, cy, ry * 0.24), bright), tone: 'moon', opacity: SHEET }, { d: bright, tone: 'moon' }];
 };
 const SPARKLES = {
-  alone: [[8.25, 11.5, 7.5, 1], [15.75, 4.5, 3.25, SHEET], [16, 14.5, 2.25, SHEET]],
-  beside: [[14, 7, 5, 1], [7.5, 2.25, 2, SHEET]],
-  besideRaised: [[14.25, 5.5, 4.25, 1], [8.25, 1.75, 1.75, SHEET]],
+  alone: [[7.5, 10.5, 9, 1], [15.25, 5.25, 4.75, 1], [16, 15.75, 2.5, SHEET]],
+  beside: [[14, 7, 6.5, 1], [7.75, 2.75, 2.25, SHEET]],
+  besideRaised: [[14.5, 6.25, 5.75, 1], [8.5, 2.25, 1.75, SHEET]],
 };
 
 // Precipitation under a raised cloud.
@@ -170,7 +186,7 @@ const moonLayers = (m, phase) => {
   const { lit, dark } = moonParts(m, phase);
   return [{ d: dark, tone: 'moon', opacity: SHEET }, { d: lit, tone: 'moon' }];
 };
-const sparkleLayers = (list) => list.map(([x, y, R, opacity]) => ({ d: star(x, y, R), tone: 'moon', opacity }));
+const sparkleLayers = (list) => list.flatMap(flareLayers);
 const nightLayers = (where, phase) => (phase === 'new'
   ? sparkleLayers(SPARKLES[where])
   : moonLayers(MOON[where], phase));

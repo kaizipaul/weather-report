@@ -340,8 +340,7 @@ const SKY_FRAGMENT = /* glsl */`
   #ifdef PHYSICAL
     // ---- the volumetric clouds, in front of everything above ----
     vec4 cl = texture2D(tClouds, uv);
-    // (the shafts' shadows come in negative: never below a little of the sky)
-    col = max(col * cl.a + cl.rgb, col * cl.a * 0.15);
+    col = col * cl.a + cl.rgb;
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere

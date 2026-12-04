@@ -152,19 +152,20 @@ export const CLOUD_FRAGMENT = /* glsl */`
   }
 
   // the air below the clouds, marched toward them: ground fog (thick in
-  // mist, thin wisps otherwise) and the everyday haze, lit by the sun where
-  // the clouds let it through. Returns in-scattered light (rgb) and what
-  // gets through (a); the haze's own glow is in the sky already (the
-  // atmosphere LUTs), so for it only the light the cloud shadows take away
-  // is added (a negative): those shadows are the crepuscular rays.
-  vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out vec3 shade) {
+  // mist, thin wisps otherwise), lit by the sun where the clouds let it
+  // through. Returns the fog's light (rgb) and what gets through it (a),
+  // and in 'dim' how much the cloud shadows take from the sky behind: the
+  // air's own glow (haze and blue) is in the sky already (the atmosphere
+  // LUTs) as if all of it were sunlit, so the shadowed share of the near
+  // air is taken back out of it; those dark bands are the crepuscular rays.
+  vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out float dim) {
     vec3 scat = vec3(0.0);
-    shade = vec3(0.0);
     float T = 1.0;
     float cosT = dot(dir, uLightDir);
+    float ly = max(uLightDir.y, 0.02);
     // forward scattering (a bright glow toward the sun) with some even fill
     float ph = mix(hg(cosT, 0.0), hg(cosT, 0.75), 0.6);
-    float t = 0.0;
+    float airOd = 0.0, shadowOd = 0.0;
     const int N = 16;
     for (int i = 0; i < N; i++) {
       // more samples near the eye, where the fog and the shafts change
@@ -180,16 +181,26 @@ export const CLOUD_FRAGMENT = /* glsl */`
       // thins in wisps (the cloud noise, drifting with the wind)
       vec3 wp = vec3(pos.x, h * 3.0, pos.z) + windOffset() * 0.5;
       float wisp = texture(tShape, wp / 2.5).r;
-      float fog = uFog * 6.0 * exp(-h / 0.45) * (0.35 + 1.3 * wisp);
-      // the haze: thin, a couple of kilometres deep
-      float haze = 0.012 * uHaze * exp(-h / 1.5);
+      float layer = uFog * 6.0 * exp(-h / 0.45);
+      float fog = layer * (0.35 + 1.3 * wisp);
       float vis = sunVisible(local, h);
-      vec3 Sfog = (E * vis * ph + amb) * fog;
+      // the sun reaches into the fog through the fog above: a low sun
+      // barely does; light scattered many times inside it comes out
+      // softened and whiter, from every side
+      float odUp = layer * 0.45 / ly;
+      vec3 sun = E * vis * (ph * exp(-odUp) + 0.06 * exp(-odUp * 0.15));
+      vec3 S = (sun + amb) * fog;
       float stepT = exp(-fog * st);
-      scat += T * (fog > 1e-5 ? (Sfog - Sfog * stepT) / fog : vec3(0.0));
-      shade += T * E * ph * (1.0 - vis) * haze * st;
+      scat += T * (fog > 1e-5 ? (S - S * stepT) / fog : vec3(0.0));
+      // the air (haze and the blue), denser low down
+      float air = (0.01 + 0.012 * uHaze) * exp(-h / 1.5) * st * T;
+      airOd += air;
+      shadowOd += air * (1.0 - vis);
       T *= stepT;
     }
+    // (stronger toward the sun, where the haze's forward glow is)
+    float share = (1.0 - exp(-airOd * 1.5)) * mix(0.5, 1.0, sat(cosT));
+    dim = airOd > 0.0 ? share * shadowOd / airOd : 0.0;
     return vec4(scat, T);
   }
 
@@ -218,9 +229,9 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // zenith's) in the clouds' shadow, and the city's glow at night
     vec3 fogAmb = mix(horizon, zenith, 0.35) * shadow * 0.9
                 + vec3(1.0, 0.55, 0.25) * 2.5e-3 * uNight * (0.5 + uCover);
-    vec3 shade;
-    vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, shade);
-    vec4 air = vec4(fog.rgb - shade, fog.a);
+    float dim;
+    vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim);
+    vec4 air = vec4(fog.rgb, fog.a * (1.0 - dim));
     if (uCover < 0.01) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the
     // sea): reflect the clouds the same way
@@ -335,7 +346,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     scat *= edge * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
     // the fog and shafts lie in front of the clouds; the shafts' shadows
     // only darken open sky (a cloud's own haze is already in its shadow)
-    gl_FragColor = vec4(fog.rgb + fog.a * scat - shade * T, fog.a * T);
+    gl_FragColor = vec4(fog.rgb + fog.a * scat, fog.a * T * (1.0 - dim));
   }
 `;
 

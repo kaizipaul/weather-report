@@ -72,7 +72,7 @@ const RAIN_VERTEX = /* glsl */`
 `;
 
 const RAIN_FRAGMENT = /* glsl */`
-  precision mediump float;
+  precision highp float;
   uniform sampler2D tSky;
   uniform vec2 uRes, uSunUv;
   uniform float uOpacity, uGlint, uFlash, uAspect;

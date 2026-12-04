@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux';
 import { matchPath, useLocation } from 'react-router-dom';
 import useNow from '../../hooks/useNow';
 import { ambientWeather, sceneCity } from './sceneCity';
+import { useLand } from './land/landKind';
 
 // Which weather the sky shows: the city open in the details page, else the
 // saved city the sky follows (sceneCity.js), else, with nothing saved, the
@@ -20,18 +21,28 @@ export default function useSkyWeather() {
   const last = useRef(null);
 
   let pick = null;
+  // (the land is looked up for a city only: the viewer's own location
+  // goes to the weather API and nowhere else)
+  let place = null;
   const onDetails = matchPath('/details/:id', pathname);
   if (onDetails) {
     const { data } = details;
-    if (data && details.id === onDetails.params.id) pick = data;
+    if (data && details.id === onDetails.params.id) {
+      pick = data;
+      place = data;
+    }
   } else if (!items.length) {
     // the viewer's own sky once they've shared where they are, else a clear
     // sky at their own time
     pick = here && here.code !== undefined ? here : ambientWeather(new Date(now));
   } else {
     const w = weather[sceneCity(items, selectedId).id];
-    if (w && w.code !== undefined) pick = w;
+    if (w && w.code !== undefined) {
+      pick = w;
+      place = w;
+    }
   }
+  const land = useLand(place?.lat, place?.lon);
   if (pick) {
     const {
       code, isDay, lat, localTime, sunrise, sunset, wind, gusts, temperature, humidity, dewpoint,
@@ -51,6 +62,8 @@ export default function useSkyWeather() {
       temperature,
       humidity,
       dewpoint,
+      // the land around the city (land/landKind.js); null until known
+      land: place ? land : null,
     };
   }
   return last.current;

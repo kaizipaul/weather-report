@@ -10,6 +10,7 @@ import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import { autoTier, useAutoTier } from './quality';
 import { useSkyScrub } from './skyScrub';
+import { LAND_KINDS } from './land/landKind';
 import './sky.css';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -20,6 +21,7 @@ import './sky.css';
 //   ?flash=1      (with freeze) a lightning flash inside the clouds
 //   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
+//   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
@@ -38,6 +40,7 @@ const debug = (() => {
     temp: num('temp'),
     humidity: num('humidity'),
     dew: num('dew'),
+    land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
   };
 })();
 
@@ -235,6 +238,15 @@ const Sky = () => {
       mean, gust, side, along,
     } : null);
   }, [ready, windKey]);
+
+  // the land under the sky: the lab's, the URL's, or the city's own (the
+  // sea until it is known)
+  const landKind = lab.set.land ?? debug.land ?? weather?.land?.kind ?? 'sea';
+  const landSeed = weather?.land?.seed ?? 0;
+  useEffect(() => {
+    if (!ready) return;
+    skyRef.current?.setLand({ kind: landKind, seed: landSeed });
+  }, [ready, landKind, landSeed]);
 
   // the stars for the city's latitude and solar time
   const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';

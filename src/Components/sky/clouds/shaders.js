@@ -1,4 +1,5 @@
 import { ATMOSPHERE_COMMON } from '../atmosphere/shaders';
+import { LAND_COMMON } from '../land/shaders';
 
 // Volumetric clouds, ray-marched through a shell of sky 1.2–10 km up,
 // after Schneider (Horizon Zero Dawn, SIGGRAPH 2015 and "Nubis", 2017) and
@@ -31,6 +32,7 @@ const CLOUD_COMMON = /* glsl */`
   uniform vec2 uTan, uRes;
   uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain;
   uniform int uSteps;
+  ${LAND_COMMON}
 
   const float BASE = 1.2;        // cloud base, km above the ground
   const float TOP = 10.0;        // highest storm top
@@ -295,6 +297,13 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float tBase = raySphere(VIEW_POS, fdir, GROUND_R + BASE);
     float tFog = min(tBase > 0.0 ? tBase : 40.0, 40.0);
     if (dir.y < 0.0) tFog = min(tFog, 0.2 / -dir.y);
+    // the hills stop the view: only the air in front of them (land/). A
+    // texel is land only if all of it is (its top edge is): one the
+    // skyline crosses keeps its clouds, and the sky shader reads the
+    // hills' air from the texels below
+    vec3 lh = landHit(normalize(dir + uCamUp * (uTan.y / uRes.y)));
+    float landA = lh.x >= 0.0 ? uLand : 0.0;
+    if (landA > 0.0) tFog = mix(tFog, min(tFog, lh.y), step(0.999, landA));
     // the fog's own light: the sky all round (the horizon's colour, the
     // zenith's) in the clouds' shadow, and the city's glow at night
     vec3 fogAmb = mix(horizon, zenith, 0.35) * shadow * 0.9
@@ -302,10 +311,13 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float dim;
     vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim);
     vec4 air = vec4(fog.rgb, fog.a * (1.0 - dim));
-    if (uCover < 0.01) { gl_FragColor = air; return; }
+    if (uCover < 0.01 || landA > 0.999) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the
     // sea): reflect the clouds the same way
-    float below = max(-dir.y, 0.0);
+    // (over land there is no mirror: a texel the skyline crosses looks just
+    // over the horizon instead)
+    float below = uLand > 0.5 ? 0.0 : max(-dir.y, 0.0);
+    if (uLand > 0.5) dir = normalize(vec3(dir.x, max(dir.y, 0.0015), dir.z));
     // (steeper than the sky's reflection, so the sea mirrors the deck
     // overhead rather than the gap at the horizon)
     // (eased in from level, so there is no seam at the horizon)
@@ -422,7 +434,14 @@ export const CLOUD_FRAGMENT = /* glsl */`
     scat *= edge * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
     // the fog and shafts lie in front of the clouds; the shafts' shadows
     // only darken open sky (a cloud's own haze is already in its shadow)
-    gl_FragColor = vec4(fog.rgb + fog.a * scat, fog.a * T * (1.0 - dim));
+    // the sea mirrors the clouds only as much as water reflects at that
+    // angle (Fresnel): a lot near the horizon, little at our feet
+    if (below > 0.0) {
+      float fr = 0.02 + 0.98 * pow(1.0 - below, 5.0);
+      scat *= fr;
+      T = mix(1.0, T, fr);
+    }
+    gl_FragColor = mix(vec4(fog.rgb + fog.a * scat, fog.a * T * (1.0 - dim)), air, landA);
   }
 `;
 

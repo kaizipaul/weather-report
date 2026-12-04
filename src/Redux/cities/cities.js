@@ -53,6 +53,7 @@ export const currentFrom = (data) => {
     code: data.current.condition.code,
     isDay: data.current.is_day === 1,
     lat: data.location.lat,
+    lon: data.location.lon,
     wind: data.current.wind_kph,
     gusts: data.current.gust_kph,
     windDeg: data.current.wind_degree,

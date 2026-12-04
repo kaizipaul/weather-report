@@ -28,6 +28,7 @@ import createSnow from './precipitation/snow';
 import createGlass from './precipitation/glass';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
+import { LAND_COMMON, LAND_SHADE } from './land/shaders';
 
 // how often the sky behind the text is measured, for its tone (seconds)
 const TONE_EVERY = 1.5;
@@ -88,6 +89,7 @@ const SKY_FRAGMENT = /* glsl */`
            + nightGlow(d);
     return L * mix(1.0, 0.55, smoothstep(0.0, 0.35, below));
   }
+  ${LAND_COMMON}
   #endif
 
   // a hash without sin(): sin of large numbers is imprecise on phone GPUs
@@ -141,6 +143,12 @@ const SKY_FRAGMENT = /* glsl */`
     if (e < 0.5) a = mix(texture2D(tSunMask, o).r, a, smoothstep(0.42, 0.5, e));
     return smoothstep(0.25, 0.75, a);
   }
+  ${LAND_SHADE}
+  // is the land at this point of the screen?
+  bool landAt(vec2 at) {
+    vec2 n = at * 2.0 - 1.0;
+    return landHit(normalize(uCamFwd + n.x * uTan.x * uCamRight + n.y * uTan.y * uCamUp)).x >= 0.0;
+  }
   #endif
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes;
@@ -151,6 +159,8 @@ const SKY_FRAGMENT = /* glsl */`
 
     float grey = clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0);
     float h = uv.y;
+    // how much of this pixel is land (in front of the sky and the clouds)
+    float landA = 0.0;
   #ifdef PHYSICAL
     // auto-exposure: bring the sky's log-average luminance to mid-grey, but
     // only so far, so that night stays dark
@@ -192,6 +202,25 @@ const SKY_FRAGMENT = /* glsl */`
     radiance += sunDisk;
   #endif
     radiance += sunT * (0.03 * exp(-ang * 45.0) + 0.006 * exp(-ang * 7.0));
+
+    // ---- the sea, or the land (land/shaders.js) ----
+    {
+      // the horizon's colour in this direction: what the far sea and the
+      // far hills sink into (in a storm's shadow, as the haze is)
+      vec3 hz = mix(skyRadiance(normalize(vec3(dir.x, 0.004, dir.z))), deck, grey * 0.35)
+              * mix(1.0, 0.15, uCover * uDark);
+      vec3 lh = landHit(dir);
+      if (dir.y < 0.0 && uLand < 0.999) {
+        // (the sun on the water dims as cloud covers it)
+        float seen = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
+        radiance = seaColor(dir, pix, hz, deck, grey, seen);
+      }
+      if (lh.x >= 0.0) {
+        landA = uLand;
+        float shade = mix(1.0, 0.06, uCover * uDark * uDark);
+        radiance = mix(radiance, landColor(dir, lh, hz, shade, pix, night), landA);
+      }
+    }
 
     vec3 col = radiance;
     // shared light for everything else: what the sun (or moon) and sky lend
@@ -249,7 +278,7 @@ const SKY_FRAGMENT = /* glsl */`
       vec3 st = texture2D(tStars, uv).rgb;
       float tw = noise(gl_FragCoord.xy * 0.7 + vec2(uTime * 7.0, -uTime * 5.0));
       st *= 1.0 + (tw - 0.5) * mix(0.25, 0.9, smoothstep(0.55, 0.15, h));
-      col += st * clear * toHdr;
+      col += st * clear * toHdr * (1.0 - landA);
     }
     if (false) {
   #else
@@ -360,7 +389,37 @@ const SKY_FRAGMENT = /* glsl */`
 
   #ifdef PHYSICAL
     // ---- the volumetric clouds, in front of everything above ----
-    vec4 cl = texture2D(tClouds, uv);
+    // (the cloud texture is coarser than the sky: along a skyline, read it
+    // a texel or two away from the edge, so the hills take only the air in
+    // front of them and the sky above keeps its clouds, with no stairs)
+    vec2 clTexel = 1.0 / vec2(textureSize(tClouds, 0));
+    // (on land: the nearest texel at or below that is land through and
+    // through; the sky keeps its own)
+    vec2 clUv = uv;
+    if (landA > 0.0) {
+      // (the centre of a texel all of whose rows are land: see the march)
+      clUv.y = (floor(uv.y / clTexel.y) + 0.5) * clTexel.y;
+      for (int k = 0; k < 4; k++) {
+        if (landAt(clUv + vec2(0.0, 0.5) * clTexel)) break;
+        clUv.y -= clTexel.y;
+      }
+    }
+    // the clouds mirrored in the sea ripple with its waves, and are as
+    // strong as the water reflects there (the march mirrored them off a
+    // flat sea)
+    float seaRefl = 1.0;
+    if (dir.y < 0.0 && landA == 0.0) {
+      clUv += gSeaSlope * vec2(0.012, 0.03);
+      float flatFr = 0.02 + 0.98 * pow(1.0 - min(-dir.y, 1.0), 5.0);
+      // (half way: a trough facing us also mirrors cloud higher up, which
+      // this texel doesn't hold)
+      seaRefl = mix(1.0, clamp(gSeaFres / flatFr, 0.0, 2.5), 0.55) * (1.0 - uLand);
+    }
+    vec4 cl = texture2D(tClouds, clUv);
+    if (seaRefl != 1.0) {
+      cl.rgb *= seaRefl;
+      cl.a = 1.0 - (1.0 - cl.a) * seaRefl;
+    }
     col = col * cl.a + cl.rgb;
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
@@ -392,7 +451,7 @@ const SKY_FRAGMENT = /* glsl */`
         // (white: the fog has scattered the colour out of it)
         coin = mix(coin, vec3(lum), smoothstep(0.01, 0.25, uFog)) * min(1.0, cap / max(lum, 1e-6));
       }
-      col += coin;
+      col += coin * (1.0 - landA);
     }
     // ---- the sharp stripes: crepuscular rays in screen space ----
     // the volumetric shafts are soft (each view ray crosses many shadows);
@@ -725,6 +784,9 @@ export default function createSky(canvas, {
       uHeight: { value: 0.8 },
       uRising: { value: 0 },
       uBg: { value: new Color(1, 1, 1) },
+      uLand: { value: 0 },
+      uHills: { value: 0 },
+      uLandSeed: { value: 0 },
     },
   });
   const back = new Scene();
@@ -764,6 +826,10 @@ export default function createSky(canvas, {
   let drift = 0;
   // how readily the glass fogs (glassFog.js), null for a guess
   let fogOnGlass = null;
+  // the land under the sky (land/landKind.js): the sea (land 0), or land
+  // (1), hilly (hills 1) or flat (0); eased like the weather
+  const land = { land: 0, hills: 0 };
+  const landTo = { land: 0, hills: 0 };
 
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
@@ -793,6 +859,8 @@ export default function createSky(canvas, {
     u.uRising.value = now.rising;
     u.uThemeDark.value = themeDark;
     u.uTime.value = clock;
+    u.uLand.value = land.land;
+    u.uHills.value = land.hills;
     if (atmosphere) {
       view.sunDir(now.elev, sunDir);
       view.dirAtP(...view.moonP(), moonDir);
@@ -814,6 +882,9 @@ export default function createSky(canvas, {
       c.uHaze.value = haze;
       c.uFog.value = now.fog;
       c.uRain.value = now.rain;
+      c.uLand.value = land.land;
+      c.uHills.value = land.hills;
+      c.uLandSeed.value = u.uLandSeed.value;
       // the fog layer's optical depth toward the sun (see fogMarch in
       // clouds/shaders.js: 3/km × fog at the ground, 300 m deep, the eye
       // 200 m up), for the sun's disk seen through it
@@ -1059,6 +1130,10 @@ export default function createSky(canvas, {
     toneAge += dt;
     const ease = 1 - Math.exp(-dt * easeRate);
     KEYS.forEach((k) => { now[k] += (target[k] - now[k]) * ease; });
+    // (the land always eases gently, even while following a scrubbed time)
+    const landEase = 1 - Math.exp(-dt * EASE_GENTLE);
+    land.land += (landTo.land - land.land) * landEase;
+    land.hills += (landTo.hills - land.hills) * landEase;
     strike(dt);
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
@@ -1121,6 +1196,18 @@ export default function createSky(canvas, {
     // away from the viewer; null for a guess from the weather
     setWind(next) {
       wind = next;
+      if (!frame) {
+        apply();
+        render();
+      }
+    },
+    // the land under the sky: kind 'sea' | 'hills' | 'plain' (landKind.js),
+    // and a seed for which hills
+    setLand({ kind, seed = 0 }, instant = false) {
+      landTo.land = kind === 'sea' ? 0 : 1;
+      landTo.hills = kind === 'hills' ? 1 : 0;
+      sky.uniforms.uLandSeed.value = seed;
+      if (instant || still || !frame) Object.assign(land, landTo);
       if (!frame) {
         apply();
         render();

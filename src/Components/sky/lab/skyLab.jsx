@@ -13,7 +13,7 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  CloudRain, Clock, Gauge, RotateCcw, Sparkles, Wind, X,
+  CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
@@ -226,6 +226,25 @@ const SkyLab = () => {
             {slider('temp', 'Temperature', city?.temperature ?? 15, -25, 45, 0.5, (x) => `${Math.round(x)}°C`)}
             {slider('humidity', 'Humidity', city?.humidity ?? 70, 5, 100, 1, (x) => `${Math.round(x)}%`)}
           </Group>
+
+          <section className="lab-group" aria-label="Land">
+            <h3 className="eyebrow lab-group-title">
+              <Mountain aria-hidden="true" />
+              Land
+            </h3>
+            <SegmentedControl
+              aria-label="Land"
+              className="theme-control lab-quality"
+              value={set.land ?? 'city'}
+              onValueChange={(next) => { if (next) skyLab.update({ land: next === 'city' ? null : next }); }}
+            >
+              <SegmentedControlIndicator className="theme-indicator" />
+              {[['city', 'City'], ['sea', 'Sea'], ['hills', 'Hills'], ['plain', 'Plain']].map(([v, l]) => (
+                <SegmentedControlItem key={v} value={v}>{l}</SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            <p className="lab-note">City follows the land around the city: the sea on a coast, else hills or plains.</p>
+          </section>
 
           <section className="lab-group" aria-label="Quality">
             <h3 className="eyebrow lab-group-title">

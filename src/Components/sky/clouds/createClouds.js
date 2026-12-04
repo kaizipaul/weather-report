@@ -74,6 +74,9 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       uRain: { value: 0 },
       uFrame: { value: 0 },
       uSteps: { value: steps },
+      uLand: { value: 0 },
+      uHills: { value: 0 },
+      uLandSeed: { value: 0 },
     },
   });
   // the sun close-up: a small, sharp window of cloud round the sun, for

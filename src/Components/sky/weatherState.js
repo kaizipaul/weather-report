@@ -12,6 +12,7 @@ import { useSyncExternalStore } from 'react';
 //   temp (°C), humidity (%)   the air, for the fog on the glass
 //   moon      its phase, 0 new, 0.5 full
 //   tier      'auto' | 'low' | 'mid' | 'high'
+//   land      'sea' | 'hills' | 'plain' (else the city's own)
 
 export const LOOK_KEYS = ['cover', 'dark', 'rain', 'snow', 'fog', 'storm'];
 
@@ -67,7 +68,8 @@ export const skyLab = {
   preset(id) {
     const p = PRESETS.find((x) => x.id === id);
     if (!p) return;
-    const keep = state.set.tier ? { tier: state.set.tier } : {};
+    // (and the land)
+    const keep = Object.fromEntries(['tier', 'land'].filter((k) => state.set[k]).map((k) => [k, state.set[k]]));
     state = { ...state, preset: id, set: { ...keep, ...p.set } };
     emit();
   },

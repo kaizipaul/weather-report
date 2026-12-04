@@ -389,7 +389,7 @@ const SKY_FRAGMENT = /* glsl */`
         at += stepUv;
         float r = length((at - sunUv) * vec2(aspect, 1.0));
         float src = exp(-r * 4.0);
-        lit += texture2D(tClouds, at).a * src;
+        lit += smoothstep(0.25, 0.75, texture2D(tClouds, at).a) * src;
         open += src;
       }
       float ratio = lit / max(open, 1e-4);
@@ -399,7 +399,7 @@ const SKY_FRAGMENT = /* glsl */`
       float m = 0.0;
       for (int k = 0; k < 8; k++) {
         float a = float(k) * 0.785398;
-        m += texture2D(tClouds, sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08).a;
+        m += smoothstep(0.25, 0.75, texture2D(tClouds, sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08).a);
       }
       m /= 8.0;
       float broken = clamp(4.0 * m * (1.0 - m), 0.0, 1.0);
@@ -407,10 +407,11 @@ const SKY_FRAGMENT = /* glsl */`
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken;
       float glowAt = 0.3 + 0.7 * exp(-len * 1.8);
-      // beams: bright, warm sunlit air
-      col += sunT * ratio * ratio * ratio * reach * glowAt * 0.16 * min(uHaze, 4.0) * strength;
-      // shadows between them: the air's own glow taken out
-      col *= 1.0 - 0.6 * (1.0 - ratio) * reach * glowAt * strength;
+      // contrast only, round the average light: beams lighter, the shadows
+      // between them darker, the sky's overall brightness kept (an added
+      // glow greys the whole fan)
+      float stripe = clamp((ratio - m) * 2.5, -0.75, 1.5);
+      col *= 1.0 + stripe * reach * glowAt * strength;
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----

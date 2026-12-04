@@ -413,7 +413,10 @@ const SKY_FRAGMENT = /* glsl */`
       // between them darker, the sky's overall brightness kept (an added
       // glow greys the whole fan)
       float stripe = clamp((ratio - m) * 6.0, -0.85, 3.0);
-      col *= 1.0 + stripe * reach * glowAt * strength;
+      // (in the open air only: a cloud near the sun would count itself
+      // as the shadow and go muddy)
+      float self = smoothstep(0.3, 0.8, cl.a);
+      col *= 1.0 + max(stripe, -0.6) * reach * glowAt * strength * self;
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----

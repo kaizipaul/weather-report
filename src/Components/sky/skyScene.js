@@ -362,7 +362,9 @@ const SKY_FRAGMENT = /* glsl */`
       // than the fog round it, never a blinding flare
       float fogT = exp(-uFogOd);
       tSun = min(1.0, tSun / max(fogT, 1e-4));
-      vec3 coin = sunDisk * fogT * tSun * tSun * tSun;
+      // (and gone well before the cloud is opaque: a low sun is bright
+      // enough to show as a dot through all but the thinnest edge)
+      vec3 coin = sunDisk * fogT * tSun * tSun * tSun * smoothstep(0.15, 0.6, tSun);
       if (uFog > 0.01) {
         float around = dot(col, vec3(0.2126, 0.7152, 0.0722));
         float cap = mix(1e6, around * 2.2 + 1e-4, smoothstep(0.01, 0.25, uFog));
@@ -402,7 +404,7 @@ const SKY_FRAGMENT = /* glsl */`
         m += smoothstep(0.25, 0.75, texture2D(tClouds, sunUv + vec2(cos(a) / aspect, sin(a)) * 0.08).a);
       }
       m /= 8.0;
-      float broken = clamp(4.0 * m * (1.0 - m), 0.0, 1.0);
+      float broken = smoothstep(0.0, 0.4, 4.0 * m * (1.0 - m));
       float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken;
@@ -410,7 +412,7 @@ const SKY_FRAGMENT = /* glsl */`
       // contrast only, round the average light: beams lighter, the shadows
       // between them darker, the sky's overall brightness kept (an added
       // glow greys the whole fan)
-      float stripe = clamp((ratio - m) * 2.5, -0.75, 1.5);
+      float stripe = clamp((ratio - m) * 6.0, -0.85, 3.0);
       col *= 1.0 + stripe * reach * glowAt * strength;
     }
   #else

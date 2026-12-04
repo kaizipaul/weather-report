@@ -330,6 +330,20 @@ const SKY_FRAGMENT = /* glsl */`
     // South of the equator the same moon is seen upside down, so mirrored.
     float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
     float d = length(p - sp) / body;
+    // How much light it gives: by the moon's magnitude law (Allen, from
+    // the phase angle a: 0 full, 180° new), m = 0.026 a + 4e-9 a^4 fainter
+    // than full. The rough surface's own shadows vanish near full (the
+    // opposition surge), so a quarter moon gives about a tenth of the full
+    // moon's light, not half
+    float moonA = abs(1.0 - 2.0 * fract(uMoonPhase)) * 180.0;
+    float moonFlux = pow(10.0, -0.4 * (0.026 * moonA + 4.0e-9 * pow(moonA, 4.0)));
+    // and its colour: moonlight is a little warmer than sunlight (the
+    // regolith reflects red better), dimmer and redder through more air
+    vec3 moonTint = vec3(1.0, 0.96, 0.9);
+  #ifdef PHYSICAL
+    moonTint *= lutTransmittance(tTransmittance, VIEW_POS, uMoonDir)
+              / max(lutTransmittance(tTransmittance, VIEW_POS, vec3(0.0, 1.0, 0.0)), vec3(1e-4));
+  #endif
     if (moonUp > 0.01 && d < 1.4) {
     float mr = 0.058 * body;
     vec2 m = (p - sp) / mr;
@@ -369,24 +383,23 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 ground = vec3(0.96, 0.93, 0.86) * (1.0 - seas * 0.28) * (0.9 + 0.1 * pocks);
     ground *= (0.7 + 0.3 * normal.z) * toHdr;
   #endif
-    // the night side is a shade darker than the sky behind it, faintly lit
-    // by sunlight bouncing off the Earth (earthshine)
-    // (against a bright twilight sky it simply disappears)
-    vec3 nightSide = mix(col * 0.55 + ground * vec3(0.05, 0.06, 0.09), col, clamp(glow + uDay, 0.0, 1.0));
+    // The moon's light is ADDED to the sky's: the air (its haze, the
+    // twilight, the city's glow) lies in front of the moon, not behind it,
+    // so a daytime moon is pale and a hazy one washed out. Its lit side is
+    // the surface; the dark side only earthshine, sunlight bounced off the
+    // Earth, a faint blue-grey that shows the maria. The disk does hide
+    // the stars and airglow behind it, so it takes a touch off first.
+    float twilight = clamp(glow + uDay, 0.0, 1.0);
   #ifdef PHYSICAL
-    // earthshine: the night side faintly shows its own maria
-    nightSide = mix(nightSide, col * 0.55 + ground * vec3(0.05, 0.06, 0.09), 1.0 - clamp(glow + uDay, 0.0, 1.0));
-    vec3 moonCol = mix(nightSide, ground * ls, sunlit);
+    vec3 moonSurface = ground * ls;
   #else
-    vec3 moonCol = mix(nightSide, ground, sunlit);
+    vec3 moonSurface = ground;
   #endif
-    float full = (1.0 - cos(ang)) * 0.5;
-    // a big soft halo when the moon shines through thin cloud, as in haze
-    vec3 halo = vec3(0.6, 0.62, 0.8) * exp(-max(d - 0.058, 0.0) * mix(10.0, 4.0, uCover))
-      * (0.06 + 0.24 * full) * (1.0 + uCover) * toHdr;
+    vec3 earthshine = ground * vec3(0.05, 0.06, 0.09) * (1.0 - twilight);
+    float moonCover = disk * moonUp * veiled;
     // (a crescent can hang in the twilight too, as in the harbour photo)
-    col = mix(col, moonCol, disk * moonUp * veiled);
-    col += halo * moonUp * (1.0 - disk * sunlit) * mix(1.0, 0.6, uCover);
+    col *= 1.0 - 0.2 * moonCover * (1.0 - sunlit) * (1.0 - twilight);
+    col += mix(earthshine, moonSurface, sunlit) * moonTint * moonCover;
     }
 
   #ifdef PHYSICAL
@@ -550,6 +563,32 @@ const SKY_FRAGMENT = /* glsl */`
     // under a cloud deck at golden hour, a thin line of fire on the horizon
     col += band * glow * uCover * exp(-h * 14.0) * 0.55;
   #endif
+
+    // ---- the moon's glare: its light scattered inside the eye (Spencer et
+    // al., "Physically-Based Glare Effects", 1995): a bright core round
+    // the disk and a long tail falling off as the cube of the distance, in
+    // the moon's own colour, as strong as its phase makes it. A point
+    // source's glare is exact here, where the bloom would only spread the
+    // disk's (display-bright) pixels. It lies in front of everything, as
+    // it is in the eye, but only as much as the clouds let the moon through;
+    // and weaker by day, when the eye isn't adapted to the dark.
+    if (moonUp > 0.01) {
+      float rm = length(p - sp) / (0.058 * body);
+      float r = max(rm, 1.0);
+      float psf = 0.2 * exp(-(r - 1.0) * 1.5) + 0.07 / (r * r * r);
+      // (over the disk itself: an even veil, a little weaker, so the maria
+      // stay; the glare then falls away from the limb)
+      psf *= mix(0.7, 1.0, smoothstep(0.97, 1.06, rm));
+    #ifdef PHYSICAL
+      vec2 moonUv = vec2(sp.x / aspect, sp.y);
+      float seen = texture2D(tClouds, moonUv).a;
+      seen = seen * seen;
+    #else
+      float seen = veiled;
+    #endif
+      col += moonTint * psf * moonFlux * seen * moonUp * toHdr
+           * (1.0 - 0.7 * clamp(glow + uDay, 0.0, 1.0));
+    }
 
     // rain and snow haze the sky a little
   #ifdef PHYSICAL

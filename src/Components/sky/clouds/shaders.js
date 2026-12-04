@@ -159,17 +159,29 @@ const CLOUD_COMMON = /* glsl */`
   // rain falling from the cloud base: curtains where the showers are
   // heaviest, slanting downwind, streaked top to bottom, and in light rain
   // evaporating before they reach the ground (virga). Extinction per km.
+  // how much of a shower falls at a spot, 0 to 1
+  // (its own pattern of cells a few km across, drifting with the clouds:
+  // under a rain deck the cloud cover is everywhere, the showers are not)
+  float showerAt(vec2 xz) {
+    vec2 q = xz + windOffset().xz * 0.6;
+    float cell = texture(tShape, vec3(q / 14.0, 0.37)).r * 0.7
+               + texture(tShape, vec3(q / 5.0, 0.71)).g * 0.3;
+    // (about a fifth of the area in light rain, a third in heavy)
+    float t = mix(0.74, 0.66, uRain);
+    return smoothstep(t, t + 0.05, cell) * smoothstep(0.3, 0.6, weatherAt(xz).x);
+  }
   float rainCurtain(vec3 pos, float h) {
     if (uRain < 0.01 || h > BASE + 0.2) return 0.0;
     vec3 wdir = normalize(vec3(1.0, 0.0, 0.35));
     vec3 q = pos - wdir * (BASE - h) * (0.2 + 0.8 * uWind);
-    vec4 wx = weatherAt(q.xz);
+    float shower = showerAt(q.xz);
     // the rain-filled air everywhere under it (visibility drops to a few
     // km in heavy rain), and showers: columns a few km across under the
     // heaviest cells, with clear air between
     float haze = uRain * 0.02;
-    float cell = wx.w * 0.5 + wx.x * 0.25 + wx.z * 0.45;
-    float shower = smoothstep(0.68 - 0.1 * uRain, 0.76 - 0.1 * uRain, cell);
+    // (seen as a column only from outside it: close by, the rain is the
+    // streaks in front of the lens)
+    shower *= smoothstep(4.0, 9.0, length(pos.xz));
     if (shower <= 0.0) return haze * smoothstep(BASE + 0.2, BASE - 0.3, h);
     // fine vertical streaks, drifting down with the rain
     vec3 sp = vec3(q.x / 0.6, (h + uTime * 0.008) / 4.0, q.z / 0.6) + windOffset() * 0.3;

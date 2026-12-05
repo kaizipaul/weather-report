@@ -629,7 +629,7 @@ export const LAND_SHADE = /* glsl */`
         // along-the-view axis shrunk as the ground flattens out, and each
         // reads upright, not as a brick on the ground)
         float sinT = max(-dir.y, 0.002) / level;
-        float k = face ? 1.0 : clamp(sinT * 2.5, 0.03, 1.0);
+        float k = face ? 1.0 : clamp(sinT * 1.6, 0.02, 1.0);
         vec2 gv = face ? gp : vec2(dot(gp, across.xz), dot(gp, flatDir.xz) * k);
         vec2 cq = gv / cs;
         vec2 id0 = floor(cq);

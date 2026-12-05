@@ -621,7 +621,9 @@ export const LAND_SHADE = /* glsl */`
         dh = mix(dh, hedgeK ? tr.x * mix(0.65, 0.9, landNoise(hx * 70.0))
                             : 0.0018 * (0.7 + 0.3 * landNoise(hx * 60.0)), uSnowMost);
         float above = (tanEl - bareTan) * Ly.x;          // km over the bare crest
-        float bank = 1.0 - smoothstep(dh * 0.8, dh, above);
+        // (a bank at the foot only, a short apron down the slope: not the
+        // whole column under the tree)
+        float bank = (1.0 - smoothstep(dh * 0.8, dh, above)) * smoothstep(-dh * 4.0, -dh, above);
         amt = max(amt, 0.96 * bank * step(above, dh));
       }
       vec3 snowCol = mix(vec3(0.78, 0.8, 0.84), vec3(0.6, 0.62, 0.64), uThaw * 0.6);

@@ -639,7 +639,9 @@ export const LAND_SHADE = /* glsl */`
         for (int k = 0; k < 9; k++) {
           vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
           // (a bush only where the scrub reaches: patchy at its edges)
-          if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * 1.15) continue;
+          // (on open ground, even at the heart of a patch, bushes with
+          // grass between them, not a mat)
+          if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * (face ? 1.15 : 0.42)) continue;
           vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
           float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
           vec2 o = (cq - id - jit) / rad;
@@ -656,7 +658,7 @@ export const LAND_SHADE = /* glsl */`
         // ground would; between the pixel's width and its depth)
         float fpB = face ? fp : fp * sinT;
         float sharp = 1.0 - smoothstep(0.3, 1.0, fpB / cs);
-        shrub = mix(place * 0.5, dome, sharp);
+        shrub = mix(place * (face ? 0.5 : 0.2), dome, sharp);
         shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
         // the kinds, by patch (a patch is one kind, as scrub grows)
         float kn = noise(gp * 1.7 + 17.0);

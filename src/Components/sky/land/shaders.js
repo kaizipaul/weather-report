@@ -64,13 +64,16 @@ export const LAND_COMMON = /* glsl */`
       if (h1 > max(grove * 0.85, 0.06)) continue;
       float cypress = step(mix(0.55, 0.85, grove), h2);
       float cx = (id + 0.2 + 0.6 * h3) * cw;
-      float r = mix(mix(0.006, 0.009, h2), mix(0.0022, 0.003, h3), cypress);
-      float tall = mix(mix(0.010, 0.015, h3), mix(0.016, 0.023, h2), cypress);
+      // (broadleaf crowns wide enough to run together into a hedgerow)
+      float r = mix(mix(0.008, 0.014, h2), mix(0.0022, 0.003, h3), cypress);
+      float tall = mix(mix(0.008, 0.016, h3 * h3), mix(0.014, 0.024, h2), cypress);
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
       // a round crown on a short trunk; a cypress, a narrow flame
+      // (a crown is a dome, its edge lumpy with boughs)
       float h = cypress > 0.5 ? tall * pow(1.0 - abs(u), 0.55)
-                              : tall * (0.35 + 0.65 * sqrt(1.0 - u * u)) * smoothstep(1.0, 0.85, abs(u));
+                              : tall * pow(1.0 - u * u, 0.6)
+                                * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
       if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
     }
     return best;
@@ -361,8 +364,8 @@ export const LAND_SHADE = /* glsl */`
     // wildflowers in the meadow at our feet: drifts of red poppies, white
     // daisies, a little pink and yellow, in the greener grass; each flower
     // a speck where a pixel can hold it, further off only their tint
-    float bloom = face ? 0.0 : (1.0 - 0.8 * dry) * (1.0 - uSnow) * (1.0 - plots)
-                * smoothstep(0.42, 0.72, noise(gp * 55.0 + 3.3))
+    float bloom = face ? 0.0 : (1.0 - 0.5 * dry) * (1.0 - uSnow) * (1.0 - plots)
+                * smoothstep(0.35, 0.65, noise(gp * 55.0 + 3.3))
                 * (1.0 - smoothstep(0.004, 0.02, fp));
     if (bloom > 0.001) {
       vec2 fc = gp * 2500.0;                      // 40 cm cells
@@ -398,7 +401,7 @@ export const LAND_SHADE = /* glsl */`
     // and rounded: lit on the sun's side, shaded below and on the other
     if (tree > 0.5) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
-      vec3 leaf = mix(vec3(0.05, 0.075, 0.03), vec3(0.028, 0.042, 0.026), tr.z);
+      vec3 leaf = mix(vec3(0.07, 0.10, 0.035), vec3(0.04, 0.06, 0.03), tr.z);
       leaf *= 0.8 + 0.4 * fract(tr.w * 7.3);
       float leafPx = Ly.x * pix * 900.0;
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);

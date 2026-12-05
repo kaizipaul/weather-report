@@ -611,7 +611,7 @@ export const LAND_SHADE = /* glsl */`
         // (and the forest floor: deep snow lies white between the trunks,
         // in the gaps close by, a share of the canopy's tone far off. The
         // crowns stay dark, but a wooded hill still reads as snowbound)
-        float floorSnow = mix(0.42, woodGap * 0.95, woodSharp)
+        float floorSnow = mix(0.6, woodGap * 0.95, woodSharp)
                         * smoothstep(0.3, 0.8, uSnowCover) * (0.5 + 0.5 * max(uSnowDeep, uSnowMost));
         crown = max(crown, floorSnow);
       }
@@ -768,14 +768,14 @@ export const LAND_SHADE = /* glsl */`
       // (each glint a point of light about a pixel across, wherever it is:
       // a crystal is far smaller than a pixel, but it is its flash that is
       // seen. Thinning out into the shimmer with distance)
-      float gOk = 1.0 - smoothstep(0.004, 0.03, fp);
+      float gOk = 1.0 - smoothstep(0.0008, 0.004, fp);
       // (cells of the screen: the camera never moves, so they stay put on
       // the snow; each bright one swells and fades over a few seconds)
       vec2 gc = floor(gl_FragCoord.xy);
       float gh = fract(sin(dot(gc, vec2(12.9898, 78.233))) * 43758.5453);
       float gr = fract(sin(dot(gc, vec2(39.35, 11.13))) * 24634.63);
       float tw = 0.5 + 0.5 * sin(uTime * (0.6 + 0.9 * gr) + gr * 40.0);
-      float glint = step(0.992, gh) * mix(1.0, 0.15 + 1.7 * tw * tw, step(0.995, gh)) * gOk
+      float glint = step(0.994, gh) * mix(1.0, 0.15 + 1.7 * tw * tw, step(0.997, gh)) * gOk
                   + 0.02 * (1.0 - gOk);
       float facing = clamp(dot(n, L) + 0.35, 0.0, 1.0);
       col += E * vec3(0.9, 0.96, 1.08) * (gloss * 0.3 + glint * 2.2 * facing)

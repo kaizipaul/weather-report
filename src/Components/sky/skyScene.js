@@ -271,8 +271,9 @@ const SKY_FRAGMENT = /* glsl */`
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
         gSkyBehind = radiance;
         gLandCol = landColor(dir, lh, hz, shade, pix, night);
-        // (the sky seen under a parasol tree's crown)
-        landA *= 1.0 - gSeeThru;
+        // (the sky seen under a parasol tree's crown: the horizon's, not
+        // the sky model's below it, which no one ever sees)
+        gLandCol = mix(gLandCol, hz, gSeeThru);
         radiance = mix(radiance, gLandCol, landA);
       }
     }

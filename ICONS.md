@@ -93,6 +93,23 @@ placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
   asterisk is only for sleet, where the flake is too small for branches.
 - **The pipeline lives in a script, not in this file:** it's 200+ lines of geometry.
 
+## Sun on the sun path
+
+The Sun card's curve carries the sun icon itself, drawn inline in `sunCard.jsx`
+(not from the script) because it moves along the curve every frame:
+
+- **Geometry:** the `alone` sun at 2.4× (disc 4.25, rays 6.25–8.75 at width 1.5, all
+  ×2.4) in the curve's 440×100 units, which show at about 0.7 px each on the details
+  page. Below 2.4 it read as a dot again.
+- **Tones:** disc full `--wx-sun`; rays a sheet (`--wx-sheet`, 0.4 light, 0.58 dark),
+  round caps; the light rim and dark gloss as two circles behind the disc, ±1.2.
+- **On the path:** the curve, its fill and the horizon are masked out to the disc's
+  radius + 2.5, so the sun sits on the path; a painted ring in the card colour
+  doesn't work, because cards are translucent over the sky.
+- **Below the horizon:** no rays, the disc in `--glyph` at 0.45.
+- **Motion:** the rays breathe to 1.12 every 4 s (off with reduced motion); the old
+  halo pulse is gone.
+
 ## Neighbors
 
 Render new icons beside `cloud-sun`, `rain` and `moon-first-quarter`.

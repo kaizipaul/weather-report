@@ -67,12 +67,12 @@
   fill-opacity: var(--wx-sheet);
 }
 
-[data-color-scheme='dark'] .wx-icon {
+[data-color-scheme='dark'] :is(.wx-icon, .sun-dot) {
   --wx-sheet: 0.58;
 }
 
 @media (prefers-color-scheme: dark) {
-  [data-color-scheme='system'] .wx-icon {
+  [data-color-scheme='system'] :is(.wx-icon, .sun-dot) {
     --wx-sheet: 0.58;
   }
 }

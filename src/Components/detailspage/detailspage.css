@@ -311,17 +311,30 @@
   stroke-linejoin: round;
 }
 
+/* hollow, so the tail never reads as a second head */
 .arrow-tail {
-  fill: var(--surface-raised);
+  fill: none;
   stroke: var(--accent);
   stroke-width: 2;
+  stroke-linejoin: round;
 }
 
+/* The reading sits on a frosted disc in the middle of the dial. The arrow
+   runs on under it, so through the frost it shows as a soft orange blur. */
 .compass-label {
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  width: var(--compass-disc, 46%);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+  backdrop-filter: blur(5px) saturate(1.4);
   font-family: var(--font-mono);
   font-size: 0.625rem;
   line-height: 1.15;
@@ -920,34 +933,44 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* the sun on its path: the app's sun icon (sunCard.jsx) */
 .sun-dot .sun-core {
   fill: var(--wx-sun);
-  stroke: var(--surface);
-  stroke-width: 2;
 }
 
-.sun-dot .sun-halo {
-  fill: var(--wx-sun);
-  opacity: 0.22;
-  animation: sun-pulse 3s var(--ease-out) infinite;
+.sun-dot .sun-rays {
+  stroke: var(--wx-sun);
+  stroke-opacity: var(--wx-sheet, 0.4);
+  stroke-linecap: round;
   transform-box: fill-box;
   transform-origin: center;
+  animation: sun-breathe 4s var(--ease-out) infinite;
 }
 
+.sun-dot .sun-rim {
+  fill: var(--wx-rim);
+}
+
+.sun-dot .sun-gloss {
+  fill: var(--wx-gloss);
+}
+
+/* below the horizon: no rays, a grey disc in the sheet tone */
 .sun-dot.is-down .sun-core {
-  fill: var(--surface);
-  stroke: var(--glyph);
-  stroke-width: 1.5;
+  fill: var(--glyph);
+  fill-opacity: 0.45;
 }
 
-.sun-dot.is-down .sun-halo {
-  display: none;
-}
-
-@keyframes sun-pulse {
+/* the rays breathe out a little, then back */
+@keyframes sun-breathe {
   50% {
-    scale: 1.35;
-    opacity: 0.1;
+    scale: 1.12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sun-dot .sun-rays {
+    animation: none;
   }
 }
 

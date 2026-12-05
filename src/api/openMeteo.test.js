@@ -102,3 +102,35 @@ test('caches Open-Meteo per place for a while', async () => {
   await getOpenMeteoDaily(10, 20);
   expect(global.fetch).toHaveBeenCalledTimes(1);
 });
+
+test('tries once more when Open-Meteo is busy', async () => {
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn()
+    .mockResolvedValueOnce({ ok: false, status: 429, json: () => Promise.resolve({}) })
+    .mockResolvedValueOnce({ ok: true, status: 200, json });
+  const days = await getOpenMeteoDaily(11, 21);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(days).toHaveLength(7);
+});
+
+test('keeps the last good forecast when Open-Meteo keeps saying no', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+  await getOpenMeteoDaily(12, 22);
+  vi.setSystemTime(Date.now() + 60 * 60 * 1000); // past the 30 minute cache
+  const down = { ok: false, status: 503, json: () => Promise.resolve({}) };
+  global.fetch = vi.fn().mockResolvedValue(down);
+  const days = await getOpenMeteoDaily(12, 22);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(days).toHaveLength(7);
+  vi.useRealTimers();
+});
+
+test('shares one request when the same place is asked for twice at once', async () => {
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+  const [a, b] = await Promise.all([getOpenMeteoDaily(13, 23), getOpenMeteoDaily(13, 23)]);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(a).toBe(b);
+});

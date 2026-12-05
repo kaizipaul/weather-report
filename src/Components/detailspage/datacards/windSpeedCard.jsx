@@ -42,23 +42,24 @@ const Compass = ({
       })}
       {!calm && (
         <g className="compass-arrow" style={{ transform: `rotate(${degree}deg)` }}>
-          <circle className="arrow-tail" cy={-40} r={3} />
-          {/* with a bearing in the middle, the arrow keeps only its tail
-              and head, at the rim, and leaves the middle to the text */}
-          {!reading && <line className="arrow-shaft" y1={-37} y2={-19} />}
-          {!reading && <line className="arrow-shaft" y1={19} y2={33} />}
-          <path className="arrow-head" d="M -6 31 L 0 42 L 6 31 Z" />
+          {/* one shaft right through the middle, under the frosted disc;
+              a triangle at the tail, pointing the way the wind blows */}
+          {/* mirror images about the centre: same size, same distance out */}
+          <line className="arrow-shaft" y1={-33} y2={33} />
+          <path className="arrow-tail" d="M -6 -45 L 6 -45 L 0 -33 Z" />
+          <path className="arrow-head" d="M -6 33 L 0 45 L 6 33 Z" />
         </g>
       )}
     </svg>
     {/* the middle names the speed, or, when the tile already leads with
-        the speed, where the wind comes from */}
+        the speed, where the wind comes from, on a frosted disc that the
+        arrow runs under */}
     {reading ? (
       <span className="compass-label is-direction">
         {calm ? <strong>Calm</strong> : (
           <>
             <span>from</span>
-            {/* the longer the bearing, the smaller it's set, to stay inside the arrow */}
+            {/* the longer the bearing, the smaller it's set, to stay on the disc */}
             <strong style={{ '--chars': `${Math.round(degree)}°${direction}`.length }}>
               {`${Math.round(degree)}°${direction}`}
             </strong>

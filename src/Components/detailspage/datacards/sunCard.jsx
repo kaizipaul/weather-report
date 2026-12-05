@@ -10,9 +10,43 @@ import {
 
 const W = 440;
 const H = 100;
-const PAD = 10; // room for the sun's glow at the top and bottom
+const PAD = 22; // room for the sun and its rays at the top and bottom
 const yOf = (h) => H / 2 - h * (H / 2 - PAD);
 const xOf = (t) => (t / DAY) * W;
+
+// The app's sun icon (ICONS.md), drawn for the path at 2.4× its size: a
+// full orange disc and eight rays in the 0.4 sheet tone with round caps,
+// in the icon's proportions (disc 4.25, rays 6.25 to 8.75, width 1.5).
+// The curve stops short of the disc (CUT), so the sun sits on the path
+// rather than over it. Below the horizon the rays go and the disc greys.
+const SUN_SCALE = 2.4;
+const SUN_R = 4.25 * SUN_SCALE;
+const RAY_IN = 6.25 * SUN_SCALE;
+const RAY_OUT = 8.75 * SUN_SCALE;
+const RAY_W = 1.5 * SUN_SCALE;
+const CUT = SUN_R + 2.5;
+const RAYS = Array.from({ length: 8 }, (_, i) => {
+  const a = (i * Math.PI) / 4;
+  return [Math.cos(a), Math.sin(a)];
+});
+
+const SunMarker = ({ up }) => (
+  <>
+    {up && (
+      <g className="sun-rays">
+        {RAYS.map(([x, y]) => (
+          <line key={`${x},${y}`} x1={x * RAY_IN} y1={y * RAY_IN} x2={x * RAY_OUT} y2={y * RAY_OUT} strokeWidth={RAY_W} />
+        ))}
+      </g>
+    )}
+    {/* the icon set's edge: a rim underneath on light, a glint on top on dark */}
+    <circle className="sun-rim" cy="1.2" r={SUN_R + 0.6} />
+    <circle className="sun-gloss" cy="-1.2" r={SUN_R + 0.3} />
+    <circle className="sun-core" r={SUN_R} />
+  </>
+);
+
+SunMarker.propTypes = { up: PropTypes.bool.isRequired };
 
 // The day as a wave: bright above the horizon, faint below it, solid up to
 // now and lighter after. The dot is the sun at the city's local time,
@@ -79,6 +113,11 @@ const SunCard = ({
           <clipPath id={`${id}-sky`}><rect x="0" y="0" width={W} height={horizonY} /></clipPath>
           <clipPath id={`${id}-ground`}><rect x="0" y={horizonY} width={W} height={H - horizonY} /></clipPath>
           <clipPath id={`${id}-past`}><rect x="0" y="0" width={hasNow ? nowX : 0} height={H} /></clipPath>
+          {/* a gap in the curve around the sun */}
+          <mask id={`${id}-cut`} maskUnits="userSpaceOnUse" x="-20" y="-20" width={W + 40} height={H + 40}>
+            <rect x="-20" y="-20" width={W + 40} height={H + 40} fill="#fff" />
+            {hasNow && <circle cx={nowX} cy={nowY} r={CUT} fill="#000" />}
+          </mask>
           <linearGradient id={`${id}-glow`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="var(--wx-sun)" stopOpacity="0.28" />
             <stop offset="1" stopColor="var(--wx-sun)" stopOpacity="0" />
@@ -86,18 +125,20 @@ const SunCard = ({
         </defs>
 
         {/* daylight so far, washed in under the curve */}
-        <g clipPath={`url(#${id}-sky)`}>
-          <polygon
-            className="sun-fill"
-            points={`0,${horizonY} ${points} ${W},${horizonY}`}
-            fill={`url(#${id}-glow)`}
-            clipPath={`url(#${id}-past)`}
-          />
-          <polyline className="sun-curve is-day is-ahead" points={points} />
-          <polyline className="sun-curve is-day" points={points} clipPath={`url(#${id}-past)`} />
+        <g mask={`url(#${id}-cut)`}>
+          <g clipPath={`url(#${id}-sky)`}>
+            <polygon
+              className="sun-fill"
+              points={`0,${horizonY} ${points} ${W},${horizonY}`}
+              fill={`url(#${id}-glow)`}
+              clipPath={`url(#${id}-past)`}
+            />
+            <polyline className="sun-curve is-day is-ahead" points={points} />
+            <polyline className="sun-curve is-day" points={points} clipPath={`url(#${id}-past)`} />
+          </g>
+          <polyline className="sun-curve is-night" points={points} clipPath={`url(#${id}-ground)`} />
+          <line className="sun-horizon" x1="0" x2={W} y1={horizonY} y2={horizonY} />
         </g>
-        <polyline className="sun-curve is-night" points={points} clipPath={`url(#${id}-ground)`} />
-        <line className="sun-horizon" x1="0" x2={W} y1={horizonY} y2={horizonY} />
         {!sun.polar && [sun.rise, sun.set].map((t) => (
           <circle key={t} className="sun-mark" cx={xOf(t)} cy={horizonY} r="2.5" />
         ))}
@@ -107,8 +148,7 @@ const SunCard = ({
             className={`sun-dot ${sun.up ? 'is-up' : 'is-down'}`}
             style={{ transform: `translate(${nowX}px, ${nowY}px)` }}
           >
-            <circle className="sun-halo" r="9" />
-            <circle className="sun-core" r="4.5" />
+            <SunMarker up={sun.up} />
           </g>
         )}
       </svg>

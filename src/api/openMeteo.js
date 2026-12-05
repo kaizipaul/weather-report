@@ -75,12 +75,29 @@ export const parseOpenMeteoDaily = (json) => {
 
 // daily forecasts change slowly; reuse one for 30 minutes per place
 const CACHE_MS = 30 * 60 * 1000;
+// Open-Meteo's free tier turns busy moments away (429), e.g. a slideshow
+// loading city after city: try once more after a beat, and if it still
+// says no, the last good forecast for that place stands in for half a day.
+const STALE_MS = 12 * 60 * 60 * 1000;
+const RETRY_MS = 1200;
 const cache = new Map();
+// two parts of the app asking for the same place at once share one request
+const inFlight = new Map();
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const busy = (response) => response.status === 429 || response.status >= 500;
+
+const fetchWithRetry = async (url) => {
+  const response = await fetch(url);
+  if (!busy(response)) return response;
+  await wait(RETRY_MS);
+  return fetch(url);
+};
 
 export async function getOpenMeteoDaily(lat, lon, days = 7) {
   const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.days;
+  if (inFlight.has(key)) return inFlight.get(key);
 
   const params = new URLSearchParams({
     latitude: lat,
@@ -92,11 +109,24 @@ export async function getOpenMeteoDaily(lat, lon, days = 7) {
     timezone: 'auto',
     forecast_days: String(days),
   });
-  const response = await fetch(`${openMeteoApi}?${params}`);
-  if (!response.ok) throw new Error(`Open-Meteo ${response.status}`);
-  const parsed = parseOpenMeteoDaily(await response.json());
-  cache.set(key, { at: Date.now(), days: parsed });
-  return parsed;
+  const request = (async () => {
+    try {
+      const response = await fetchWithRetry(`${openMeteoApi}?${params}`);
+      if (!response.ok) throw new Error(`Open-Meteo ${response.status}`);
+      const parsed = parseOpenMeteoDaily(await response.json());
+      cache.set(key, { at: Date.now(), days: parsed });
+      return parsed;
+    } catch (error) {
+      if (hit && Date.now() - hit.at < STALE_MS) return hit.days;
+      throw error;
+    }
+  })();
+  inFlight.set(key, request);
+  try {
+    return await request;
+  } finally {
+    inFlight.delete(key);
+  }
 }
 
 // WeatherAPI days come first; Open-Meteo fills the days after its last one.

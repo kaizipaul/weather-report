@@ -774,7 +774,7 @@ export const LAND_SHADE = /* glsl */`
           // coarser and the specks would be noise)
           float pk = 1.0 - smoothstep(0.00012, 0.0004, fpB);
           // (far off, the flowers only tint the bush: the green still under it)
-          bush = mix(bush, petal, flower * mix(heatherK ? 0.35 : 0.14, specks, pk));
+          bush = mix(bush, petal, flower * mix(heatherK ? 0.35 : 0.04, specks, pk));
         }
         alb = mix(alb, bush, shrub);
         // (a dome's normal, as the woods' crowns; on a face, about the

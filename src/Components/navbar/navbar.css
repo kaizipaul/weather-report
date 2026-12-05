@@ -6,25 +6,10 @@
   transition: background-color 0.25s var(--ease-out);
 }
 
-/* once content scrolls under it, it frosts over: the frosted edge
-   (frostEdge.css) covers the bar and runs on past its foot, so content
-   blurs away under it instead of meeting a hard line */
+/* once content scrolls under it, it turns to glass */
 .navigation[data-scrolled] {
-  background: transparent;
-}
-
-.nav-frost {
-  z-index: -1;
-  height: calc(100% + var(--frost-run));
-}
-
-.nav-frost > i {
-  opacity: 0;
-  transition: opacity 0.25s var(--ease-out);
-}
-
-.navigation[data-scrolled] .nav-frost > i {
-  opacity: 1;
+  background: var(--header-glass);
+  backdrop-filter: var(--header-frost);
 }
 
 .nav-inner {

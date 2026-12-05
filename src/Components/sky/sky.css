@@ -32,6 +32,8 @@
   --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
   --glass: light-dark(rgb(255 255 255 / 50%), rgb(10 10 12 / 50%));
   --frost: blur(22px) saturate(1.5);
+  --header-glass: var(--glass);
+  --header-frost: var(--frost);
   --halo: 0 1px 10px light-dark(transparent, rgb(0 0 0 / 50%));
   --lift:
     0 0.5px 1px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 35%)),

@@ -7,7 +7,6 @@ import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react
 import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
-import FrostEdge from '../frost/frostEdge';
 import { regionOf } from './cityPanel';
 import './cityDrawer.css';
 
@@ -78,16 +77,15 @@ const CityDrawer = ({ city = null, onClose }) => {
             )}
           </div>
         </div>
-        {/* The scroll area tracks how far the details have scrolled up
-            under the header (--scroll-area-overflow-y-start), and the
-            frosted edge grows from it in CSS, with no re-render per scroll. */}
+        {/* The scroll area marks when the details have scrolled up under
+            the header (it drops data-at-y-start), and the header turns to
+            glass from that in CSS, with no re-render per scroll. */}
         <ScrollArea className="sheet-scroll-area">
           <ScrollAreaViewport className="sheet-scroll" ref={scrollRef}>
             <ScrollAreaContent>
               {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
             </ScrollAreaContent>
           </ScrollAreaViewport>
-          <FrostEdge className="sheet-frost" />
         </ScrollArea>
       </DrawerContent>
     </Drawer>

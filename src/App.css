@@ -21,6 +21,10 @@
 */
 :root {
   --bg: light-dark(#fff, #000);
+
+  /* pinned headers turn to glass once content scrolls under them */
+  --header-glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --header-frost: blur(20px) saturate(1.6);
   --surface: light-dark(#f4f4f9, #171717);
   --surface-raised: light-dark(#fafafd, #262626);
   --recess: light-dark(#e7e7ef, #1b1b1b);

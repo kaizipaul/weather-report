@@ -77,7 +77,7 @@ export const LAND_COMMON = /* glsl */`
       // anywhere, rarely
       float grove = landGrove(i, az);
       // (on the savanna no groves, but lone trees all along)
-      float stand = mix(grove * mix(0.85, 0.97, uHills), 0.0, uSavanna * 0.85);
+      float stand = mix(grove * mix(0.85, 0.97, uHills), grove * 0.5, uSavanna * 0.85);
       if (h1 > max(stand, mix(mix(0.06, 0.015, uHills), 0.17, uSavanna))) continue;
       // (cypresses are farmland's, on a plain; on hills, woods: a low,
       // lumpy canopy along the crest, trees a fraction of the hill, never
@@ -530,7 +530,7 @@ export const LAND_SHADE = /* glsl */`
     // in a dry season
     if (uSavanna > 0.01) {
       float earth = smoothstep(0.55, 0.8, noise(gp * 5.0 + 2.2) * 0.6 + noise(gp * 40.0) * 0.4)
-                  * uSavanna * mix(0.7, 0.25, uGreen);
+                  * uSavanna * mix(0.25, 0.08, uGreen);
       alb = mix(alb, vec3(0.22, 0.12, 0.065), earth);
     }
     // a dry land's bare ground: dusty brown earth between the grass
@@ -649,8 +649,21 @@ export const LAND_SHADE = /* glsl */`
         vec3 bark = vec3(0.17, 0.14, 0.12) * (0.8 + 0.3 * smoothstep(-tw, tw, tr.y));
         alb = mix(alb, mix(bark, vec3(0.07, 0.09, 0.04), leafy * step(0.62, tv) * (1.0 - fork * 0.5)), tree);
       } else if (tr.z > 2.5) {
-        seeThru = tree * (1.0 - smoothstep(0.45, 0.55, tv)) * smoothstep(0.05, 0.09, abs(tr.y));
-        alb = mix(alb, vec3(0.06, 0.045, 0.035), tree * step(abs(tr.y), 0.09) * step(tv, 0.55));
+        // (an umbrella thorn: its canopy a thin, flat layer, thinnest at
+        // its drooping rim; under it a short trunk forking into a fan of
+        // three or four thin branches, the sky between them)
+        float under = 0.6 + 0.28 * tr.y * tr.y;          // the canopy's underside
+        float fan = 9.0;
+        float bh = clamp((tv - 0.18) / max(under - 0.18, 0.05), 0.0, 1.0);
+        for (int b = 0; b < 4; b++) {
+          float sp = (float(b) - 1.5) * 0.5 + (fract(tr.w * (3.1 + float(b))) - 0.5) * 0.2;
+          fan = min(fan, abs(tr.y - sp * bh));
+        }
+        float stem = tv < 0.18 ? abs(tr.y) : fan;
+        float limb = 1.0 - smoothstep(0.03, 0.06, stem);
+        float canopy = smoothstep(under - 0.03, under + 0.03, tv);
+        seeThru = tree * (1.0 - max(canopy, limb));
+        alb = mix(alb, vec3(0.05, 0.04, 0.035), tree * limb * (1.0 - canopy));
       }
       crownTop = mix(tv, 1.0 - abs(tr.y), 0.35);
       float side = tr.y;
@@ -880,6 +893,75 @@ export const LAND_SHADE = /* glsl */`
         gully *= 1.0 - shrub;
         dry *= 1.0 - 0.7 * shrub;
       }
+    }
+    // the savanna's trees on the open ground: umbrella thorns standing in
+    // the grass, scattered loose, gathered into bands along the dry
+    // watercourses. Laid out in rings round the eye as the bushes are,
+    // each ring as deep as a tree shows tall, so each stands upright:
+    // painted over the ground behind it, which shows between its limbs
+    if (!face && uSavanna > 0.01) {
+      float cs = 0.022;                                  // km between trees
+      vec2 fw = normalize(uCamFwd.xz + 1e-6);
+      float r = max(length(gp), 0.01);
+      float phi = atan(dot(gp, vec2(-fw.y, fw.x)), dot(gp, fw));
+      float sr = EYE_KM / (cs * 0.45);                   // a ring 0.45 cs tall
+      float yq = log(r) * sr;
+      float row0 = floor(yq);
+      float fpw = fp * max(-dir.y, 0.002) / level;       // km across a pixel
+      // (loose over the plain, thick along the watercourses)
+      float creek = smoothstep(0.62, 0.8, noise(vec2(dot(gp, fw) * 3.0, dot(gp, vec2(-fw.y, fw.x)) * 0.4) + 6.6));
+      float dens = (0.1 + 0.55 * creek) * uSavanna;
+      float cover = 0.0;
+      vec3 tcol = vec3(0.0);
+      for (int ky = -1; ky <= 1; ky++) {
+        float rowi = row0 + float(ky);
+        float rr = exp((rowi + 0.5) / sr);
+        float xq = phi * rr / cs;
+        float col0 = floor(xq);
+        for (int kx = -1; kx <= 1; kx++) {
+          vec2 id = vec2(col0 + float(kx), rowi);
+          float hp = landHash(id.x * 2.71 + id.y * 31.3 + 0.19);
+          if (hp > dens) continue;
+          vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
+          // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
+          float sz = 0.7 + 0.6 * landHash(id.x * 9.1 + id.y * 4.3);
+          vec2 q = vec2(xq, yq) - id - jit * vec2(1.0, 0.6);
+          float Ht = 0.8 * sz;
+          float h = (q.y + 0.4) / Ht;
+          if (h < 0.0 || h > 1.05) continue;
+          float R = 0.26 * sz * (0.85 + 0.3 * fract(hp * 17.0));
+          float x = q.x;
+          // the canopy: flat on top, its rim drooping, feathery at the edge
+          float top = 1.0 - 0.2 * (x / R) * (x / R);
+          float bot = 0.62 + 0.22 * (x / R) * (x / R);
+          float edge = noise(vec2(x * 60.0, h * 20.0) + id * 3.1);
+          float pxx = max(fpw / cs, 0.002);
+          float inC = smoothstep(R + pxx, R - pxx, abs(x) + (edge - 0.5) * 0.04 * sz)
+                    * smoothstep(bot - 0.03, bot + 0.02, h) * smoothstep(top + 0.02, top - 0.02, h);
+          // the trunk and its fan of branches (a pixel wide at least, fading
+          // as they thin past one)
+          float bh = clamp((h - 0.2) / 0.45, 0.0, 1.0);
+          float fan = 9.0;
+          for (int b = 0; b < 4; b++) {
+            float sp = (float(b) - 1.5) * 0.55 * R + (fract(hp * (5.3 + float(b) * 2.1)) - 0.5) * 0.08;
+            fan = min(fan, abs(x - sp * bh));
+          }
+          float w = h < 0.2 ? abs(x) : fan;
+          float hw = (h < 0.2 ? 0.012 : 0.006) * sz;
+          float inB = smoothstep(hw + pxx, max(hw - pxx, 0.0), w) * min(1.0, hw / pxx + 0.25)
+                    * step(h, bot + 0.02);
+          float c = max(inC, inB);
+          if (c > cover) {
+            cover = c;
+            // (the canopy dark olive, its top catching the light; the limbs
+            // near-black)
+            vec3 leafC = vec3(0.045, 0.05, 0.025) * (1.0 + 0.5 * smoothstep(bot + 0.1, top, h));
+            tcol = mix(vec3(0.04, 0.033, 0.028), leafC, inC);
+          }
+        }
+      }
+      alb = mix(alb, tcol, cover);
+      shrub = max(shrub, cover);
     }
     // the snow lying on the land, built up over the past days
     // (land/snowCover.js). On the ground: a dusting first whitens it

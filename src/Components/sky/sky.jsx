@@ -379,14 +379,14 @@ const Sky = () => {
   const snowGround = weather?.snowGround ?? null;
   const snowKey = snowGround
     ? (({
-      cover, trees, thaw, deep,
-    }) => `${cover},${trees},${thaw},${deep}`)(snowLook(snowGround))
+      cover, trees, thaw, deep, most,
+    }) => `${cover},${trees},${thaw},${deep},${most}`)(snowLook(snowGround))
     : '';
   useEffect(() => {
     if (!ready) return;
-    const [cover, trees, thaw, deep] = snowKey ? snowKey.split(',').map(Number) : [];
+    const [cover, trees, thaw, deep, most] = snowKey ? snowKey.split(',').map(Number) : [];
     skyRef.current?.setSnowGround(snowKey ? {
-      cover, trees, thaw, deep,
+      cover, trees, thaw, deep, most,
     } : null);
   }, [ready, snowKey]);
 

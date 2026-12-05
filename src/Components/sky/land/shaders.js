@@ -382,6 +382,14 @@ export const LAND_SHADE = /* glsl */`
       n = gN;
     }
 
+    // under the most packed snow (a mountain winter, metres of it) the
+    // land is buried and rounded: its small folds smoothed over, the
+    // gullies drifted in
+    if (uSnowMost > 0.001) {
+      n = normalize(mix(n, normalize(n * 0.45 + up), uSnowMost * 0.7));
+      gully *= 1.0 - 0.85 * uSnowMost;
+    }
+
     // ---- the colour of the ground ----
     // grassland: tawny gold where it is dry and open, olive and green in
     // the gullies and hollows, dark scrub here and there
@@ -583,7 +591,7 @@ export const LAND_SHADE = /* glsl */`
       float grain = mix(0.5, noise(gp * 1300.0) * 0.55 + noise(gp * 380.0) * 0.45, grainOk);
       float dust = clamp(uSnowCover * 2.2, 0.0, 1.0) * mix(0.45, 1.0, grain) * 0.85;
       float ground = max(smoothstep(thr, thr + 0.22, lie), dust)
-                   * (1.0 - 0.6 * rock * smoothstep(0.6, 0.3, n.y));
+                   * (1.0 - 0.6 * rock * smoothstep(0.6, 0.3, n.y) * (1.0 - 0.7 * uSnowMost));
       // (on a crown: clumps on the upper boughs, dark between them and on
       // the sides, never a white cap)
       float clumps = smoothstep(0.35, 0.75, noise(gp * 2600.0 + vec2(tanEl * Ly.x * 2600.0, 0.0)));
@@ -599,10 +607,15 @@ export const LAND_SHADE = /* glsl */`
       // drifts: where it has built up deep, the wind banks the snow against
       // the hedgerows, burying their foot in a lumpy bank up to ~1.6 m
       // high, wavy along the hedge
-      if (face && uSnowDeep > 0.001 && tr.w >= 10.0) {
+      // (and under the most packed snow the hedges are buried to their
+      // tops, a broken dark line, and every tree stands in a bank)
+      if (face && tr.x > 0.0 && (uSnowDeep > 0.001 || uSnowMost > 0.001)) {
         float hx = az * Ly.x;
-        float dh = uSnowDeep * (0.0007 + 0.0009 * landNoise(hx * 90.0 + row * 3.0))
-                 * (0.75 + 0.25 * landNoise(hx * 400.0));
+        bool hedgeK = tr.w >= 10.0;
+        float dh = hedgeK ? uSnowDeep * (0.0007 + 0.0009 * landNoise(hx * 90.0 + row * 3.0))
+                          * (0.75 + 0.25 * landNoise(hx * 400.0)) : 0.0;
+        dh = mix(dh, hedgeK ? tr.x * mix(0.65, 0.9, landNoise(hx * 70.0))
+                            : 0.0018 * (0.7 + 0.3 * landNoise(hx * 60.0)), uSnowMost);
         float above = (tanEl - bareTan) * Ly.x;          // km over the bare crest
         float bank = 1.0 - smoothstep(dh * 0.8, dh, above);
         amt = max(amt, 0.96 * bank * step(above, dh));
@@ -612,8 +625,22 @@ export const LAND_SHADE = /* glsl */`
       // open snow reads as ground, not as fog)
       float ripple = noise(vec2(dot(gp, vec2(0.8, 0.6)) * 160.0, dot(gp, vec2(-0.6, 0.8)) * 35.0));
       float mott = noise(gp * 22.0 + 7.7);
-      snowCol *= 0.9 + 0.08 * ripple * (1.0 - smoothstep(0.002, 0.012, fp)) + 0.07 * mott;
+      // (the most packed: carved by the wind into ridges, sastrugi)
+      snowCol *= 0.9 + 0.08 * (1.0 + 2.0 * uSnowMost) * (ripple - 0.5 * uSnowMost)
+                 * (1.0 - smoothstep(0.002, 0.012, fp)) + 0.07 * mott;
       alb = mix(alb, snowCol, amt);
+      // cornices: on the hills' crests the wind builds a lip of snow out
+      // over the lee side; under it, a thin band of shadow. Along most of
+      // the crests, a few metres deep
+      if (face && uSnowMost > 0.001 && tree < 0.5) {
+        float under = (bareTan - tanEl) * Ly.x;          // km under the bare crest
+        float cx = az * Ly.x;
+        float lip = 0.004 * (0.6 + 0.8 * landNoise(cx * 40.0 + row * 7.0));
+        float band = smoothstep(lip * 0.55, lip, under) * (1.0 - smoothstep(lip * 1.4, lip * 3.0, under));
+        float lee = smoothstep(0.3, 0.55, landNoise(cx * 6.0 + row * 2.0)) * uHills;
+        alb *= 1.0 - 0.45 * band * lee * uSnowMost;
+        alb = mix(alb, snowCol * 1.06, (1.0 - smoothstep(0.0, lip * 0.55, under)) * lee * uSnowMost * 0.8);
+      }
     }
     // wet ground is darker and greener-grey
     alb *= 1.0 - uRain * 0.3;

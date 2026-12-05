@@ -44,7 +44,7 @@ export const snowStateFrom = (json) => {
 export const snowLook = (state) => {
   if (!state) {
     return {
-      cover: 0, trees: 0, thaw: 0, deep: 0,
+      cover: 0, trees: 0, thaw: 0, deep: 0, most: 0,
     };
   }
   const cm = state.depth * 100;
@@ -60,6 +60,10 @@ export const snowLook = (state) => {
     // how deep it has built up (15–50 cm): the drifts banked against the
     // hedgerows
     deep: Math.round(smooth(15, 50, cm) * (1 - 0.5 * thaw) * 100) / 100,
+    // the most it builds up (0.6–2 m, a mountain winter): the land buried
+    // and reshaped, gullies filled, hedges to their tops, cornices on the
+    // crests, the open snow carved by the wind
+    most: Math.round(smooth(60, 200, cm) * 100) / 100,
   };
 };
 

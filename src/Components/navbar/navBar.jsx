@@ -11,6 +11,7 @@ import {
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import { skyLab } from '../sky/weatherState';
+import FrostEdge from '../frost/frostEdge';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
@@ -36,6 +37,7 @@ const NavBar = () => {
 
   return (
     <header className="navigation" data-scrolled={scrolled || undefined}>
+      <FrostEdge className="nav-frost" />
       <div className="nav-inner">
         <Link to="/" className="brand">Weather Report</Link>
 

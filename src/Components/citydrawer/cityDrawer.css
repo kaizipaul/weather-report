@@ -149,55 +149,12 @@
   will-change: transform;
 }
 
-/* The frosted edge: details scrolling up under the header blur away into
-   it instead of meeting a hard line. Blur only, no tint, so it reads the
-   same on the sheet's surface and on the bare sky at full screen.
-   It covers the header and runs 3rem below it. Five layers blur 2 → 24 px, each masked to its own band and overlapping
-   the next, so the blur deepens smoothly up to the header (a single
-   blur faded with a mask just looks hazy). It grows with how far the
-   content reaches above the view, so at rest it isn't there at all.
-   It must not set opacity, a filter or a mask on itself: any of those
-   would cut its layers off from the content behind them. */
+/* The frosted edge (frostEdge.css) grows with how far the details reach
+   above the view, so at rest it isn't there at all. */
 .sheet-frost {
   --scroll-area-overflow-y-start: inherit;
 
-  position: absolute;
-  inset: 0 0 auto;
-  height: min(var(--head) + 3rem, var(--scroll-area-overflow-y-start) * 2);
-  pointer-events: none;
-}
-
-.sheet-frost > i {
-  position: absolute;
-  inset: 0;
-}
-
-.sheet-frost > i:nth-child(1) {
-  backdrop-filter: blur(2px);
-  mask-image: linear-gradient(to top, transparent, #000 25%, #000 50%, transparent 75%);
-}
-
-.sheet-frost > i:nth-child(2) {
-  backdrop-filter: blur(4px);
-  mask-image: linear-gradient(to top, transparent 25%, #000 50%, #000 75%, transparent);
-}
-
-.sheet-frost > i:nth-child(3) {
-  backdrop-filter: blur(8px);
-  mask-image: linear-gradient(to top, transparent 50%, #000 75%, #000);
-}
-
-.sheet-frost > i:nth-child(4) {
-  backdrop-filter: blur(16px) saturate(1.5);
-  mask-image: linear-gradient(to top, transparent 62%, #000 80%);
-}
-
-/* the header's own band: the deepest frost, lightly tinted with the
-   sheet's surface so its title and buttons stay readable over content */
-.sheet-frost > i:nth-child(5) {
-  background: color-mix(in srgb, var(--bg) 35%, transparent);
-  backdrop-filter: blur(24px) saturate(1.8);
-  mask-image: linear-gradient(to top, transparent 40%, #000 60%);
+  height: min(var(--head) + var(--frost-run), var(--scroll-area-overflow-y-start) * 2);
 }
 
 /* ---------- Desktop panel ---------- */

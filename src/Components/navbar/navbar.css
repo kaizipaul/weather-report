@@ -3,27 +3,28 @@
   top: 0;
   z-index: 10;
   background: var(--bg);
-  transition: background-color 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out);
+  transition: background-color 0.25s var(--ease-out);
 }
 
-/* once content scrolls under it, it frosts over */
+/* once content scrolls under it, it frosts over: the frosted edge
+   (frostEdge.css) covers the bar and runs on past its foot, so content
+   blurs away under it instead of meeting a hard line */
 .navigation[data-scrolled] {
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  backdrop-filter: blur(16px) saturate(1.6);
+  background: transparent;
 }
 
-/* and the frost runs on past its bottom edge, holding most of the way
-   and easing off at its foot, so content blurs away under it instead of
-   meeting a hard line */
-.navigation[data-scrolled]::after {
-  content: '';
-  position: absolute;
-  inset: 100% 0 auto;
-  height: var(--frost-run);
-  background: inherit;
-  backdrop-filter: inherit;
-  mask-image: var(--frost-fade);
-  pointer-events: none;
+.nav-frost {
+  z-index: -1;
+  height: calc(100% + var(--frost-run));
+}
+
+.nav-frost > i {
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-out);
+}
+
+.navigation[data-scrolled] .nav-frost > i {
+  opacity: 1;
 }
 
 .nav-inner {

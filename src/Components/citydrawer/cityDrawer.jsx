@@ -7,6 +7,7 @@ import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react
 import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
+import FrostEdge from '../frost/frostEdge';
 import { regionOf } from './cityPanel';
 import './cityDrawer.css';
 
@@ -86,13 +87,7 @@ const CityDrawer = ({ city = null, onClose }) => {
               {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
             </ScrollAreaContent>
           </ScrollAreaViewport>
-          <div className="sheet-frost" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
+          <FrostEdge className="sheet-frost" />
         </ScrollArea>
       </DrawerContent>
     </Drawer>

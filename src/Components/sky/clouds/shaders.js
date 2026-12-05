@@ -1,5 +1,6 @@
 import { ATMOSPHERE_COMMON } from '../atmosphere/shaders';
 import { LAND_COMMON } from '../land/shaders';
+import WEATHER_MAP from './weatherMap';
 
 // Volumetric clouds, ray-marched through a shell of sky 1.2–10 km up,
 // after Schneider (Horizon Zero Dawn, SIGGRAPH 2015 and "Nubis", 2017) and
@@ -63,35 +64,7 @@ const CLOUD_COMMON = /* glsl */`
   }
   float sat(float v) { return clamp(v, 0.0, 1.0); }
 
-  // the clouds drift with the wind and slowly boil
-  vec3 windOffset() {
-    float speed = 0.012 + uWind * 0.05;   // km/s
-    return vec3(1.0, 0.0, 0.35) * uTime * speed;
-  }
-
-  // the weather over a spot: x how much cloud, y how tall (0 a flat
-  // deck, 1 a full storm tower), z the low-frequency field an anvil
-  // spreads over
-  vec4 weatherAt(vec2 xz) {
-    vec2 q = xz + windOffset().xz * 0.6;
-    // (fair-weather cumulus come in cells a few km apart; decks and storms
-    // in broader masses)
-    float cellKm = mix(17.0, 38.0, max(uDark, uStorm));
-    float cells = texture(tShape, vec3(q / cellKm, 0.17)).g;
-    float fine = texture(tShape, vec3(q / 13.0, 0.61)).r;
-    float broad = texture(tShape, vec3(q / 90.0, 0.83)).g;
-    float w = cells * 0.6 + fine * 0.25 + broad * 0.35 - 0.1;
-    float coverage = sat(remap(w, 1.0 - uCover * 1.05, 1.0 - uCover * 1.05 + 0.3, 0.0, 1.0));
-    // a storm is a front: a dark ceiling overhead, breaking up 15–35 km
-    // ahead into a bright gap at the horizon, under its anvil
-    float ahead = dot(q - windOffset().xz * 0.6, normalize(uCamFwd.xz));
-    float clearing = smoothstep(9.0, 24.0, ahead + (broad - 0.5) * 12.0);
-    // the tallest towers rise where the field peaks; in a storm they are
-    // cumulonimbus, otherwise fair-weather cumulus
-    float tall = smoothstep(0.68, 0.84, w + broad * 0.1) * (1.0 - uFlat);
-    coverage *= 1.0 - 0.95 * uStorm * clearing;
-    return vec4(coverage, tall, broad, fine);
-  }
+  ${WEATHER_MAP}
 
   // the cloud's shape before its edges were carved (set by density()): how
   // deep inside the heap a point is, so a carved-out crevice can be told
@@ -256,7 +229,7 @@ const CLOUD_COMMON = /* glsl */`
   // air's own glow (haze and blue) is in the sky already (the atmosphere
   // LUTs) as if all of it were sunlit, so the shadowed share of the near
   // air is taken back out of it; those dark bands are the crepuscular rays.
-  vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out float dim) {
+  vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out float dim, out vec3 shafts) {
     vec3 scat = vec3(0.0);
     vec3 beam = vec3(0.0);
     float T = 1.0;
@@ -320,7 +293,7 @@ const CLOUD_COMMON = /* glsl */`
     // and the sunlit shafts between the shadows glow: only where clouds
     // break the light up (a clear sky has its haze glow in the LUTs), less
     // under a heavy, dim deck
-    scat += beam * 1.2 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
+    shafts = beam * 1.2 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
     return vec4(scat, T);
   }
 
@@ -484,9 +457,16 @@ export const CLOUD_FRAGMENT = /* glsl */`
     vec3 fogAmb = mix(horizon, zenith, 0.35) * shadow * 0.9
                 + CITY_GLOW * 2.2e-3 * uNight * (0.5 + uCover);
     float dim;
-    vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim);
-    vec4 air = vec4(fog.rgb, fog.a * (1.0 - dim));
-    if (landA > 0.999 || (uCover < 0.01 && uCi + uCc + uCs + uAc + uAs < 0.01)) { gl_FragColor = air; return; }
+    vec3 shafts;
+    vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim, shafts);
+    // in front of the hills only the fog itself: the land draws its own
+    // air, in the hills' own shadow (land/shaders.js). The shafts and the
+    // shadowed air's dimming belong to the open sky: reckoned to whichever
+    // row of hills a texel's edge met, they jumped from row to row, in dark
+    // dashes along the crests
+    if (landA > 0.999) { gl_FragColor = fog; return; }
+    vec4 air = vec4(fog.rgb + shafts, fog.a * (1.0 - dim));
+    if ((uCover < 0.01 && uCi + uCc + uCs + uAc + uAs < 0.01)) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the
     // sea): reflect the clouds the same way
     // (over land there is no mirror: a texel the skyline crosses looks just
@@ -633,7 +613,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
       scat *= fr;
       T = mix(1.0, T, fr);
     }
-    gl_FragColor = mix(vec4(fog.rgb + fog.a * scat, fog.a * T * (1.0 - dim)), air, landA);
+    gl_FragColor = mix(vec4(fog.rgb + shafts + fog.a * scat, fog.a * T * (1.0 - dim)), air, landA);
   }
 `;
 

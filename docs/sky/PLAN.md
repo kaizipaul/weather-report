@@ -333,3 +333,25 @@ Bare land only (no grass blades, no trees): form, colour and air.
   the skyline, and an edge pixel reads both by its coverage, so no bright
   notches of the hills' air cut into the clouds and no cloud spills onto
   the hills.
+
+## 17. Clouds and the land
+
+The land reads the clouds' own weather map (clouds/weatherMap.js, the same
+uniforms as the march), so what happens on the hills is the sky overhead:
+
+- **Cloud shadows** are the clouds' real shadows: from each spot, follow
+  the light up to the clouds' middle and read how much cloud is there
+  (long and slanting at golden hour). Altostratus and cirrostratus dim it
+  evenly.
+- **Overcast light**: under cloud the land is lit by the deck's grey glow
+  from everywhere, softly, not darkened by a blue sky that isn't there.
+- **Peaks in the cloud**: land above the cloud base is lost in it where
+  there is cloud, its edge ragged. Under a closed deck the cloud hangs
+  lower on the hills than over the plain (air pushed up the slopes cools
+  and condenses), so stratus swallows the ridges.
+- **No double haze**: in front of the hills the cloud pass gives only real
+  fog. Its shafts and shadowed-air dimming belong to the open sky; reckoned
+  per texel to whichever row of hills its edge met, they jumped from row to
+  row as dark dashes along the crests.
+- **Gullies** fan out and multiply down the slopes, broken by benches, so
+  they no longer run in even vertical bands.

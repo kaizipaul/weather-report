@@ -83,7 +83,8 @@ export const LAND_COMMON = /* glsl */`
 
 // Needs, from the sky shader: skyRadiance, noise, uSunDir, uMoonDir,
 // uSunLight, uMoonLight, tTransmittance, uCamFwd, uTime, uWind, uRain,
-// uSnow, uFog, uCover, uDark, uHaze, toHdr.
+// uSnow, uFog, uCover, uDark, uHaze, toHdr, and the clouds' weather map
+// (clouds/weatherMap.js: weatherAt, uFlat).
 export const LAND_SHADE = /* glsl */`
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -182,6 +183,9 @@ export const LAND_SHADE = /* glsl */`
   // paler with distance (more blue light scattered in, more red getting
   // through), as the far ranges in a photograph do.
 
+  // the cloud deck's own glow (set by the sky shader before the land):
+  // under cloud, the dome the land is lit by
+  vec3 gLandDeck = vec3(0.0);
   // how grey the weather is (as the sky shader reckons it)
   float grey01() { return clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0); }
   // spurs on a hill face: a ridged profile across it, drifting sideways as
@@ -214,14 +218,19 @@ export const LAND_SHADE = /* glsl */`
       // with the spurs
       float e = 0.0025;
       float dTop = (landTop(ri, az + e) - landTop(ri, az - e)) / (2.0 * e);
-      float u = az * Ly.x / Ly.y * 3.2;
+      // (gullies fan out and multiply down the slope, as streams join)
+      float u = az * Ly.x / Ly.y * 3.2 * mix(1.0, 1.7, down);
       float du = 0.05;
       float s0 = landSpur(u, down, row);
       float ds = (landSpur(u + du, down, row) - landSpur(u - du, down, row)) / (2.0 * du);
-      float spur = ds * Ly.z / Ly.y * 0.55;
+      float spur = ds * Ly.z / Ly.y * 0.55 * mix(1.0, 0.35, smoothstep(0.45, 1.0, down));
       float lat = mix(dTop * 1.3, spur, smoothstep(0.0, 0.25, down)) * mix(0.3, 1.0, uHills);
       // steep under the crest, easing out to the valley floor
       float rise = mix(1.25, 0.3, smoothstep(0.0, 1.0, down)) * mix(0.35, 1.0, uHills);
+      // benches and shoulders across the slope, so the folds don't run
+      // down it in even stripes
+      float bench = noise(vec2(u * 0.45 + row * 3.0, down * 5.0));
+      rise *= 0.7 + 0.6 * bench;
       n = normalize(up - across * lat - flatDir * rise);
       gully = smoothstep(0.55, 0.25, s0) * smoothstep(0.05, 0.3, down);
     } else {
@@ -260,19 +269,31 @@ export const LAND_SHADE = /* glsl */`
     vec3 L = uSunDir.y > -0.06 ? uSunDir : uMoonDir;
     vec3 E = lutTransmittance(tTransmittance, VIEW_POS, L)
            * (uSunDir.y > -0.06 ? uSunLight : uMoonLight);
-    // cloud shadows drifting across, under broken cloud
-    float drift = uTime * (0.012 + uWind * 0.05);
-    float cs = smoothstep(0.42, 0.62, noise(gp * 0.35 + vec2(drift, drift * 0.35) * 0.35));
-    float broken = smoothstep(0.08, 0.35, uCover) * (1.0 - smoothstep(0.75, 1.0, uCover));
+    // the height of this bit of land (km above the eye's ground)
+    float hK = dir.y * t + EYE_KM + t * t * level * level / 12740.0;
+    // the cloud base: lower, and the deck closed, under stratus
+    float baseK = 1.2 - 0.45 * smoothstep(0.75, 1.0, uFlat);
+    float deck = uFlat * smoothstep(0.6, 0.95, uCover);
+    // the shadows of the very clouds overhead: follow the light up from
+    // this spot to the clouds' middle and see how much cloud is there
+    float up2 = max(baseK + 0.5 - hK, 0.0);
+    vec2 toCloud = L.xz / max(L.y, 0.06) * up2;
+    toCloud *= min(1.0, 40.0 / max(length(toCloud), 1e-3));
+    float overhead = weatherAt(gp + toCloud).x;
+    float cloudy = max(smoothstep(0.38, 0.78, overhead), deck) + uAs * 0.45 + uCs * 0.15;
+    float cs = clamp(cloudy, 0.0, 1.0);
     float nl = dot(n, L);
     // (a soft terminator: grass and rock are rough, not mirror-flat)
     float lambert = max(nl * 0.85 + 0.15 * smoothstep(-0.1, 0.25, nl), 0.0);
-    float sun = lambert * shadow * (1.0 - cs * 0.8 * broken);
+    float sun = lambert * shadow * (1.0 - cs * 0.88);
     // skylight from the open sky above: less of it in the gullies and on
     // faces turned down toward the valley
-    vec3 sky = skyRadiance(up) * 0.75 + hazeCol * 0.35;
+    // (under cloud, the deck's grey glow instead of the blue: an overcast
+    // sky lights the land softly from everywhere, it does not darken it)
+    vec3 sky = mix(skyRadiance(up) * 0.75 + hazeCol * 0.35, gLandDeck * 1.1,
+                   smoothstep(0.25, 0.9, uCover));
     float open = (0.55 + 0.45 * n.y) * (1.0 - 0.35 * gully);
-    vec3 amb = sky * open * mix(1.0, 0.5, uCover);
+    vec3 amb = sky * open;
     vec3 col = alb * (E * sun / PI + amb);
     // a low sun behind a ridge: the light scatters through the grass and
     // the thin air along its crest, a bright rim a few pixels deep, widest
@@ -281,7 +302,7 @@ export const LAND_SHADE = /* glsl */`
       float below = hit.z / Ly.x;                 // radians under the crest
       float toward = max(dot(dir, L), 0.0);
       float rim = exp(-below / (pix * mix(1.2, 3.5, pow(toward, 40.0))));
-      col += E * rim * (0.004 + 0.05 * pow(toward, 24.0)) * shadow * (1.0 - broken * 0.6)
+      col += E * rim * (0.004 + 0.05 * pow(toward, 24.0)) * shadow * (1.0 - cs * 0.9)
            * smoothstep(-0.02, 0.02, L.y);
     }
 
@@ -307,6 +328,21 @@ export const LAND_SHADE = /* glsl */`
     float pool = face ? smoothstep(0.15, 0.8, down) : 0.0;
     float mist = clamp((0.1 + uFog * 0.8 + uRain * 0.25) * uHills * pool, 0.0, 0.85);
     col = mix(col, hazeCol * 1.05, mist);
+
+    // peaks reaching into the clouds: lost in them where the cloud is
+    // (their base ragged, wisps trailing below it), white-grey, lit as
+    // the cloud's underside is
+    // (air pushed up the slopes cools and condenses lower than over the
+    // open plain: under a closed deck, cloud hangs on the hills well below
+    // its base)
+    float capK = baseK - 0.35 * deck * uHills;
+    if (face && hK > capK - 0.5) {
+      float here = max(smoothstep(0.3, 0.7, weatherAt(gp).x), deck);
+      float ragged = (noise(gp * 3.0 + vec2(uTime * 0.01, 0.0)) - 0.5) * 0.22;
+      float inCloud = smoothstep(capK - 0.4, capK + 0.05, hK + ragged) * here;
+      vec3 cloudCol = mix(skyRadiance(up) * 1.1 + E * max(L.y, 0.0) * 0.2, gLandDeck, deck);
+      col = mix(col, cloudCol, inCloud * 0.95);
+    }
 
     // the air between: blue light scattered in, red let through, so the
     // far ranges go blue and pale (in grey weather, simply grey)

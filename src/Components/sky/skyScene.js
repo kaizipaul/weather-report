@@ -31,6 +31,7 @@ import createGlass from './precipitation/glass';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 import { LAND_COMMON, LAND_SHADE } from './land/shaders';
+import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
 
@@ -151,6 +152,12 @@ const SKY_FRAGMENT = /* glsl */`
     if (e < 0.5) a = mix(texture2D(tSunMask, o).r, a, smoothstep(0.42, 0.5, e));
     return smoothstep(0.25, 0.75, a);
   }
+  // the clouds' own weather map (shared uniforms with the march), for the
+  // land under them
+  precision highp sampler3D;
+  uniform sampler3D tShape;
+  uniform float uStorm, uFlat, uAs, uCs;
+  ${WEATHER_MAP}
   ${LAND_SHADE}
   // is the land at this point of the screen?
   bool landAt(vec2 at) {
@@ -217,6 +224,7 @@ const SKY_FRAGMENT = /* glsl */`
       // far hills sink into (in a storm's shadow, as the haze is)
       vec3 hz = mix(skyRadiance(normalize(vec3(dir.x, 0.004, dir.z))), deck, grey * 0.35)
               * mix(1.0, 0.15, uCover * uDark);
+      gLandDeck = deck;
       vec3 lh = landHit(dir);
       if (dir.y < 0.0 && uLand < 0.999) {
         // (the sun on the water dims as cloud covers it)
@@ -890,6 +898,13 @@ export default function createSky(canvas, {
       tExposure: { value: atmosphere?.textures.exposure ?? null },
       tLight: { value: atmosphere?.textures.light ?? null },
       tClouds: { value: null },
+      // (the very uniforms the cloud march reads: the land's cloud shadows
+      // and capped peaks are the same clouds, frame for frame)
+      tShape: clouds ? clouds.uniforms.tShape : { value: null },
+      uStorm: clouds ? clouds.uniforms.uStorm : { value: 0 },
+      uFlat: clouds ? clouds.uniforms.uFlat : { value: 0 },
+      uAs: clouds ? clouds.uniforms.uAs : { value: 0 },
+      uCs: clouds ? clouds.uniforms.uCs : { value: 0 },
       tSunMask: { value: null },
       uMaskR: { value: MASK_RADIUS },
       tStars: { value: stars?.texture ?? null },

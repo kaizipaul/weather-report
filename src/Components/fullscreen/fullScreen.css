@@ -31,10 +31,9 @@
   --lg-foreground: #fff;
   --lg-rim-shine: 0.3;
 
-  /* over the sky (marked as the backdrop) the panels are thick lenses:
-     a deep bevel that bends hard and splits colour at the rim, a little
-     magnification through the middle, and only a breath of frost, so the
-     sky reads through the glass instead of being smudged by it */
+  /* over the sky (marked as the backdrop) the panels are thick lenses.
+     These are the Balanced preset; Settings moves each one a step at a
+     time (the data-bend, data-frost… rules under Surfaces below) */
   --lg-glass-depth: 0.45;
   --lg-glass-bend: 1.7;
   --lg-glass-dispersion: 1.4;
@@ -119,7 +118,7 @@
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgb(255 255 255 / 78%);
+  color: color-mix(in srgb, var(--text-strong) 78%, transparent);
 }
 
 .fs-city {
@@ -229,7 +228,7 @@
 .fs-hour-time {
   font-family: var(--font-mono);
   font-size: clamp(0.85rem, 1.65vmin, 1.5rem);
-  color: rgb(255 255 255 / 80%);
+  color: color-mix(in srgb, var(--text-strong) 80%, transparent);
 }
 
 .fs-hour-temp,
@@ -247,7 +246,7 @@
 }
 
 .fs-dim {
-  color: rgb(255 255 255 / 60%);
+  color: color-mix(in srgb, var(--text-strong) 60%, transparent);
 }
 
 .fs[data-idle] :is(.fs-controls, .fs-pause) {
@@ -335,7 +334,7 @@
 
 .fs-band > div + div {
   padding-left: clamp(1.5rem, 3vmin, 3rem);
-  border-left: 1px solid rgb(255 255 255 / 18%);
+  border-left: 1px solid color-mix(in srgb, var(--text-strong) 18%, transparent);
 }
 
 /* large screens: the detail tiles grow with them */
@@ -387,7 +386,7 @@
   border: 0;
   border-radius: var(--fs-inner-radius);
   background: transparent;
-  color: rgb(255 255 255 / 80%);
+  color: color-mix(in srgb, var(--text-strong) 80%, transparent);
   font: inherit;
   font-size: clamp(1.05rem, 2.2vmin, 2rem);
   text-align: left;
@@ -396,12 +395,12 @@
 }
 
 .fs-list-city:hover {
-  background: rgb(255 255 255 / 10%);
+  background: color-mix(in srgb, var(--text-strong) 10%, transparent);
 }
 
 .fs-list-city.is-active {
-  background: rgb(255 255 255 / 22%);
-  color: #fff;
+  background: color-mix(in srgb, var(--text-strong) 18%, transparent);
+  color: var(--text-strong);
   font-weight: 600;
 }
 
@@ -491,8 +490,8 @@
 
 /* on glass the dial is drawn, not painted: a ring and ticks, no grey disc */
 .fs-tile .compass-face {
-  fill: rgb(255 255 255 / 6%);
-  stroke: rgb(255 255 255 / 28%);
+  fill: color-mix(in srgb, var(--text-strong) 6%, transparent);
+  stroke: color-mix(in srgb, var(--text-strong) 28%, transparent);
 }
 
 .fs-tile .arrow-tail {
@@ -521,3 +520,86 @@
   white-space: nowrap;
 }
 /* stylelint-enable unit-no-unknown */
+
+/* ---------- Surfaces (Settings › Full screen surfaces) ----------
+   Liquid Glass steps, one setting each. Bend also deepens the bevel;
+   with bend off the root turns refraction off and the glass only frosts. */
+.fs[data-bend='min'] {
+  --lg-glass-bend: 1;
+  --lg-glass-depth: 0.3;
+}
+
+.fs[data-bend='max'] {
+  --lg-glass-bend: 2.2;
+  --lg-glass-depth: 0.6;
+}
+
+.fs[data-frost='off'] {
+  --lg-blur: 0;
+}
+
+.fs[data-frost='medium'] {
+  --lg-blur: 4px;
+}
+
+.fs[data-frost='max'] {
+  --lg-blur: 12px;
+}
+
+.fs[data-dispersion='off'] {
+  --lg-glass-dispersion: 0;
+}
+
+.fs[data-dispersion='min'] {
+  --lg-glass-dispersion: 0.6;
+}
+
+.fs[data-dispersion='max'] {
+  --lg-glass-dispersion: 2.2;
+}
+
+.fs[data-zoom='off'] {
+  --lg-glass-zoom: 1;
+}
+
+.fs[data-zoom='min'] {
+  --lg-glass-zoom: 1.04;
+}
+
+.fs[data-zoom='max'] {
+  --lg-glass-zoom: 1.25;
+}
+
+/* Frosted cards, and glass tinted to the theme, follow light and dark:
+   the panel takes the app's scheme and its tokens, so a light theme gets
+   light cards with dark type. Type on the sky itself stays white. */
+.fs[data-tint='theme'] .fs-surface {
+  --surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
+  --surface-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
+  --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
+  --text: light-dark(#3a3a3a, #ebebeb);
+  --text-strong: light-dark(#0a0a0a, #fff);
+  --text-muted: light-dark(rgb(58 58 58 / 72%), rgb(235 235 235 / 72%));
+  --glyph: light-dark(#868593, #9b9aa7);
+  --hairline: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+  --lg-glass: light-dark(rgb(255 255 255 / 45%), rgb(24 24 27 / 50%));
+  --lg-foreground: var(--text-strong);
+
+  color: var(--text);
+  text-shadow: none;
+}
+
+/* the app's own frosted card, at full screen's radius */
+.fs[data-surface='frosted'] .fs-surface {
+  background: var(--surface);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.fs[data-tint='theme'][data-scheme='light'] .fs-surface {
+  color-scheme: light;
+}
+
+.fs[data-tint='theme'][data-scheme='dark'] .fs-surface {
+  color-scheme: dark;
+}

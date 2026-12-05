@@ -17,9 +17,36 @@ import { regionOf } from '../citydrawer/cityPanel';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
+import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
+
+// A panel: Liquid Glass, or the app's frosted card with full screen corners
+const Surface = ({
+  className, children, role = undefined, label = undefined, labelledBy = undefined,
+}) => {
+  const glass = useSetting(settings.fsSurface) === 'glass';
+  const Tag = glass ? Glass : 'div';
+  return (
+    <Tag
+      className={`${className} fs-surface`}
+      role={role}
+      aria-label={label}
+      aria-labelledby={labelledBy}
+    >
+      {children}
+    </Tag>
+  );
+};
+
+Surface.propTypes = {
+  className: PropTypes.string.isRequired,
+  children: PropTypes.node.isRequired,
+  role: PropTypes.string,
+  label: PropTypes.string,
+  labelledBy: PropTypes.string,
+};
 
 const deg = (t) => (Number.isFinite(t) ? `${Math.round(t)}°` : '–');
 
@@ -184,7 +211,15 @@ const FullScreen = ({
   const style = useSetting(settings.fullscreenStyle);
   const every = Number(useSetting(settings.slideshowEvery));
   const dimAtNight = useFlag(settings.dimAtNight);
-  const bendSky = useFlag(settings.bendSky);
+  const glass = useSetting(settings.fsSurface) === 'glass';
+  const bend = useSetting(settings.glassBend);
+  const frost = useSetting(settings.glassFrost);
+  const dispersion = useSetting(settings.glassDispersion);
+  const zoom = useSetting(settings.glassZoom);
+  const tint = useSetting(settings.glassTint);
+  const { resolved: scheme } = useColorScheme();
+  // glass bends only when it's glass and bend isn't off
+  const bendSky = glass && bend !== 'off';
   const allWeather = useSelector((state) => state.cities.weather);
   const weather = allWeather[city.id];
   const details = useSelector((state) => (
@@ -208,10 +243,10 @@ const FullScreen = ({
     };
   }, []);
 
-  // Bend the sky: the sky becomes the glass's backdrop, so glisse bends it
+  // The sky becomes the glass's backdrop, so glisse bends it
   // under panels of any size (over the live page it only bends glass up to
   // about 280 px square). It copies the sky every frame, which slow machines
-  // feel; off, the glass only frosts (refraction off on the root below).
+  // feel; with bend off, the glass only frosts (refraction off on the root).
   useEffect(() => {
     if (!bendSky) return undefined;
     const sky = document.querySelector('.sky');
@@ -296,8 +331,15 @@ const FullScreen = ({
   return createPortal(
     <div
       className={`fs is-${view}`}
-      data-theme="dark"
+      data-theme={glass && tint === 'glass' ? 'dark' : scheme}
       data-glisse-refraction={bendSky ? 'on' : 'off'}
+      data-surface={glass ? 'glass' : 'frosted'}
+      data-tint={glass ? tint : 'theme'}
+      data-scheme={scheme}
+      data-bend={bend}
+      data-frost={frost}
+      data-dispersion={dispersion}
+      data-zoom={zoom}
       role="dialog"
       aria-modal="true"
       aria-label={slideshow ? 'Slideshow of my locations' : `${city.name} full screen`}
@@ -315,10 +357,10 @@ const FullScreen = ({
           <>
             <Reading weather={weather} feels={details?.heatindex} />
             {details?.hourly?.length > 0 && (
-              <Glass className="fs-glass fs-next" role="region" aria-labelledby="fs-next-label">
+              <Surface className="fs-glass fs-next" role="region" labelledBy="fs-next-label">
                 <h2 className="fs-label" id="fs-next-label">Next 6 hours</h2>
                 <HourColumns hours={details.hourly.slice(0, 6)} />
-              </Glass>
+              </Surface>
             )}
           </>
         )}
@@ -328,7 +370,7 @@ const FullScreen = ({
             <Reading weather={weather} feels={details?.heatindex} compact />
             {details && (
               <div className="fs-tiles">
-                <Glass className="fs-tile">
+                <Surface className="fs-tile">
                   <WindSpeedCard
                     speed={details.wind}
                     gusts={details.gusts}
@@ -336,31 +378,31 @@ const FullScreen = ({
                     direction={details.wind_dir}
                     reading
                   />
-                </Glass>
-                <Glass className="fs-tile">
+                </Surface>
+                <Surface className="fs-tile">
                   <SunCard
                     sunrise={details.sunrise}
                     sunset={details.sunset}
                     localTime={details.localTime}
                     sunUp={details.is_sun_up === 1}
                   />
-                </Glass>
-                <Glass className="fs-tile">
+                </Surface>
+                <Surface className="fs-tile">
                   <HumidityCard
                     humidity={details.humidity}
                     temperature={details.temperature}
                     dewPoint={details.dewpoint}
                   />
-                </Glass>
+                </Surface>
                 {Number.isFinite(details.uv) && (
-                  <Glass className="fs-tile">
+                  <Surface className="fs-tile">
                     <UvCard uv={details.uv} peak={details.uvPeak} />
-                  </Glass>
+                  </Surface>
                 )}
               </div>
             )}
             {details && (
-              <Glass className="fs-glass fs-band" role="region" aria-label="Forecast">
+              <Surface className="fs-glass fs-band" role="region" label="Forecast">
                 <div>
                   <h2 className="fs-label">Next 12 hours</h2>
                   <HourColumns hours={(details.hourly || []).slice(0, 12)} />
@@ -369,7 +411,7 @@ const FullScreen = ({
                   <h2 className="fs-label">7 days</h2>
                   <DayColumns days={(details.daily || []).slice(0, 7)} />
                 </div>
-              </Glass>
+              </Surface>
             )}
           </div>
         )}
@@ -377,7 +419,7 @@ const FullScreen = ({
         {view === 'show' && (
           <>
             <Reading weather={weather} feels={details?.heatindex} />
-            <Glass className="fs-glass fs-list" role="navigation" aria-label="My Locations">
+            <Surface className="fs-glass fs-list" role="navigation" label="My Locations">
               <h2 className="fs-label">My Locations</h2>
               <ul>
                 {cities.map((c) => {
@@ -399,7 +441,7 @@ const FullScreen = ({
                   );
                 })}
               </ul>
-            </Glass>
+            </Surface>
             {cities.length > 1 && (
               <div className="fs-footer">
                 <Glass className="fs-glass fs-progress">

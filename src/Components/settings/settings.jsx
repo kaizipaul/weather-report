@@ -5,7 +5,9 @@ import {
   SegmentedControl, SegmentedControlIndicator, SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch';
-import settings, { useFlag, useSetting } from '../../lib/settings';
+import settings, {
+  GLASS_PRESETS, LEVELS, useFlag, useSetting,
+} from '../../lib/settings';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import './settings.css';
 
@@ -20,6 +22,36 @@ const STYLES = [
     name: 'B · Studio',
     detail: 'Every detail on glass panels, for a wall display.',
   },
+];
+
+const SURFACES = [
+  {
+    value: 'frosted',
+    name: 'Frosted cards',
+    badge: 'Default',
+    detail: 'The app’s own cards with full screen corners. Light and dark, on every device.',
+  },
+  {
+    value: 'glass',
+    name: 'Liquid glass',
+    detail: 'Panels bend and magnify the sky. Best on a fast computer.',
+  },
+];
+
+const LEVEL_LABELS = {
+  off: 'Off', min: 'Min', medium: 'Medium', max: 'Max',
+};
+const LEVEL_OPTIONS = LEVELS.map((value) => ({ value, label: LEVEL_LABELS[value] }));
+const TINTS = [
+  { value: 'glass', label: 'Glass' },
+  { value: 'theme', label: 'Follow theme' },
+];
+
+const GLASS_ROWS = [
+  { key: 'glassBend', title: 'Bend', detail: 'How hard the edges bend the sky. Off is easiest on slow computers.' },
+  { key: 'glassFrost', title: 'Frost', detail: 'Blur behind the glass. More frost reads better over busy skies.' },
+  { key: 'glassDispersion', title: 'Dispersion', detail: 'The rainbow split along the edges.' },
+  { key: 'glassZoom', title: 'Zoom', detail: 'Magnifies the sky through the middle of each panel.' },
 ];
 
 const RATES = [
@@ -47,6 +79,93 @@ const StylePreview = ({ style }) => (
 );
 
 StylePreview.propTypes = { style: PropTypes.oneOf(['ambient', 'studio']).isRequired };
+
+// One row with a title, a line of explanation and a segmented choice
+const Choice = ({
+  id, title, detail, value, options, onChange,
+}) => (
+  <li className="setting-row">
+    <span className="setting-text">
+      <span className="setting-title" id={id}>{title}</span>
+      <span className="setting-detail">{detail}</span>
+    </span>
+    <SegmentedControl
+      aria-labelledby={id}
+      className="rate-control is-auto"
+      value={value}
+      onValueChange={(next) => { if (next) onChange(next); }}
+    >
+      <SegmentedControlIndicator className="rate-indicator" />
+      {options.map((o) => (
+        <SegmentedControlItem key={o.value} value={o.value}>
+          {o.label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  </li>
+);
+
+Choice.propTypes = {
+  id: PropTypes.string.isRequired,
+  title: PropTypes.string.isRequired,
+  detail: PropTypes.string.isRequired,
+  value: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(PropTypes.shape({
+    value: PropTypes.string.isRequired,
+    label: PropTypes.string.isRequired,
+  })).isRequired,
+  onChange: PropTypes.func.isRequired,
+};
+
+// Liquid Glass, tuned to the device: a preset, then each setting on its own
+const GlassSettings = () => {
+  const values = {
+    glassBend: useSetting(settings.glassBend),
+    glassFrost: useSetting(settings.glassFrost),
+    glassDispersion: useSetting(settings.glassDispersion),
+    glassZoom: useSetting(settings.glassZoom),
+  };
+  const tint = useSetting(settings.glassTint);
+  const preset = GLASS_PRESETS.find((p) => (
+    Object.entries(p.values).every(([key, v]) => values[key] === v)
+  ));
+  const apply = (id) => {
+    const picked = GLASS_PRESETS.find((p) => p.id === id);
+    Object.entries(picked.values).forEach(([key, v]) => settings[key].set(v));
+  };
+
+  return (
+    <ul className="card settings-list">
+      <Choice
+        id="glass-preset"
+        title="Preset"
+        detail={preset ? preset.detail : 'Custom: your own mix.'}
+        value={preset ? preset.id : ''}
+        options={GLASS_PRESETS.map((p) => ({ value: p.id, label: p.name }))}
+        onChange={apply}
+      />
+      {GLASS_ROWS.map((row) => (
+        <Choice
+          key={row.key}
+          id={`glass-${row.key}`}
+          title={row.title}
+          detail={row.detail}
+          value={values[row.key]}
+          options={LEVEL_OPTIONS}
+          onChange={(next) => settings[row.key].set(next)}
+        />
+      ))}
+      <Choice
+        id="glass-tint"
+        title="Tint"
+        detail="Glass stays clear grey in light and dark; Follow theme matches the app."
+        value={tint}
+        options={TINTS}
+        onChange={(next) => settings.glassTint.set(next)}
+      />
+    </ul>
+  );
+};
 
 // One on/off setting: a title, a line of explanation, and a switch.
 // The whole row is the label, so a click anywhere on it flips the switch.
@@ -108,6 +227,7 @@ const Settings = () => {
   const isDesktop = useMediaQuery(DESKTOP);
   const style = useSetting(settings.fullscreenStyle);
   const rate = useSetting(settings.slideshowEvery);
+  const surface = useSetting(settings.fsSurface);
 
   return (
     <section className="settings-page">
@@ -134,6 +254,33 @@ const Settings = () => {
                 </label>
               ))}
             </RadioGroup>
+          </Group>
+
+          <Group id="settings-surfaces" title="Full screen surfaces">
+            <p className="settings-lede">What the panels are made of. Pick what your screen and browser handle well.</p>
+            <RadioGroup
+              className="style-choices"
+              aria-labelledby="settings-surfaces"
+              value={surface}
+              onValueChange={(next) => settings.fsSurface.set(next)}
+            >
+              {SURFACES.map((s) => (
+                // the radio is a button inside the label, which names it
+                // eslint-disable-next-line jsx-a11y/label-has-associated-control
+                <label key={s.value} className="style-choice">
+                  <Radio className="style-radio" value={s.value} />
+                  <span className={`style-preview is-${s.value}`} aria-hidden="true">
+                    <span className="sp-panel" />
+                  </span>
+                  <span className="setting-title">
+                    {s.name}
+                    {s.badge && <span className="setting-badge">{` · ${s.badge}`}</span>}
+                  </span>
+                  <span className="setting-detail">{s.detail}</span>
+                </label>
+              ))}
+            </RadioGroup>
+            {surface === 'glass' && <GlassSettings />}
           </Group>
 
           <Group id="settings-slideshow" title="Slideshow">
@@ -176,11 +323,6 @@ const Settings = () => {
                 preference={settings.hideIdle}
                 title="Hide controls when idle"
                 detail="Buttons fade out until the mouse moves."
-              />
-              <Toggle
-                preference={settings.bendSky}
-                title="Bend the sky"
-                detail="The glass bends the sky behind it. Turn it off on a slow computer: the glass stays frosted."
               />
             </ul>
           </Group>

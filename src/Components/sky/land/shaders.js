@@ -829,6 +829,9 @@ export const LAND_SHADE = /* glsl */`
           : (kn < 0.55 ? bramble : kn < 0.8 ? gorse : broom);
         bush = mix(bush, vec3(0.058, 0.066, 0.044), uMed * 0.7);     // maquis, grey-green
         bush = mix(bush, vec3(0.078, 0.082, 0.04), uSavanna * 0.8);   // thorn scrub, olive
+        // (the open ground's hawthorn and bramble are deciduous: they turn
+        // and fall with the woods, if a little behind them)
+        if (onHill < 0.01) bush = mix(bush, leafYear(bush, fract(tone * 5.3)), 0.7);
         bush *= 0.85 + 0.3 * tone;
         // (lit on top, dark at the foot and in the gaps between twigs)
         bush *= mix(0.78, mix(0.5, 1.08, smoothstep(1.0, 0.35, d)) * (0.85 + 0.3 * rag), sharp);

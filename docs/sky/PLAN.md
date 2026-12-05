@@ -472,3 +472,10 @@ Started from the same meadow photographs: cypresses on the crest, hedgerows, wil
 - **Tussocks.** The grass at our feet in clumps half a metre across, each a little mound lit on the sun's side with its foot in shadow, some yellowing, some blue-green, their tops pale with seed heads in a dry season; their average is the grass beyond, so there is no seam where they fade out.
 - **The eye stays at 25 m.** Decided: no standing-height camera. Grass and flowers are drawn as they read from there (tussocks, specks of colour), not blade by blade.
 - **Direction.** The vegetation follows the area's own weather and season, and is refined that way. Next: snowfall on the plains and the hillsides (snow lying on the fields, the woods and the hedgerows, by how cold and how long it has snowed).
+
+## 26. Snow on the land
+
+- **Built up over time.** land/snowCover.js reads, for a saved city, Open-Meteo's modelled snow depth on the ground (which carries every snowfall and thaw of the past days), the snow fallen in the last 24 hours and the temperature now; rechecked every half hour. The viewer's own location is never sent. Without data, today's snowfall alone.
+- **On the ground.** A dusting whitens it evenly with the grass showing through; drifts then fill the gullies and gentle ground; at ten centimetres it is white over, only steep crests and bare rock dark.
+- **A thaw.** Above freezing it breaks into grey, wet patches, the slopes facing the sun bare first.
+- **On the trees.** Only fresh snow (the last day's) sits on the tops of the crowns; older snow has slid off or melted. Where it has built up deep (past ~30 cm) the trees and hedgerows stay dark even after fresh snow: lines and blocks drawn across the white.

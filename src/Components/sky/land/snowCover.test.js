@@ -40,3 +40,8 @@ test('fresh snow on the trees; a thaw takes it and breaks the cover', () => {
   expect(thaw.cover).toBeLessThan(fresh.cover);
   expect(thaw.thaw).toBeGreaterThan(0.8);
 });
+
+test('under a deep build-up the trees and hedgerows stay dark', () => {
+  expect(snowLook({ depth: 0.1, fresh: 6, tempC: -5 }).trees).toBeGreaterThan(0.9);
+  expect(snowLook({ depth: 0.5, fresh: 6, tempC: -5 }).trees).toBe(0);
+});

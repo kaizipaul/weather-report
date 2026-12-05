@@ -545,7 +545,10 @@ export const LAND_SHADE = /* glsl */`
           float dd = length(o);
           if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 9.7 + id.y * 2.3); }
         }
-        float sharp = 1.0 - smoothstep(0.3, 1.0, fp / cs0);
+        // (under fresh snow the crowns' own pattern is lost in it: white
+        // on the boughs against dark gaps would draw every crown as a
+        // cobble)
+        float sharp = (1.0 - smoothstep(0.3, 1.0, fp / cs0)) * (1.0 - 0.85 * uSnowTrees);
         vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.85 + 0.3 * tone);
         // (the gaps between crowns in shadow; at a distance, their share)
         leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);

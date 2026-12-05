@@ -102,12 +102,14 @@ export const LAND_COMMON = /* glsl */`
               : kind == 2.0 ? mix(0.0022, 0.0032, h3)          // (black spruce: a pencil)
               // (an acacia the size of those out on the grass)
               : kind == 3.0 ? mix(0.009, 0.016, h2) * mix(1.0, 0.45, uSavanna)
-              : kind == 4.0 ? mix(0.011, 0.015, h2)
+              // (a baobab 12-18 m across its branches)
+              : kind == 4.0 ? mix(0.006, 0.009, h2)
               : mix(0.008, 0.014, h2);
       float tall = (kind == 1.0 ? mix(0.014, 0.024, h2)
                   : kind == 2.0 ? mix(0.016, 0.026, h2)
-                  : kind == 3.0 ? mix(0.008, 0.013, h3) * mix(1.0, 0.5, uSavanna)
-                  : kind == 4.0 ? mix(0.016, 0.022, h3)
+                  // (an umbrella thorn 5-8 m tall; a baobab 10-16, twice it)
+                  : kind == 3.0 ? mix(0.008, 0.013, h3) * mix(1.0, 0.62, uSavanna)
+                  : kind == 4.0 ? mix(0.010, 0.016, h3)
                   : mix(0.008, 0.016, h3 * h3)) * mix(1.0, 0.55, uHills);
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;

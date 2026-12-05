@@ -650,10 +650,15 @@ export const LAND_SHADE = /* glsl */`
 
     // ---- the light ----
     vec3 L = uSunDir.y > -0.06 ? uSunDir : uMoonDir;
-    vec3 E = lutTransmittance(tTransmittance, VIEW_POS, L)
-           * (uSunDir.y > -0.06 ? uSunLight : uMoonLight);
     // the height of this bit of land (km above the eye's ground)
     float hK = dir.y * t + EYE_KM + t * t * level * level / 12740.0;
+    // the light as it reaches this bit of land, through the air above it
+    // (from its own height): a low sun is redder down in the valleys than
+    // on the heights, and once it has set for us the high slopes still
+    // catch it, rose and orange, for a few minutes; the alpenglow, which
+    // snow shows best
+    vec3 E = lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, max(hK - EYE_KM, 0.0), 0.0), L)
+           * (uSunDir.y > -0.06 ? uSunLight : uMoonLight);
     // the cloud base: lower, and the deck closed, under stratus
     float baseK = 1.2 - 0.45 * smoothstep(0.75, 1.0, uFlat);
     float deck = uFlat * smoothstep(0.6, 0.95, uCover);

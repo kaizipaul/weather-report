@@ -29,12 +29,14 @@
      glisse's control glass, so surfaces and controls read as one piece */
   --lg-glass: rgb(110 110 110 / 0.28);
   --lg-foreground: #fff;
-  --lg-rim-shine: 0.3;
+  --lg-rim-shine: 0.14;
 
   /* over the sky (marked as the backdrop) the panels are thick lenses.
      These are the Balanced preset; Settings moves each one a step at a
-     time (the data-bend, data-frost… rules under Surfaces below) */
-  --lg-glass-depth: 0.45;
+     time (the data-bend, data-frost… rules under Surfaces below). The
+     bevel is narrow and its shine low: a wide, bright rim read as a
+     cartoon outline. */
+  --lg-glass-depth: 0.22;
   --lg-glass-bend: 1.7;
   --lg-glass-dispersion: 1.4;
   --lg-glass-zoom: 1.12;
@@ -153,11 +155,9 @@
 .fs-tile {
   border-radius: var(--fs-radius);
 
-  /* the controls' hairline outside the rim and faint shade at its sides */
-  box-shadow:
-    0 0 0 0.5px rgb(0 0 0 / 20%),
-    1.5px 0 0 -0.5px rgb(0 0 0 / 20%),
-    -1.5px 0 0 -0.5px rgb(0 0 0 / 20%);
+  /* a faint hairline outside the rim, nothing more: the edge stays quiet,
+     like a well-made app's text box, not a drawn outline */
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 14%);
 }
 
 .fs-icon {
@@ -524,12 +524,12 @@
    with bend off the root turns refraction off and the glass only frosts. */
 .fs[data-bend='min'] {
   --lg-glass-bend: 1;
-  --lg-glass-depth: 0.3;
+  --lg-glass-depth: 0.15;
 }
 
 .fs[data-bend='max'] {
   --lg-glass-bend: 2.2;
-  --lg-glass-depth: 0.6;
+  --lg-glass-depth: 0.32;
 }
 
 .fs[data-frost='off'] {

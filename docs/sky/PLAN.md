@@ -487,3 +487,13 @@ Started from the same meadow photographs: cypresses on the crest, hedgerows, wil
 - **Snowbound woods.** Deep snow lies white between the trunks: gaps close by, a pale share of the canopy's tone far off. The crowns stay dark but blur into one canopy, so a wooded hill still reads as snowbound.
 - **Midday contrast.** White snow is drawn by its relief, not its colour: under deep snow the flat ground is tilted by broad drifts (tens of metres) and, close by, the wind's sastrugi, so a low sun gives each a bright side and a blue one. Not on the hills' faces: their ground coordinates stretch up the slope, and any ground pattern there (drifts, ripples, mottle, the benches under deep snow) draws contour lines round the hill.
 - **Blizzard.** Flakes follow the wind as the rain does: across the screen and toward or away from the camera (each wrapping through its depth layer, faded at the ends), with the gusts; in a gale (4–16 m/s) they streak along its slant. How much sun shows through is the cloud cover's, as for any weather.
+
+### Where the snow rendering stands
+
+Built and seen in renders: buildup from the weather data, thaw, dark trees under a deep buildup, hedgerow drifts, alpenglow, the most packed (plain and hills), faint-blue moonlight with gloss and glints, snowbound woods, midday relief on the flat, the blizzard's wind.
+
+Open:
+- **Contour stripes on the near-left hill** under deep snow (land=hills, snowdepth=2, noon and moonlight). Not the sastrugi ripples, the drift relief, the mottle or the benches: removing each changed nothing. Likely in the face's shape itself (spurs, or the face normal's rise), hidden by grass and shown up by white. Next: render the same hill in summer and compare line for line.
+- **Blizzard:** the nearest out-of-focus flakes streak as flat dashes; they should be soft smudges (snow.js: scale the gale's streak down by the flake's blur).
+- **Twinkle and toward/away motion** only show live (test frames freeze time); worth a short recording once.
+- Not yet rendered: the extreme-snow plain at noon after the relief was steepened (7658680), and a blizzard over the plain.

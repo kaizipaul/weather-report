@@ -36,13 +36,18 @@
 
   /* the brand orange, a touch brighter on dark */
   --wx-sun: light-dark(#fc4c01, #ff6a2b);
-  --wx-moon: light-dark(#6366f1, #a5b4fc);
   --wx-rain: light-dark(#2563eb, #60a5fa);
   --wx-snow: light-dark(#0891b2, #67e8f9);
   --wx-storm: light-dark(#7c3aed, #c4b5fd);
 
-  /* frosted-glass clouds in the weather icons */
-  --wx-frost: light-dark(#7f8ca6, #c9d3e3);
+  /* weather icons: white frosted-glass clouds, a moonlit yellow moon and
+     sparkles (the sun already has the orange), the moon's unlit side in grey,
+     and a glassy edge on every icon (a shadow rim on light, a highlight on dark) */
+  --wx-frost: #fff;
+  --wx-moonlight: light-dark(#eab308, #fcd34d);
+  --wx-moon-shade: light-dark(#3f3f46, #a1a1aa);
+  --wx-rim: light-dark(rgb(100 116 139 / 50%), transparent);
+  --wx-gloss: light-dark(transparent, rgb(255 255 255 / 16%));
   --focus: #868593;
 
   /* rare ui "lift": two soft drops plus a top inner highlight */

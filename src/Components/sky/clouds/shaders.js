@@ -229,7 +229,43 @@ const CLOUD_COMMON = /* glsl */`
   // air's own glow (haze and blue) is in the sky already (the atmosphere
   // LUTs) as if all of it were sunlit, so the shadowed share of the near
   // air is taken back out of it; those dark bands are the crepuscular rays.
+  // ---- the hills' shadow in the air ----
+  // A low sun behind the hills leaves the air in front of them in their
+  // shadow; through the notches between peaks (and the gaps in the cloud)
+  // it streams out in beams. For a point in the air: follow the light back
+  // to each row of hills (they ring the viewer) and see if its crest stands
+  // above the light there. The crests along the light's bearing are read
+  // once per pixel.
+  float gHillTop[4];
+  vec2 gLightFlat;
+  float gLightTan;
+  void hillPrep() {
+    gLightFlat = normalize(uLightDir.xz + 1e-5);
+    gLightTan = uLightDir.y / max(length(uLightDir.xz), 1e-4);
+    float az = landAz(vec3(gLightFlat.x, 0.0, gLightFlat.y));
+    for (int i = 0; i < 4; i++) {
+      vec3 L = landLayer(i);
+      gHillTop[i] = landTop(i, az) * L.x + EYE_KM + L.x * L.x / 12740.0;
+    }
+  }
+  float hillLight(vec2 xz, float h) {
+    if (uLand < 0.001) return 1.0;
+    float dS = dot(xz, gLightFlat);
+    float r2 = dot(xz, xz);
+    float lit = 1.0;
+    for (int i = 0; i < 4; i++) {
+      float R = landLayer(i).x;
+      if (r2 > R * R) continue;
+      // how far toward the light to that row
+      float ahead = -dS + sqrt(max(R * R - r2 + dS * dS, 0.0));
+      float need = (gHillTop[i] - h) / max(ahead, 0.02);
+      lit = min(lit, smoothstep(0.006, -0.006, need - gLightTan));
+    }
+    return mix(1.0, lit, uLand);
+  }
+
   vec4 fogMarch(vec3 dir, float tEnd, float jitter, vec3 E, vec3 amb, out float dim, out vec3 shafts) {
+    hillPrep();
     vec3 scat = vec3(0.0);
     vec3 beam = vec3(0.0);
     float T = 1.0;
@@ -258,7 +294,7 @@ const CLOUD_COMMON = /* glsl */`
       float layer = uFog * 3.0 * exp(-h / 0.3);
       float rainD = rainCurtain(local, h);
       float fog = layer * (0.35 + 1.3 * wisp) + rainD;
-      float vis = sunVisible(local, h);
+      float vis = sunVisible(local, h) * hillLight(local.xz, h);
       // the sun reaches into the fog through the fog above: a low sun
       // barely does; light scattered many times inside it comes out
       // softened and whiter, from every side
@@ -293,7 +329,10 @@ const CLOUD_COMMON = /* glsl */`
     // and the sunlit shafts between the shadows glow: only where clouds
     // break the light up (a clear sky has its haze glow in the LUTs), less
     // under a heavy, dim deck
-    shafts = beam * 1.2 * smoothstep(0.05, 0.4, uCover) * (1.0 - 0.7 * uDark);
+    // (with clouds to break the light up; or, without, a low sun behind
+    // the hills, streaming between the peaks)
+    float hillsLow = uLand * uHills * smoothstep(0.3, 0.02, uLightDir.y);
+    shafts = beam * 1.2 * max(smoothstep(0.05, 0.4, uCover), 0.6 * hillsLow) * (1.0 - 0.7 * uDark);
     return vec4(scat, T);
   }
 
@@ -459,12 +498,15 @@ export const CLOUD_FRAGMENT = /* glsl */`
     float dim;
     vec3 shafts;
     vec4 fog = fogMarch(fdir, tFog, jitter, E, fogAmb, dim, shafts);
-    // in front of the hills only the fog itself: the land draws its own
-    // air, in the hills' own shadow (land/shaders.js). The shafts and the
-    // shadowed air's dimming belong to the open sky: reckoned to whichever
-    // row of hills a texel's edge met, they jumped from row to row, in dark
-    // dashes along the crests
-    if (landA > 0.999) { gl_FragColor = fog; return; }
+    // in front of the hills: the fog, and the beams streaming between
+    // the peaks and the clouds (the hills' own shadow in the air is in
+    // them). Not the shadowed air's dimming: the land draws its own air,
+    // already in that shadow (land/shaders.js). (The sky shader reads a
+    // land pixel's air only from a texel marched to the same row of hills:
+    // across rows it jumped, in dashes along the crests.)
+    // (a share of them: the land's own air already holds the haze's even
+    // glow, these are the beams' contrast on top of it)
+    if (landA > 0.999) { gl_FragColor = vec4(fog.rgb + shafts * 0.35, fog.a); return; }
     vec4 air = vec4(fog.rgb + shafts, fog.a * (1.0 - dim));
     if ((uCover < 0.01 && uCi + uCc + uCs + uAc + uAs < 0.01)) { gl_FragColor = air; return; }
     // below the horizon the sky shader shows the sky reflected (as off the

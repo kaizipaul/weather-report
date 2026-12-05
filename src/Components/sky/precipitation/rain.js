@@ -1,14 +1,22 @@
 import {
   InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, DoubleSide, Mesh,
-  NormalBlending, ShaderMaterial, Vector2,
+  NormalBlending, ShaderMaterial, Vector2, Vector3,
 } from 'three';
 
 // Rain: each drop a thin quad stretched along its motion over one camera
 // "shutter" (motion blur), in three depths: a few big soft drops close to
-// the lens, a middle layer, and a dense fine curtain far off. A drop is a
-// tiny lens: it shows a brighter, greyer view of the sky (much of it the
-// bright sky overhead), glints when the sun is behind it, flashes with
-// lightning. It is drawn over the finished sky at full resolution, every
+// the lens, a middle layer, and a dense fine curtain far off.
+//
+// A drop is a tiny ball lens (Garg & Nayar, "Photorealistic rendering of
+// rain streaks", 2006): it gathers light from nearly the whole scene round
+// it (~165°), so it shows a brighter, greyer view of the sky, much of it
+// the bright sky overhead. Light from behind it is bent through it toward
+// the eye, a strong forward lobe: rain lit from behind (by the sun, the
+// moon, a street lamp, lightning) glows, bright at the core of each streak;
+// lit from the front it only catches a faint reflection. A falling drop
+// wobbles, so its streak brightens and dims in beads along its length.
+//
+// It is drawn over the finished sky at full resolution, every
 // frame, its colour taken from that picture, so it matches the sky's
 // exposure and grade without being in the HDR pass.
 
@@ -23,6 +31,8 @@ const RAIN_VERTEX = /* glsl */`
   varying vec2 vUv;
   varying float vAlpha;
   varying float vDepth;
+  // how fast the drop wobbles along its streak, and where it is in it
+  varying vec2 vWobble;
 
   void main() {
     // depth: the three layers (near 0.4-3 m, mid 3-12, far 12-45)
@@ -75,6 +85,9 @@ const RAIN_VERTEX = /* glsl */`
     // the far curtain dissolves into the rain-filled air
     vAlpha *= exp(-z / 40.0);
     vDepth = z;
+    // (big drops wobble slower, ~ the lowest mode of a drop, and a longer
+    // streak holds more of its cycles)
+    vWobble = vec2(len / max(w, 1.0) * mix(0.9, 0.45, aSeed.w), fract(aSeed.x * 91.7) * 6.2831853);
 
     vec2 s = mix(s0, s1, aCorner.y) + nrm * aCorner.x * w * 0.5
            // (rounded ends: grow it by half a width at each end)
@@ -89,10 +102,20 @@ const RAIN_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky;
   uniform vec2 uRes, uSunUv;
-  uniform float uOpacity, uGlint, uFlash, uAspect;
+  uniform float uOpacity, uGlint, uFlash, uAspect, uTanY;
+  // the light behind or in front of the rain, in camera space (x right,
+  // y up, z toward the eye) and its strength in display terms; the warm
+  // glow of street lamps below, at night
+  uniform vec3 uLightCam, uLightCol, uLamp;
   varying vec2 vUv;
   varying float vAlpha;
   varying float vDepth;
+  varying vec2 vWobble;
+
+  float hg(float c, float g) {
+    float d = 1.0 + g * g - 2.0 * g * c;
+    return (1.0 - g * g) / (12.566 * d * sqrt(d));
+  }
 
   void main() {
     // soft across, fading in at the head and out at the tail
@@ -107,10 +130,31 @@ const RAIN_FRAGMENT = /* glsl */`
     vec3 top = (texture2D(tSky, vec2(0.2, 0.95)).rgb + texture2D(tSky, vec2(0.5, 0.97)).rgb
               + texture2D(tSky, vec2(0.8, 0.95)).rgb) / 3.0;
     vec3 col = max(mix(bg, top, 0.6) * 1.6, bg + 0.08);
-    // backlit by the sun: drops near it glint
+    // the light: bent through the drop when it is behind it (looking
+    // toward it), a wide faint reflection off its front when it is behind
+    // us. Brightest down the streak's core, beaded by the wobble
+    vec2 ndc = uv * 2.0 - 1.0;
+    vec3 view = normalize(vec3(ndc.x * uTanY * uAspect, ndc.y * uTanY, -1.0));
+    float c = dot(view, uLightCam);
+    float lobe = hg(c, 0.82) * 0.5 + 0.02;
+    float core = across * across;
+    float bead = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(vUv.y * vWobble.x + vWobble.y), 4.0);
+    // (near drops show it best: the far curtain is lit as a haze)
+    float near = mix(0.35, 1.0, exp(-vDepth / 14.0));
+    vec3 glow = uLightCol * lobe * core * bead * near;
+    // the sun itself just behind a drop: a bright glint
     vec2 d = (uv - uSunUv) * vec2(uAspect, 1.0);
-    col += vec3(1.0, 0.95, 0.85) * uGlint * exp(-dot(d, d) * 6.0);
-    col += vec3(0.8, 0.85, 1.0) * uFlash;
+    glow += vec3(1.0, 0.95, 0.85) * uGlint * exp(-dot(d, d) * 6.0) * core;
+    // street lamps below, at night: a warm glow on the drops near by,
+    // flickering bead to bead as they fall past
+    // (lit from below: brightest low in the view, fading up out of the
+    // lamps' reach)
+    glow += uLamp * exp(-vDepth / 7.0) * (0.3 + 0.7 * bead) * core * smoothstep(1.1, 0.0, uv.y);
+    // lightning lights every drop at once
+    glow += vec3(0.8, 0.85, 1.0) * uFlash * (0.5 + 0.5 * core);
+    col += glow;
+    // (a glowing streak shows over whatever is behind it)
+    a = min(1.0, a * (1.0 + 2.5 * dot(glow, vec3(0.2126, 0.7152, 0.0722))));
     gl_FragColor = vec4(min(col, vec3(1.0)), a);
   }
 `;
@@ -156,6 +200,9 @@ export default function createRain() {
       uOpacity: { value: 0 },
       uGlint: { value: 0 },
       uFlash: { value: 0 },
+      uLightCam: { value: new Vector3(0, 1, 0) },
+      uLightCol: { value: new Vector3(0, 0, 0) },
+      uLamp: { value: new Vector3(0, 0, 0) },
     },
   });
   const mesh = new Mesh(geo, mat);

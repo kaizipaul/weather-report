@@ -355,3 +355,35 @@ uniforms as the march), so what happens on the hills is the sky overhead:
   row as dark dashes along the crests.
 - **Gullies** fan out and multiply down the slopes, broken by benches, so
   they no longer run in even vertical bands.
+
+## 18. Rain that catches the light
+
+After Garg & Nayar, *Photorealistic rendering of rain streaks* (2006): a
+falling drop is a ball lens that gathers light from nearly the whole scene.
+
+- **Lit from behind it glows.** Light behind a drop is bent through it
+  toward the eye (a strong forward lobe): rain falling in front of a low
+  sun, the moon or a street lamp shines, brightest down each streak's core;
+  lit from the front it shows only a faint reflection. Through a closed
+  deck there is no sun to light it.
+- **Beads.** A falling drop wobbles, so its streak brightens and dims in
+  beads along its length (big drops slower).
+- **Street lamps.** At night, the drops near by glow warm from below.
+- **Drops on the glass are fisheyes.** A bead on the pane holds a tiny,
+  sharp, upside-down picture of the whole scene: straight through at its
+  centre, sweeping far off toward its rim (the bend grows with the
+  surface's slope), its colours parting a little at the edge.
+
+## 19. Beams over the hills
+
+The cloud pass knows the hills' shadow in the air: from each point along
+a view ray, follow the light back to each ring of hills and see whether
+its crest stands above the light there. So a low sun behind the hills
+leaves the air in front in shadow and streams out between the peaks and
+through the gaps in the cloud, in beams across the land as well as the
+sky. Over land, only a share of the beams' glow is added (the land's own
+air already holds the haze's even glow), and a land pixel reads air only
+from a cloud texel marched to its own row of hills. On the skyline's
+antialiased edge, the land and the sky each take their own clouds before
+they are blended, and a sky pixel never blends in a texel that holds only
+the hills' air.

@@ -281,11 +281,26 @@ const FRAGMENT = /* glsl */`
       // as water, not ink)
       vec3 around = soft;
       vec3 lit = max(sky, around * mix(1.0, 1.6, uNight));
-      // a wide view of the world outside, flipped: strong magnification,
-      // so the dark ground or sea shows at a drop's top, the sky below
-      vec2 bend = -n * (0.05 + 0.11 * (1.0 - z));
-      vec2 uv = clamp(vUv + bend * vec2(1.0 / uAspect, 1.0), 0.002, 0.998);
-      vec3 seen = texture2D(tSky, uv).rgb;
+      // a fisheye onto the world outside, flipped: a bead of water on the
+      // pane is a strong, short lens, so it holds a tiny, sharp, upside-down
+      // picture of the whole scene: straight through at its centre, ever
+      // further off toward its rim (the slope steepening, the light bent
+      // harder), the ground and the hills at its top, the sky at its
+      // bottom. (r / z: the tangent of the surface's slope; the bend grows
+      // with it, so the rim sweeps far across the view.) Its colours part a
+      // little at the rim, as a lens's do.
+      vec2 dirN = r > 1e-4 ? n / r : vec2(0.0);
+      float reach = 0.13 * r / max(z, 0.28);
+      vec2 toUv = vec2(1.0 / uAspect, 1.0);
+      // (past the screen's edge, mirrored back: the world goes on)
+      vec2 uvG = vUv - dirN * reach * toUv;
+      uvG = 1.0 - abs(1.0 - abs(uvG));
+      vec2 uvR = 1.0 - abs(1.0 - abs(vUv - dirN * reach * 0.965 * toUv));
+      vec2 uvB = 1.0 - abs(1.0 - abs(vUv - dirN * reach * 1.04 * toUv));
+      vec2 uv = clamp(uvG, 0.002, 0.998);
+      vec3 seen = vec3(texture2D(tSky, clamp(uvR, 0.002, 0.998)).r,
+                       texture2D(tSky, uv).g,
+                       texture2D(tSky, clamp(uvB, 0.002, 0.998)).b);
       // (and the city's lights outside, as sharp points through the lens,
       // cooler at night: the eye reads a lit window against the dark)
       if (uNight > 0.01) {

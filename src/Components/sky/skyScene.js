@@ -159,6 +159,16 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uStorm, uFlat, uAs, uCs;
   ${WEATHER_MAP}
   ${LAND_SHADE}
+  // which row of land is at this point of the screen (-1 none)
+  float rowAt(vec2 at) {
+    vec2 n = at * 2.0 - 1.0;
+    return landHit(normalize(uCamFwd + n.x * uTan.x * uCamRight + n.y * uTan.y * uCamUp)).x;
+  }
+  // (this pixel's own row, set as the land is drawn)
+  float gLandRow = -1.0;
+  // (on the skyline's edge: the sky behind it and the land, apart, so
+  // each takes its own clouds before they are blended)
+  vec3 gSkyBehind = vec3(0.0), gLandCol = vec3(0.0);
   // is the land at this point of the screen?
   bool landAt(vec2 at) {
     vec2 n = at * 2.0 - 1.0;
@@ -226,6 +236,7 @@ const SKY_FRAGMENT = /* glsl */`
               * mix(1.0, 0.15, uCover * uDark);
       gLandDeck = deck;
       vec3 lh = landHit(dir);
+      gLandRow = lh.x;
       if (dir.y < 0.0 && uLand < 0.999) {
         // (the sun on the water dims as cloud covers it)
         float seen = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
@@ -243,7 +254,9 @@ const SKY_FRAGMENT = /* glsl */`
         }
         landA = uLand * cover;
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
-        radiance = mix(radiance, landColor(dir, lh, hz, shade, pix, night), landA);
+        gSkyBehind = radiance;
+        gLandCol = landColor(dir, lh, hz, shade, pix, night);
+        radiance = mix(radiance, gLandCol, landA);
       }
     }
 
@@ -443,21 +456,28 @@ const SKY_FRAGMENT = /* glsl */`
     // both sides, by how much of it is land)
     vec2 skyUv = uv;
     float edgeSky = landA > 0.0 ? 1.0 - landA / max(uLand, 1e-3) : 0.0;
-    if (uLand > 0.0 && (landA == 0.0 || edgeSky > 0.0) && dir.y > -0.05
-        && landAt(vec2(uv.x, clCell.y * clTexel.y))) {
-      // a sky pixel in a texel whose foot is on the hills: the texel below
-      // holds only their air, so stay in this one
-      skyUv = vec2(uv.x, (clCell.y + 0.5) * clTexel.y);
-      if (landAt(vec2((clCell.x - 0.5) * clTexel.x, clCell.y * clTexel.y))
-          || landAt(vec2((clCell.x + 1.5) * clTexel.x, clCell.y * clTexel.y)))
-        skyUv.x = (clCell.x + 0.5) * clTexel.x;
+    if (uLand > 0.0 && (landA == 0.0 || edgeSky > 0.0) && dir.y > -0.05) {
+      // a sky pixel: if any of the four texels bilinear filtering would
+      // blend holds only the hills' air (its top edge is on land: only the
+      // lower two can be), keep to this pixel's own texel
+      vec2 b0 = floor(uv / clTexel - 0.5);
+      if (landAt(vec2(b0.x + 0.5, b0.y + 1.0) * clTexel)
+          || landAt(vec2(b0.x + 1.5, b0.y + 1.0) * clTexel))
+        skyUv = (clCell + 0.5) * clTexel;
+      // (and if this texel itself holds only the hills' air, a peak rising
+      // into it past this pixel: the one above)
+      vec2 own = floor(skyUv / clTexel);
+      if (landAt(vec2(skyUv.x, (own.y + 1.0) * clTexel.y)))
+        skyUv = vec2((own.x + 0.5) * clTexel.x, (own.y + 1.5) * clTexel.y);
     }
     if (landA == 0.0) clUv = skyUv;
     if (landA > 0.0) {
       // (the centre of a texel all of whose rows are land: see the march)
       clUv = (clCell + 0.5) * clTexel;
       for (int k = 0; k < 4; k++) {
-        if (landAt(clUv + vec2(0.0, 0.5) * clTexel)) break;
+        // (marched to this pixel's own row of hills: the air in front of
+        // the next row back holds more haze and more beam)
+        if (rowAt(clUv + vec2(0.0, 0.5) * clTexel) == gLandRow) break;
         clUv.y -= clTexel.y;
       }
     }
@@ -473,12 +493,21 @@ const SKY_FRAGMENT = /* glsl */`
       seaRefl = mix(1.0, clamp(gSeaFres / flatFr, 0.0, 2.5), 0.55) * (1.0 - uLand);
     }
     vec4 cl = texture2D(tClouds, clUv);
-    if (edgeSky > 0.0) cl = mix(cl, texture2D(tClouds, skyUv), edgeSky);
+    // (an edge pixel: the land under its air, the sky behind its clouds,
+    // then blended; blending first let the clear sky behind the clouds
+    // through, a pale line along the crests)
+    vec4 clSky = edgeSky > 0.0 ? texture2D(tClouds, skyUv) : cl;
     if (seaRefl != 1.0) {
       cl.rgb *= seaRefl;
       cl.a = 1.0 - (1.0 - cl.a) * seaRefl;
     }
-    col = col * cl.a + cl.rgb;
+    if (edgeSky > 0.0) {
+      vec3 landPart = gLandCol * cl.a + cl.rgb;
+      vec3 skyPart = gSkyBehind * clSky.a + clSky.rgb;
+      col = mix(landPart, skyPart, edgeSky * uLand + (1.0 - uLand));
+    } else {
+      col = col * cl.a + cl.rgb;
+    }
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere
@@ -775,6 +804,7 @@ const BLIT_FRAGMENT = /* glsl */`
 // three texture pixels for every four CSS pixels, and never more than
 // this many in all (a big desktop window).
 const SKY_SCALE = 0.75;
+const clamp01 = (x) => Math.max(0, Math.min(1, x));
 // per tier: the sky texture's share of the screen, and the rays' taps
 const SKY_TIER = {
   lite: { scale: 0.6, rays: 24 },
@@ -1145,6 +1175,23 @@ export default function createSky(canvas, {
       r.uSunUv.value.set(p.x / aspect, p.y);
       r.uGlint.value = now.day * Math.max(0, Math.min(1, now.elev * 6)) * (1 - now.dark) * 0.5;
       r.uFlash.value = sky.uniforms.uFlash.value * 0.6;
+      // the light the rain is lit by: the sun, or the moon at night,
+      // through what cloud there is (none through a closed deck), in the
+      // camera's frame; and the street lamps' warm glow from below
+      const byDay = now.elev > -0.06;
+      const L = byDay ? sunDir : moonDir;
+      r.uLightCam.value.set(L.dot(view.right), L.dot(view.up), -L.dot(view.fwd));
+      const through = (1 - now.dark * 0.8) * (1 - 0.8 * clamp01((now.cover - 0.85) / 0.15) ** 2);
+      if (byDay) {
+        const s = Math.max(0, Math.min(1, now.elev * 6)) * through * 0.6;
+        const gold = Math.max(0, Math.min(1, now.elev * 4));
+        r.uLightCol.value.set(s, s * (0.62 + 0.33 * gold), s * (0.35 + 0.53 * gold));
+      } else {
+        const m = moonBrightness(moon.phase) * moon.up * through * 0.05;
+        r.uLightCol.value.set(m * 0.75, m * 0.82, m);
+      }
+      const lamps = (1 - now.day) * 0.3;
+      r.uLamp.value.set(lamps, lamps * 0.68, lamps * 0.38);
     }
     {
       const f = snow.uniforms;

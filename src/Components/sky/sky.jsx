@@ -22,6 +22,8 @@ import {
 } from './skyLight';
 import './sky.css';
 import './skyRim.css';
+import './skyWeather.css';
+import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
@@ -195,6 +197,8 @@ const Sky = () => {
       media?.addEventListener?.('change', theme);
       document.addEventListener('visibilitychange', play);
       document.documentElement.classList.add('has-sky');
+      // (the glass's weather goes still on a low-power tier: skyWeather.css)
+      document.documentElement.dataset.skyTier = tier;
       // a lost context: stop drawing (preventDefault asks the browser to
       // restore it), then start over on a new canvas when it comes back
       const lost = (e) => { e.preventDefault(); sky.stop(); };
@@ -212,6 +216,8 @@ const Sky = () => {
         canvas.removeEventListener('webglcontextrestored', restored);
         document.documentElement.classList.remove('has-sky');
         delete document.documentElement.dataset.skyTone;
+        delete document.documentElement.dataset.skyTier;
+        clearWeatherUi();
         clearTint();
         clearLight();
         sky.dispose();
@@ -284,6 +290,18 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setGlassFog(fogKey === '' ? null : Number(fogKey));
   }, [ready, fogKey]);
+
+  // the weather on the page's glass: the sheen on the wind, condensation
+  // on a humid day (skyWeatherUi.js, skyWeather.css)
+  useEffect(() => {
+    if (!ready) return;
+    const [mean, , side] = windKey ? windKey.split(',').map(Number) : [];
+    applyWeatherUi(weatherUiFor({
+      windMean: windKey ? mean : undefined,
+      windSide: side,
+      fog: fogKey === '' ? null : Number(fogKey),
+    }));
+  }, [ready, windKey, fogKey]);
 
   // and the rain blows with it, gusting
   useEffect(() => {

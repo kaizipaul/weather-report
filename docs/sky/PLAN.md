@@ -406,3 +406,14 @@ the hills' air.
 - **Grass without blades.** Looking toward a low sun, light comes through
   the grass (a warm glow); with the sun behind us, a bright hot spot where
   every blade hides its own shadow.
+
+## 21. Weather in the controls
+
+The page's glass now carries the weather, as the sky behind it does.
+
+- **Wind sheen.** A soft diagonal band of the sky's light (`--sky-light-color`) sweeps across every card and panel. The sweep repeats every 26 s in a calm and every 5 s in a gale. It moves the way the wind blows across the screen (`data-sky-wind`). Its brightness follows `--sky-light`, so a dull day gives only a faint glint. After each gust the glass rests until the next one.
+- **Condensation.** On a humid day (the same fog that mists the window, `glassFog.js`), fine beads gather on the cards. They come from a seeded random SVG tile (`dewTile`), so they are scattered rather than gridded, the same every visit. They sit in a little mist that is thicker toward the bottom edge, and thin out up the card so the text stays clear.
+- **Scrubber sky band.** The scrubber's rail shows the sky's colour through the day ahead (`skyBand.js`): night's deep blue, the violet and orange either side of sunrise and sunset, the golden hour, the day's blue. Each half hour is greyed by its cloud, cooled by its rain and paled by its fog or snow.
+- **Low-power devices.** On the `low` and `lite` tiers (`data-sky-tier`), and with reduced motion, the sheen stays still and costs nothing. Beads and band are static by nature. Forced colours hides the layer.
+
+Properties are set by `skyWeatherUi.js`, styled in `skyWeather.css`, and cleared when the sky stops.

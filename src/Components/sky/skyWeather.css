@@ -1,0 +1,81 @@
+/* ---------- The weather on the glass ----------
+   Two faint things on each card and panel (skyWeatherUi.js sets the
+   properties from the city's weather):
+   - a sheen of the sky's light, a soft diagonal band sweeping across on
+     the wind: more often and quicker the harder it blows (--sky-wind,
+     --sky-wind-period), the way it blows (data-sky-wind), as bright as the
+     light the glass catches (--sky-light, skyLight.js);
+   - condensation on a humid day (--sky-dew): fine beads, a little mist
+     gathered toward the bottom edge, as on a cold glass, kept faint over
+     the card's text.
+   On low-power devices and with reduced motion the sheen stays still,
+   resting off the glass. */
+.has-sky :is(.card, .city-panel)::before {
+  --sheen: calc(var(--sky-light, 0) * (0.35 + 0.65 * var(--sky-wind, 0.15)));
+  --dew: var(--sky-dew, 0);
+
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    /* the sheen */
+    linear-gradient(
+      105deg,
+      transparent 42%,
+      light-dark(
+        color-mix(in srgb, var(--sky-light-color, white) calc(var(--sheen) * 30%), transparent),
+        color-mix(in srgb, var(--sky-light-color, white) calc(var(--sheen) * 18%), transparent)
+      ) 50%,
+      transparent 58%
+    )
+    120% 0 / 320% 100% no-repeat,
+    /* condensation: beads scattered at random (skyWeatherUi.js) */
+    var(--sky-dew-beads, none) 0 0 / 140px 140px,
+    /* and the mist they sit in, thicker low down */
+    linear-gradient(
+      to top,
+      light-dark(
+        rgb(255 255 255 / calc(var(--dew) * 0.16)),
+        rgb(255 255 255 / calc(var(--dew) * 0.07))
+      ),
+      transparent 70%
+    );
+  content: '';
+
+  /* (the beads thin out up the card, so text stays clear; the sheen is
+     barely touched by this) */
+  mask: linear-gradient(to top, #000, rgb(0 0 0 / calc(1 - var(--dew) * 0.55)) 75%);
+  pointer-events: none;
+  animation: sky-sheen var(--sky-wind-period, 18s) linear infinite;
+}
+
+/* a gust passes, then the glass rests until the next one */
+@keyframes sky-sheen {
+  0% { background-position: 120% 0, 0 0, 0 0; }
+
+  45%,
+  100% { background-position: -20% 0, 0 0, 0 0; }
+}
+
+/* low-power devices and reduced motion: no sweep, the sheen off the glass */
+:root[data-sky-tier='low'] :is(.card, .city-panel)::before,
+:root[data-sky-tier='lite'] :is(.card, .city-panel)::before {
+  animation: none;
+}
+
+:root.has-sky[data-sky-wind='right'] :is(.card, .city-panel)::before {
+  animation-direction: reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .has-sky :is(.card, .city-panel)::before {
+    animation: none;
+  }
+}
+
+/* (forced colours: the glass is the system's own) */
+@media (forced-colors: active) {
+  .has-sky :is(.card, .city-panel)::before {
+    display: none;
+  }
+}

@@ -5,6 +5,7 @@ import {
 } from '@ui-sdk/react/slider';
 import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
 import { buildTimeline, clockOf, sampleAt } from './timeline';
+import skyBand from './skyBand';
 import { skyScrub } from '../sky/skyScrub';
 import conditionText from '../weathericon/conditionText';
 import './scrubber.css';
@@ -27,6 +28,8 @@ const TimeScrubber = ({
     () => buildTimeline(hours, events, localTime),
     [hours, events, localTime],
   );
+  // the rail painted with the sky through the day ahead
+  const band = useMemo(() => skyBand(timeline), [timeline]);
   const [at, setAt] = useState(null); // null: following now
   const value = at ?? timeline?.now ?? 0;
   const moment = timeline && at !== null ? sampleAt(timeline, at) : null;
@@ -89,13 +92,7 @@ const TimeScrubber = ({
       >
         <SliderControl className="scrubber-control">
           <SliderTrack className="scrubber-track">
-            {timeline.daylight.map((d) => (
-              <i
-                key={d.from}
-                className="scrubber-daylight"
-                style={{ left: pct(d.from, length), right: `calc(100% - ${pct(d.to, length)})` }}
-              />
-            ))}
+            <i className="scrubber-sky" style={{ background: band?.css }} />
             <i className="scrubber-now-mark" style={{ left: pct(now, length) }} />
             <SliderThumb className="scrubber-thumb" aria-label="Forecast time">
               <span className="scrubber-time">{at === null ? 'Now' : shown.clock}</span>

@@ -54,14 +54,14 @@ const Sidebar = () => {
       <nav aria-label="Main" className="sidebar-section">
         <p className="eyebrow sidebar-label">Navigate</p>
         <ul className="rail">
-          <li><NavLink to="/" end className={navClass}>My Cities</NavLink></li>
+          <li><NavLink to="/" end className={navClass}>My Locations</NavLink></li>
           <li><NavLink to="/search" className={navClass}>Search</NavLink></li>
           <li><NavLink to="/about" className={navClass}>About</NavLink></li>
         </ul>
       </nav>
 
       {cities.length > 0 && (
-        <nav aria-label="Saved cities" className="sidebar-section sidebar-cities">
+        <nav aria-label="Saved locations" className="sidebar-section sidebar-cities">
           <p className="eyebrow sidebar-label">
             Saved
             <span className="count">{cities.length}</span>

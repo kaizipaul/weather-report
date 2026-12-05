@@ -1,0 +1,189 @@
+# Photoreal sky: audit, architecture and progress
+
+The goal is a sky that could pass for a camera capture or a modern game sky. It is an
+original look, graded toward the Dar es Salaam reference photos.
+Stack: three r187, `WebGLRenderer` (WebGL2), hand-written GLSL passes. No R3F, no WebGPU.
+
+## 1. Audit: why the sky looked "CG" (before stage 1)
+
+| Problem | Where | Why it reads as fake |
+|---|---|---|
+| LDR pipeline | `skyScene.js` renders straight to an RGBA8 target in display space | Nothing can be brighter than white, so the sun, its glare and lightning can't outshine the sky. Highlights clip flat. |
+| Hand-picked gradients | `dayTop/dayLow/nightTop`, three golden-hour bands | Colours don't follow the sun's real height. There's no twilight belt, no blue hour and no Earth's shadow, and the bands meet as visible blends. |
+| No tone mapping | `grade()` S-curve on clamped values | Highlights clip, with no film-like shoulder or exposure. |
+| Painted sun sprite | `core + halo1 + exp()` at a fixed screen spot | Wrong size, never dimmed or reddened by air, and it sinks along a scripted path. |
+| Flat 2D clouds | `clouds()`: two fbm layers in screen space | No volume, no self-shadowing, no silver lining. They slide instead of evolving, and their colours are constants. |
+| Constant tints | `lit`, `heavy`, `rim`, `fogCol`, `greyLow` are fixed RGB | Fog, cloud and rain don't take the sky's colour, so the lighting is inconsistent. |
+| Grid stars | `hash(floor(p*90))` | Uniform density, no magnitudes, a single twinkle. Reads as noise. |
+| Procedural moon | fbm "maria" | Plausible from far away, but not the real Moon. |
+| Rain/snow | `LineSegments` / `Points`, one flat colour, one alpha | No motion blur, no lighting, hard edges, no depth layers. |
+| Theme by dimming | dark theme ×0.6, light theme washed and lifted at night | Changes the sky's physics to suit the UI. Readability belongs to the glass. |
+| 8-bit everywhere | sky target and blit | Gradients band, hidden only by the dither. |
+
+Already sound: sine-free hashes, a low-res sky pass at about 20 Hz plus a cheap blit, pausing when hidden, a reduced-motion still frame, a lazy-loaded chunk, easing between cities.
+
+## 2. Architecture
+
+```
+src/Components/sky/
+  sky.jsx               React glue: weather → params, debug URL, theme
+  skyScene.js           owns renderer, loop, passes (shrinks as modules land)
+  atmosphere/           ✅ stage 1
+    shaders.js          Hillaire 2020 LUTs: transmittance, multi-scatter, sky-view, exposure
+    createAtmosphere.js LUT targets, rebuilt only when sun/moon/haze move
+    view.js             camera basis, sun/moon directions, p-space projection
+  celestial/            sunPosition.js ✅, moonPhase.js ✅; stars, moon texture (stage 4)
+  post/                 HDR targets, bloom chain, AgX, LUT grade, dither (stage 2)
+  clouds/               runtime Perlin-Worley 3D noise, raymarch, TAA (stage 3)
+  (fog)                 stage 5 lives in clouds/: the fog and shafts are marched in the cloud pass
+  precipitation/        instanced rain/snow streaks (stages 6–7)
+  weather/              WeatherState, presets, transitions (stage 8)
+```
+
+**Render order (target, after stage 3):**
+1. LUTs (on change only): transmittance, multi-scatter, sky-view for the sun and the moon, exposure.
+2. Clouds: ¼–½ resolution raymarch, half-float, blue-noise jitter, then temporal reprojection.
+3. Sky composite (HDR half-float): sky-view radiance + sun disk + moon + stars + clouds + fog.
+4. Precipitation in HDR (instanced, depth layers).
+5. Post: bloom mip chain, then exposure, then AgX, then 3D LUT grade, then blue-noise dither, then the screen.
+
+**Shared light (one source of truth):** sun and moon directions, the sun's transmittance at the viewer and at cloud height, zenith radiance (ambient), horizon radiance (fog and haze), exposure. These come from the LUTs every frame, and every layer reads them. Nothing has a hard-coded colour.
+
+**Presentation:** the sky updates at 20 Hz now (30 Hz is fine), drops further while the page scrolls, and holds the frame when it's still. The glass blurs every sky update, so this matters more than shader cost.
+
+## 3. Stages
+
+| # | Stage | Status |
+|---|---|---|
+| 1 | Physical atmosphere + true sun elevation | ✅ done |
+| 2 | HDR targets, bloom, AgX in post, 3D LUT grade (bake current grade first), theme as exposure only | ✅ done |
+| 3 | Volumetric clouds (Nubis-style), storm lightning inside the volume (storms first) | ✅ done |
+| 4 | Sun limb + god rays; moon texture (NASA LRO, KTX2), real star catalogue, Milky Way, city glow | ✅ done (volumetric god rays move to 5) |
+| 5 | Height fog with sun in-scattering, shadowed by the clouds (volumetric god rays) | ✅ done |
+| 6 | Rain: instanced streaks, motion blur, 3 layers, lit; optional drops on glass | next |
+| 7 | Snow: instanced, curl-noise turbulence, near bokeh | |
+| 8 | WeatherState, presets, lil-gui, quality tiers, context-loss handling | |
+
+## 4. Stage 1 notes
+
+- **Technique:** Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique* (EGSR 2020). It uses a 256×64 transmittance table, a 32×32 multiple-scattering table (the 1/(1−f_ms) series) and a 200×120 sky-view table with horizon-dense rows. Rayleigh + Mie (Cornette–Shanks, g = 0.8) + an ozone tent, with the paper's Earth defaults.
+- **Moonlight:** a second sky-view table lit by the moon (strength × phase illumination, boosted like a long exposure), so moonlit nights read blue and new-moon nights stay dark.
+- **Night floor:** airglow, plus city sodium/LED glow near the horizon that is stronger under cloud.
+- **Sun:** true elevation from latitude, date and solar noon (`celestial/sunPosition.js`). The camera turns to face the sun's azimuth, with the horizon 20% up the screen. The disk is the true 0.53° with limb darkening. A glare term stands in until bloom.
+- **Exposure:** a 1×1 pass takes the log-average luminance of the sky hemisphere, targets 0.18, and is capped (`uExpoMax`) so night stays night.
+- **Tone mapping:** AgX (Filament/three form, with a punchy look), moved forward from stage 2. ACES's per-channel curve turned sunsets olive by clipping red and green together.
+- **Shared light:** clouds, rim light, fog, rain haze and overcast decks all derive from the atmosphere: transmittance at 3 km, zenith and horizon radiance, and light diffused through the deck.
+- **Fallback:** without half-float render targets, or with `?sky=low`, the painted sky is compiled instead (`#ifndef PHYSICAL`).
+- **Cost:** the tables rebuild only when sun, moon or haze change (about every 5 minutes with fresh data, every sky frame during a city transition). The sky pass adds roughly 8 texture reads per pixel at 0.75× resolution.
+- **Debug URL:** `?time=HH:MM&lat=-6.8&weather=1183&moon=0.5&freeze=1&sky=low&grade=fn|0`.
+
+### Known gaps, deferred to their stage
+- The sun disk is a few pixels across with no bloom yet (stage 2).
+- Below the horizon is a dimmed reflection of the horizon haze, not terrain or sea.
+- Light theme still lifts the night sky and dark theme still dims the day (stage 2 makes theme an exposure offset).
+- Zenith and horizon radiance are looked up per pixel. They are constant per frame, so they move to uniforms in stage 2.
+
+## 5. Stage 2 notes
+
+![Dawn, day, golden hour, moonlit night, overcast, storm, then the UI by day and night](stage2-cycle.png)
+
+- **Pipeline (`post/`):** the sky renders linear HDR into a half-float target. Then bloom, then a composite pass (auto-exposure, AgX, LUT grade, vignette) into an 8-bit target at sky resolution. Last, a full-screen blit adds film grain and a ±½-step dither. The composite runs only when the sky changes; the blit runs every frame and costs one texture read.
+- **Bloom:** Jimenez (CoD: Advanced Warfare, 2014). A 13-tap downsample over 5 mips, Karis-averaged on the first so the sun can't flicker, then a 3×3 tent upsample added back up the chain. There is no threshold: the sun's ~15,000× radiance blooms on its own, and everything else blooms in proportion (`uBloom` 0.045).
+- **Sun under cloud:** the disk fades with optical depth (`exp(-14·cover²)`), so it glows through thin cloud and is gone under a closed deck.
+- **Shared light** (zenith, horizon, sun at 3 km) is computed once per atmosphere update into a 4×1 texture, not per pixel.
+- **Theme = exposure only:** dark theme sets `uExpoBias` 0.7 over the same sky and LUTs. Readability belongs to the glass and the text layer.
+- **Text on the sky:** every 1.5 s the composite's luminance is read back (5 rows, 45–85% height). It sets `html[data-sky-tone=light|dark]` with hysteresis (0.16 / 0.21). Titles, the bare header and the mobile hero follow it; glass keeps the theme colours. In development, a console warning fires below 4.5:1 (`textTone.js`).
+- **LUT check:** at dawn, day and golden hour, the LUT grade (default) matches the function grade (`?grade=fn`) to within 1/255 on 99.9% of pixels, with a maximum of 2/255 on a handful (8-bit storage plus trilinear interpolation).
+
+### Colour grade LUTs: authoring workflow
+
+The grade is five 32³ LUTs in `public/sky/`, stored as 1024×32 PNG strips. Blue runs across the 32 slices, red across each slice and green down. They are applied after tone mapping, to display-referred sRGB.
+
+| Slot | Used when |
+|---|---|
+| `night` | sun below −10° |
+| `dawn` / `golden` | twilight (−4° to 6°), morning and evening |
+| `day` | sun above 15° |
+| `overcast` | mixed in by `cover × darkness` |
+
+At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetches per pixel).
+
+1. `npm run sky:bake-lut` writes the neutral base grade to `scripts/sky/luts/grade_base.cube` (and seeds all five strips from it).
+2. Grab a frame to grade with `?freeze=1&grade=0&time=…`, which gives the tone-mapped image with no grade.
+3. In Resolve (or any grader), apply `grade_base.cube`, grade on top, and export a 33- or 32-point `.cube`.
+4. `npm run sky:cube-to-strip -- my_golden.cube public/sky/grade_golden.png` converts it. Any cube size is resampled to 32³.
+5. Reload. The LUTs load after first paint, and until then the function grade (same look) runs.
+
+## 6. Stage 3 notes: volumetric clouds, storms first
+
+![Storm at noon, storm at dusk, overcast, partly cloudy, lightning by day, a night storm, and the same with lightning](stage3-clouds.png)
+
+- **Noise (`clouds/noise.js`):** two tiling 3D textures generated on the GPU at start-up, one slice per draw (about 100 small draws, once). Shape is 64³: Perlin-Worley in R, Worley fbm at three frequencies in GBA. Detail is 32³ Worley fbm.
+- **Shape (`clouds/shaders.js`):** a shell 1.2–10 km up on the curved Earth. A procedural weather map sets coverage, tower height and an anvil field. Following Schneider (Horizon Zero Dawn / Nubis): Perlin-Worley lumps, a height profile with flat bases and domed tops, then detail erosion (wispy at the base, billowing higher up). Towers taper as they climb.
+- **Storms:** the deck thickens and varies with `dark` (thin patches glow, thick ones loom), and the base sags and lifts. Cumulonimbus towers reach about 9 km with an anvil sheet at 7.6–9.6 km. A storm is drawn as a front: a dark ceiling overhead that breaks up 9–24 km ahead into a bright gap at the horizon.
+- **Light:**
+  - Sunlight (or moonlight) through the air comes from the atmosphere's transmittance, and through the cloud from a 6-step march toward the light.
+  - Dual-lobe Henyey–Greenstein phase, Wrenninge multiple-scattering octaves, and diffuse transmission 1/(1 + 0.11τ) (thick slab).
+  - Skylight from above also diffuses through the cloud. Ground bounce is in the clouds' own shadow (6% under a heavy deck), with the city's amber glow at night.
+  - Hillaire's energy-conserving integration.
+- **Lightning:** a point of light 3–5 km up inside a tower 8–25 km away, diffused by the cloud, at a new place for each strike (plus the 2D bolt). `?freeze=1&flash=1` holds one for screenshots.
+- **Sampling:** coarse steps through clear air. On first contact the march steps back and crosses the cloud's skin in quarter steps; this is what catches the thin sunlit layer under a storm at sunset. Rays near the horizon march up to 70 km in larger steps. The start is jittered per pixel and per frame (animated IGN).
+- **Temporal accumulation:** each frame is blended into history at 0.25 (0.8 during a flash), after clamping the history to the frame's 3×3 neighbourhood. A frozen sky accumulates 32 frames up front.
+- **Resolution:** clouds render at 0.5× the sky texture (`mid`) or 0.75× with 96 steps (`?sky=high`). `?sky=low` keeps the painted 2D clouds.
+- **Exposure:** metering now moves halfway (in log space) from the clear sky's average toward the rendered scene's (a 4×4 log-average of the smallest bloom mip), as a camera meters. Overcast lifts toward mid-grey; a storm stays a stop or so darker than a clear day.
+- **Sea:** below the horizon the clouds are reflected along with the sky.
+- **Night storms:** at night exposure barely follows the scene, and its cap drops under a heavy deck, so a night storm stays near-black and lightning lights it up.
+
+### Known gaps
+- Lit areas still show a faint fine diagonal texture on a frozen frame. In motion, accumulation hides it.
+- Cloud bases have no rain shafts or scud yet (stage 6 adds the rain curtain).
+- The cloud pass has only been timed under software rendering. It needs profiling on a mid-range phone, which stage 8's quality tiers will handle.
+
+## 7. Stage 4 notes: stars, Milky Way, Moon, sun glow
+
+![Moonless night over Dar es Salaam, the Milky Way's core from the south, a quarter moon](stage4-night.png)
+
+- **Stars:**
+  - The Yale Bright Star Catalogue (5th ed., Hoffleit & Warren; public domain) down to magnitude 6: 5,080 stars, packed by `scripts/sky/bake-stars.cjs` into `public/sky/stars.bin` (40 KB, 8 bytes per star).
+  - Placed for the city's latitude and local solar time (`celestial/skyOrientation.js`). The sun's hour angle (from solar noon) plus its right ascension gives the local sidereal time. No longitude or time zone is needed, and `?time=` moves the stars too. The sun's declination now comes from the same maths.
+  - Coloured by spectral class (O–M), dimmed by airmass, and twinkling most near the horizon.
+- **Long-exposure look (by request):** star brightness on a compressed scale (10^(−0.28Δm) instead of 10^(−0.4Δm)), plus a dense field of faint stars beyond the catalogue gathered along the galactic plane.
+- **Milky Way:** drawn along the true galactic plane (IAU J2000 rotation). It is brighter and warmer toward the centre in Sagittarius, with fbm star clouds and a dark rift down the middle. Kept bold, by request.
+- The stars and Milky Way are drawn into a half-float texture at sky resolution, only when the view or the time moves, then composited behind the air and the clouds.
+- **Moon:**
+  - NASA SVS CGI Moon Kit (LRO LROC colour mosaic and LOLA elevation, public domain): `public/sky/moon.jpg` (1024×512) and `moon_height.jpg` (512×256). The near side faces us.
+  - Lommel–Seeliger shading, the terrain's slopes catching light along the terminator, and earthshine on the night side.
+  - Kept larger than life (the true 0.52° would be about 7 px), by request.
+- **Sun glow through cloud gaps:** a screen-space pass (after Mitchell, GPU Gems 3). The air close round the sun, weighted by how much light the clouds let through on each line, is smeared outward from the sun. With these soft, half-resolution clouds it reads as a glow more than as distinct beams. Defined beams need the cloud shadows marched through the air itself, which is stage 5.
+- Cloud transmittance is squared after the cut-off, so the sun's disk never shows through a cloud as a dot.
+
+### Known gaps
+- The Moon is placed for the design, not at its true position among the stars.
+- Distinct god-ray beams wait for stage 5 (done there; see section 8).
+
+## 8. Stage 5 notes: fog, the sun through it, god rays
+
+![The sun as a pale coin through fog, golden beams under a low deck in London, sharp rays fanning from the sun behind broken cumulus](stage5-fog-rays.png)
+
+- **Where:** the fog and the shafts are marched in the cloud pass (`clouds/shaders.js`, `fogMarch`), before the clouds and in front of them, so they share its jitter and temporal accumulation. The pass outputs `rgb = fog + fogT · cloudLight` and `a = fogT · cloudT · (1 − dim)`.
+- **Fog:**
+  - A layer a few hundred metres deep (`uFog · 3 · e^(−h/0.3)`) that rolls in wisps of the cloud noise drifting with the wind. 16 steps, squared spacing (denser near the eye).
+  - Lit by the sun through the fog above it (a low sun barely gets in), plus light diffused down through it as through a thin cloud, plus a soft golden forward glow toward the sun. The sky's fill light comes out whiter the thicker the fog.
+  - Mist and fog weather now carry thin cloud (cover 0.45 and 0.3), so a fog bank isn't hidden under a deck. Fog's share of the atmosphere LUT haze was cut from 8× to 2×; the march does the rest.
+- **The sun through fog:** composited in the sky shader. Its disk takes the thinnest cloud alpha of 5 taps round its centre, with the fog's share divided out (`uFogOd`, the analytic fog depth toward the sun, from JS). In fog it turns into a **pale white coin**: desaturated and capped at 2.2× the fog round it. Behind cloud it fades well before the cloud is opaque (`smoothstep(0.15, 0.6, t)` on top of the cube), so a low sun doesn't show through as a dot.
+- **Volumetric shafts:** the air in front (`0.01 + 0.012 · haze`, falling off over 1.5 km) is tested against the clouds above at each step (`sunVisible`: the full cloud shape at three heights, thresholded hard). The sky's haze glow is already in the LUTs as if all the air were sunlit, so:
+  - shadowed air **dims** the sky behind it multiplicatively (`dim`, at most 85%). Negative light broke the exposure meter.
+  - sunlit air between the shadows adds a forward-scattered **beam** glow, only where cloud breaks the light up, less under a heavy deck.
+  - This gives broad, soft shafts, strongest under a low deck at golden hour.
+- **Sharp stripes (screen space, after Mitchell):** for crisp rays through broken cloud.
+  - A **sun close-up** (`SUNMASK_FRAGMENT`): cloud transmittance over a small window round the sun (half-width 0.22 screen heights; 256² `mid`, 384² `high`). Full detail, 64 steps, no jitter or history, so gaps stay sharp. Rendered only while cloud is about and the sun is up and on or near screen. The cloud shader's shared code is in `CLOUD_COMMON`.
+  - The sky shader marches from each pixel toward the sun (32 taps, 48 on `high`) over the hardened occluder (`smoothstep(0.25, 0.75)`; the close-up near the sun, the main cloud texture beyond).
+  - **Contrast only:** each line is lit or shaded against the average round the sun (`(ratio − m) · 6`), so the sky's overall brightness is kept. An added glow greyed the whole fan.
+  - Only where cloud is **broken** round the sun (`4m(1 − m)` over a ring): a clear sun's glow is in the LUTs, a hidden one casts none. Only on open sky: a cloud near the sun would count itself as the shadow and go muddy. Off in fog.
+- Removed: the stage 4 screen-space sun glow (replaced by the above) and the 2D rolling mist on the physical path.
+
+### Known gaps
+- Stripes are clearest with the sun partly behind small, broken cloud. Behind a big soft cloud or a deck they are faint, as in life.
+- A low sun under an overcast deck (London, 15:20) still reads flat and brown. This predates stage 5.
+- The close-up adds one small pass (about 15% of the cloud pass on `mid`). Stage 8's tiers can drop it on low-end phones.
+

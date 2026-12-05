@@ -8,7 +8,7 @@ import { SortableList } from './sortable';
 import useFlip from '../../hooks/useFlip';
 import { reorderCities } from '../../Redux/cities/cities';
 import { cityShape } from '../citydrawer/saveCityButton';
-import RefreshStatus from './refreshStatus';
+import RefreshStatus, { RefreshButton } from './refreshStatus';
 import EmptyCities from './emptyCities';
 import CityDrawer from '../citydrawer/lazyCityDrawer';
 import CityPanel from '../citydrawer/cityPanel';
@@ -65,14 +65,14 @@ const MyCities = () => {
   return (
     <section className="my-cities">
       <div className="page-header">
-        <h1 className="page-title">My Cities</h1>
+        <h1 className="page-title">My Locations</h1>
         {cities.length > 0 && (
           <div className="page-actions">
             <RefreshStatus />
-            <Link to="/search" className="pill-link">
+            <Link to="/search" className="pill-link is-round" aria-label="Add a location">
               <Plus aria-hidden="true" />
-              Add city
             </Link>
+            <RefreshButton />
           </div>
         )}
       </div>
@@ -84,7 +84,7 @@ const MyCities = () => {
           <SortableList
             ref={listRef}
             className="city-grid"
-            aria-label="Saved cities"
+            aria-label="Saved locations"
             value={cities.map((c) => String(c.id))}
             onValueChange={(order) => dispatch(reorderCities(order))}
             label={(key) => (cities.find((c) => String(c.id) === key) || {}).name}

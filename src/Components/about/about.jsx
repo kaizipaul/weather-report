@@ -86,13 +86,13 @@ const About = () => (
     </Group>
 
     <Group icon={RefreshCw} title="How it works">
-      <Row title="Refreshes every 5 minutes" detail="Saved cities and the open forecast update on their own while the tab is open." />
+      <Row title="Refreshes every 5 minutes" detail="Saved locations and the open forecast update on their own while the tab is open." />
       <Row title="Comfort from the dew point" detail="Humidity labels (dry to miserable) follow the dew point, which tracks how muggy the air feels better than relative humidity." />
       <Row title="Instruments" detail="The thermometer magnifies today’s range; the rain gauge, pressure dial and compass read like the real tools." />
     </Group>
 
     <Group icon={ShieldCheck} title="Privacy">
-      <Row title="Nothing leaves your browser" detail="Your saved cities, their order and recent searches are kept in this browser only. There’s no account and no tracking." />
+      <Row title="Nothing leaves your browser" detail="Your saved locations, their order and recent searches are kept in this browser only. There’s no account and no tracking." />
     </Group>
 
     <Group icon={Layers} title="Built with">

@@ -13,24 +13,19 @@
 .page-actions {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.375rem;
 }
 
 .refresh-status {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.75rem;
-}
-
-.refresh-status > span {
   display: none;
   align-items: center;
   gap: 0.4rem;
+  margin-right: 0.375rem;
+  font-size: 0.75rem;
 }
 
 @media (min-width: 640px) {
-  .refresh-status > span {
+  .refresh-status {
     display: inline-flex;
   }
 }
@@ -43,7 +38,7 @@
   box-shadow: 0 0 0 3px rgb(34 197 94 / 18%);
 }
 
-.refresh-status [data-pending] svg {
+.refresh-button[data-pending] svg {
   animation: spin 0.8s linear infinite;
 }
 
@@ -91,7 +86,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.8rem 0.95rem;
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: var(--ring), var(--lift);
   background:
     linear-gradient(120deg, color-mix(in srgb, var(--tone) 12%, transparent), transparent 70%),
@@ -192,41 +187,20 @@
 }
 
 .city-card {
-  --tint: var(--glyph);
+  --pad-top: 0.875rem;
+  --pad-bottom: 0.8rem;
 
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 1rem;
   min-height: 8.5rem;
-  padding: 0.875rem 1rem 0.8rem 1.75rem;
+  padding: var(--pad-top) 1rem var(--pad-bottom) 1.75rem;
   overflow: hidden;
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--tint) 13%, transparent), transparent 60%),
-    var(--surface);
+  border-radius: 12px;
   transition: box-shadow 0.2s, scale 0.25s var(--spring), background-color 0.2s;
-}
-
-/* each card takes a wash from its weather */
-.city-card[data-tone='sun'] {
-  --tint: var(--wx-sun);
-}
-
-.city-card[data-tone='moon'] {
-  --tint: var(--wx-moon);
-}
-
-.city-card[data-tone='rain'] {
-  --tint: var(--wx-rain);
-}
-
-.city-card[data-tone='snow'] {
-  --tint: var(--wx-snow);
-}
-
-.city-card[data-tone='storm'] {
-  --tint: var(--wx-storm);
 }
 
 .city-card:hover {
@@ -235,12 +209,6 @@
 
 .city-card:has(.city-card-open:active) {
   scale: 0.985;
-}
-
-.city-card.is-night {
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--tint) 13%, transparent), transparent 60%),
-    linear-gradient(160deg, var(--night-wash), var(--surface) 70%);
 }
 
 .city-card.is-selected {
@@ -371,11 +339,12 @@
   box-shadow: 0 0 0 2px var(--surface);
 }
 
-/* the left rail: drag grip on top, menu below */
+/* the left rail: drag grip centred on the name, menu on the conditions
+   line, both in one column */
 .city-card-menu {
   position: absolute;
-  bottom: 0.45rem;
-  left: 0.2rem;
+  bottom: calc(var(--pad-bottom) + 0.625rem - 0.875rem);
+  left: 0.25rem;
   width: 1.25rem;
   height: 1.75rem;
   border-radius: 6px;
@@ -420,9 +389,12 @@
 
   /* compact rows: everything on two short lines */
   .city-card {
+    --pad-top: 0.7rem;
+    --pad-bottom: 0.7rem;
+
     gap: 0.5rem;
     min-height: 0;
-    padding: 0.7rem 0.75rem 0.7rem 1.5rem;
+    padding: var(--pad-top) 0.75rem var(--pad-bottom) 1.5rem;
   }
 
   .city-temp {
@@ -443,8 +415,8 @@
 /* ---------- Drag to reorder (ui-sdk createReorder) ---------- */
 .city-card-grip {
   position: absolute;
-  top: 0.55rem;
-  left: 0.2rem;
+  top: calc(var(--pad-top) + 0.664rem - 0.875rem);
+  left: 0.25rem;
   width: 1.25rem;
   height: 1.75rem;
   border-radius: 6px;

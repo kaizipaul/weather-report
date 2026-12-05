@@ -2,6 +2,12 @@
   position: sticky;
   top: 0;
   z-index: 10;
+  background: var(--bg);
+  transition: background-color 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out);
+}
+
+/* once content scrolls under it, it frosts over */
+.navigation[data-scrolled] {
   background: color-mix(in srgb, var(--bg) 80%, transparent);
   backdrop-filter: saturate(180%) blur(12px);
   box-shadow: 0 1px 0 var(--hairline);
@@ -14,7 +20,13 @@
   gap: 0.5rem;
   max-width: var(--content-width);
   margin: 0 auto;
-  padding: 0.5rem calc(var(--gutter) - 0.5rem);
+  padding: 0.5rem calc(var(--gutter) - 0.125rem) 0.5rem var(--gutter);
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
 }
 
 .brand {
@@ -26,8 +38,8 @@
   text-decoration: none;
 }
 
-/* bare dots in a tinted circle, like the sheet's close button */
-.more-button {
+/* icons in tinted circles, like the sheet's close button */
+.nav-round {
   width: 2rem;
   height: 2rem;
   margin: 0.125rem;
@@ -35,12 +47,12 @@
   color: var(--text-strong);
 }
 
-.more-button:hover,
+.nav-round:hover,
 .more-button[aria-expanded='true'] {
   background: var(--recess);
 }
 
-.more-button svg {
+.nav-round svg {
   width: 18px;
   height: 18px;
 }

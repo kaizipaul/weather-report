@@ -155,8 +155,8 @@
 }
 /* stylelint-enable no-descending-specificity */
 
-/* over the sky the header's frost goes untinted: the sky shows through,
-   and the header text keeps its halo */
+/* over the sky the header's frost takes only a breath of the glass tint
+   (a full one read as a dark band), and the header text keeps its halo */
 .has-sky .sheet-frost > i:nth-child(5) {
-  background: none;
+  background: color-mix(in srgb, var(--glass) 30%, transparent);
 }

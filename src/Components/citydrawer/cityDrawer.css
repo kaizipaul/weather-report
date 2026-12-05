@@ -122,12 +122,24 @@
   position: relative;
   flex: 1;
   min-height: 0;
+
+  /* not ui-sdk's boxed scroll area: no border (it drew a line across the
+     sheet), no rounded clip (it weakened the frost's blur on iOS) */
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
   margin-top: calc(-1 * var(--head));
   translate: 0 var(--lift);
 }
 
+.sheet-scroll > [data-slot='scroll-area-content'] {
+  padding: 0;
+}
+
 .sheet-scroll {
   height: 100%;
+  border-radius: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--head) var(--gutter) 2rem;
@@ -140,7 +152,7 @@
 /* The frosted edge: details scrolling up under the header blur away into
    it instead of meeting a hard line. Blur only, no tint, so it reads the
    same on the sheet's surface and on the bare sky at full screen.
-   It covers the header and runs 2.5rem below it. Five layers blur 1 → 16 px, each masked to its own band and overlapping
+   It covers the header and runs 3rem below it. Five layers blur 2 → 24 px, each masked to its own band and overlapping
    the next, so the blur deepens smoothly up to the header (a single
    blur faded with a mask just looks hazy). It grows with how far the
    content reaches above the view, so at rest it isn't there at all.
@@ -151,7 +163,7 @@
 
   position: absolute;
   inset: 0 0 auto;
-  height: min(var(--head) + 2.5rem, var(--scroll-area-overflow-y-start) * 2);
+  height: min(var(--head) + 3rem, var(--scroll-area-overflow-y-start) * 2);
   pointer-events: none;
 }
 
@@ -161,22 +173,22 @@
 }
 
 .sheet-frost > i:nth-child(1) {
-  backdrop-filter: blur(1px);
+  backdrop-filter: blur(2px);
   mask-image: linear-gradient(to top, transparent, #000 25%, #000 50%, transparent 75%);
 }
 
 .sheet-frost > i:nth-child(2) {
-  backdrop-filter: blur(2px);
+  backdrop-filter: blur(4px);
   mask-image: linear-gradient(to top, transparent 25%, #000 50%, #000 75%, transparent);
 }
 
 .sheet-frost > i:nth-child(3) {
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(8px);
   mask-image: linear-gradient(to top, transparent 50%, #000 75%, #000);
 }
 
 .sheet-frost > i:nth-child(4) {
-  backdrop-filter: blur(8px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.5);
   mask-image: linear-gradient(to top, transparent 62%, #000 80%);
 }
 
@@ -184,7 +196,7 @@
    sheet's surface so its title and buttons stay readable over content */
 .sheet-frost > i:nth-child(5) {
   background: color-mix(in srgb, var(--bg) 35%, transparent);
-  backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.8);
   mask-image: linear-gradient(to top, transparent 40%, #000 60%);
 }
 

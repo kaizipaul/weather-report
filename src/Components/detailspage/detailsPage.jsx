@@ -10,7 +10,6 @@ import VisibilityCard from './datacards/visibilityCard';
 import HumidityCard from './datacards/humidityCard';
 import UvCard from './datacards/uvCard';
 import Odometer from '../odometer/odometer';
-import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
 import DailyForecast from './dailyForecast';
 import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
@@ -50,12 +49,6 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
           <Odometer value={current.temperature} suffix="°" />
         </p>
         <p className="conditions">
-          <WeatherIcon
-            code={current.code}
-            isDay={current.isDay}
-            moonPhase={current.moonPhase}
-            size={22}
-          />
           {current.conditions}
         </p>
         <p className="hi-lo">

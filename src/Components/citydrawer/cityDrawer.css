@@ -61,11 +61,6 @@
   translate: 0 var(--lift);
 }
 
-/* at the top, a hairline separates the pinned header from the details */
-.sheet[data-expanded] .sheet-header {
-  box-shadow: 0 1px 0 var(--hairline);
-}
-
 .sheet-title {
   min-width: 0;
   opacity: calc(1 - var(--expand));
@@ -123,6 +118,10 @@
   overscroll-behavior: contain;
   padding: 0 var(--gutter) 2rem;
   translate: 0 var(--lift);
+
+  /* content fades out under the header instead of a hard cut (--edge
+     runs 0 → 1 over the first few pixels of scroll, see cityDrawer.jsx) */
+  mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--edge, 0) * 1.5rem));
 
   /* own layer, so the corners rounding off repaints only the sheet's
      background, not every card */

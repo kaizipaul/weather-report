@@ -81,8 +81,13 @@ const CLOUD_COMMON = /* glsl */`
     // climb from it, to 9 km in a storm
     // (and varies a lot from place to place: thin patches glow, thick
     // ones loom dark; that contrast is a storm's drama)
-    float deck = mix(0.5, 2.6, uDark * uDark) * mix(1.0, 0.15 + 1.7 * smoothstep(0.35, 0.95, wx.w), uDark);
-    float tower = mix(1.6, 8.2, uStorm);
+    // (fair weather: heaps a kilometre or so tall, the strongest cells
+    // building into congestus towers three or four km high, as on a hot
+    // afternoon)
+    float fair = (1.0 - uFlat) * (1.0 - uDark);
+    float deck = mix(0.5 + 0.7 * fair * (0.6 + 0.8 * wx.w), 2.6, uDark * uDark)
+               * mix(1.0, 0.15 + 1.7 * smoothstep(0.35, 0.95, wx.w), uDark);
+    float tower = mix(mix(1.6, 3.8, fair), 8.2, uStorm);
     // the base sags and lifts in heavy weather (rolls, ragged lows); a
     // stratus deck hangs lower, a few hundred metres up
     float base0 = BASE + ((wx.w - 0.5) * 1.2 + (wx.z - 0.5) * 0.6) * uDark
@@ -107,7 +112,8 @@ const CLOUD_COMMON = /* glsl */`
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
                 * smoothstep(ANVIL_HI, ANVIL_HI - 0.8, h);
     // towers narrow as they climb (more of the column is eroded away)
-    float taper = mix(1.0, 0.55, hf * wx.y);
+    // (and a heap is a dome: its sides draw in toward the top)
+    float taper = mix(1.0, 0.55, hf * wx.y) * mix(1.0, 1.0 - 0.55 * hf * hf, fair);
     float shapeAmt = max(profile * coverage * taper, anvil * 0.8);
     if (shapeAmt <= 0.001) return 0.0;
 

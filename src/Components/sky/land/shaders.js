@@ -773,7 +773,7 @@ export const LAND_SHADE = /* glsl */`
         float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
-        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills);
+        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.6 * uSavanna);
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
       }
       if (place > 0.01) {
@@ -910,7 +910,7 @@ export const LAND_SHADE = /* glsl */`
       float fpw = fp * max(-dir.y, 0.002) / level;       // km across a pixel
       // (loose over the plain, thick along the watercourses)
       float creek = smoothstep(0.62, 0.8, noise(vec2(dot(gp, fw) * 3.0, dot(gp, vec2(-fw.y, fw.x)) * 0.4) + 6.6));
-      float dens = (0.1 + 0.55 * creek) * uSavanna;
+      float dens = (0.16 + 0.6 * creek) * uSavanna;
       float cover = 0.0;
       vec3 tcol = vec3(0.0);
       for (int ky = -1; ky <= 1; ky++) {
@@ -924,7 +924,7 @@ export const LAND_SHADE = /* glsl */`
           if (hp > dens) continue;
           vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
-          float sz = 0.7 + 0.6 * landHash(id.x * 9.1 + id.y * 4.3);
+          float sz = 0.85 + 0.65 * landHash(id.x * 9.1 + id.y * 4.3);
           vec2 q = vec2(xq, yq) - id - jit * vec2(1.0, 0.6);
           float Ht = 0.8 * sz;
           float h = (q.y + 0.4) / Ht;
@@ -1287,8 +1287,10 @@ export const LAND_SHADE = /* glsl */`
       for (int j = 0; j < 4; j++) {
         if (j > ri) behind = max(behind, landTop(j, az));
       }
+      // (no land behind: the plain runs on past it to the horizon, its
+      // haze a shade off the far air's; the sky composite showed white)
       if (behind > tanEl) res = mix(res, inAir, seeThru);
-      else gSeeThru = seeThru;
+      else res = mix(res, inAir * 1.04 + col * T * 0.15, seeThru);
     }
     return res;
   }

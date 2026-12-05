@@ -14,8 +14,19 @@
   color-scheme: dark;
 
   --fs-pad: clamp(2rem, 4.4vmin, 5rem);
-  --fs-glass: rgb(255 255 255 / 14%);
-  --fs-glass-edge: rgb(255 255 255 / 26%);
+
+  /* Concentric corners: one radius for every panel; what sits inside a
+     panel curves with it, its radius less the inset that separates them. */
+  --fs-radius: clamp(1.75rem, 3.4vmin, 2.75rem);
+  --fs-inset: clamp(0.625rem, 1.2vmin, 1rem);
+  --fs-inner-radius: calc(var(--fs-radius) - var(--fs-inset));
+
+  /* Liquid Glass (glisse): a light tint over the sky, a little colour split at the rim */
+  --lg-glass: rgb(255 255 255 / 0.14);
+  --lg-foreground: #fff;
+  --lg-glass-dispersion: 0.6;
+  --lg-rim-shine: 0.8;
+  --lg-fill: var(--accent);
   --surface: rgb(255 255 255 / 12%);
   --surface-raised: rgb(255 255 255 / 18%);
   --recess: rgb(0 0 0 / 18%);
@@ -113,65 +124,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.fs-controls,
+.fs-pause {
+  transition: opacity 0.6s ease;
+}
+
 .fs-controls {
   display: flex;
   flex: none;
-  transition: opacity 0.6s ease;
   align-items: center;
   gap: 0.75rem;
 }
 
-.fs-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  height: 2.75rem;
-  padding: 0 1.125rem;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 18%);
-  backdrop-filter: blur(16px) saturate(1.4);
-  color: #fff;
-  font: inherit;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s, scale 0.2s var(--spring), opacity 0.6s ease;
-}
-
-.fs-button:hover {
-  background: rgb(255 255 255 / 28%);
-}
-
-.fs-button:active {
-  scale: 0.96;
-}
-
-.fs-button.is-round {
-  width: 2.75rem;
-  padding: 0;
-}
-
-.fs-button svg {
-  width: 18px;
-  height: 18px;
-}
-
-.fs-switcher {
-  width: auto;
-}
-
-.fs-switcher svg {
-  width: 14px;
-  height: 14px;
-}
-
 .fs-glass {
-  border: 1px solid var(--fs-glass-edge);
-  border-radius: clamp(1.25rem, 2.6vmin, 2rem);
-  background: var(--fs-glass);
-  backdrop-filter: blur(24px) saturate(1.5);
+  border-radius: var(--fs-radius);
 }
 
 .fs-icon {
@@ -263,7 +229,7 @@
   color: rgb(255 255 255 / 60%);
 }
 
-.fs[data-idle] :is(.fs-controls, .fs-progress .fs-button) {
+.fs[data-idle] :is(.fs-controls, .fs-pause) {
   opacity: 0;
   pointer-events: none;
 }
@@ -308,14 +274,18 @@
   text-shadow: none;
 }
 
-/* the details tiles, on glass */
-.fs-tiles > * {
+/* the details tiles, each on its own glass */
+.fs-tile {
+  display: flex;
   min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--fs-glass-edge);
-  background: var(--fs-glass);
+  border-radius: var(--fs-radius);
+}
+
+.fs-tile > .card {
+  flex: 1;
+  min-height: 0;
+  background: transparent;
   box-shadow: none;
-  backdrop-filter: blur(24px) saturate(1.5);
 }
 
 .fs-band {
@@ -365,7 +335,7 @@
   gap: 0.75rem;
   width: min(30vw, 34rem);
   max-height: calc(100% - var(--fs-pad) * 2.6 - var(--fs-pad) - clamp(5.5rem, 9vmin, 8rem));
-  padding: clamp(1rem, 2.2vmin, 2rem);
+  padding: var(--fs-inset);
   overflow: auto;
 }
 
@@ -385,7 +355,7 @@
   width: 100%;
   padding: clamp(0.6rem, 1.3vmin, 1.1rem) clamp(0.75rem, 1.5vmin, 1.25rem);
   border: 0;
-  border-radius: clamp(0.75rem, 1.5vmin, 1.25rem);
+  border-radius: var(--fs-inner-radius);
   background: transparent;
   color: rgb(255 255 255 / 80%);
   font: inherit;
@@ -418,14 +388,11 @@
 }
 
 .fs-progress {
-  position: absolute;
-  right: var(--fs-pad);
-  bottom: var(--fs-pad);
-  left: var(--fs-pad);
+  flex: 1;
   display: flex;
   align-items: center;
   gap: clamp(1rem, 2vmin, 2rem);
-  padding: 0.625rem 0.625rem 0.625rem clamp(1.25rem, 2.4vmin, 2rem);
+  padding: 1.1rem clamp(1.25rem, 2.4vmin, 2rem);
   border-radius: 999px;
 }
 
@@ -434,28 +401,39 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fs-bar {
-  position: relative;
-  flex: 1;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 22%);
+.fs-progress .fs-bar {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
 }
 
-.fs-bar span {
+/* the pause button sits beside the bar's glass, not on it */
+.fs-footer {
   position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: #fff;
-  transition: width 1s linear;
+  right: var(--fs-pad);
+  bottom: var(--fs-pad);
+  left: var(--fs-pad);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fs,
-  .fs-stage,
-  .fs-bar span {
+  .fs-stage {
     animation: none;
     transition: none;
   }
+}
+
+/* the list's heading lines up with the rows' text */
+.fs-list > .fs-label {
+  padding: 0.5rem clamp(0.75rem, 1.5vmin, 1.25rem) 0.25rem;
+}
+
+/* Studio's tiles carry small text: a darker tint keeps it readable, even
+   with the sun right behind them */
+.fs-tile,
+.fs-band {
+  --lg-glass: rgb(16 20 28 / 0.34);
 }

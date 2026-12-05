@@ -2,12 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
-import { Button } from '@ui-sdk/react/button';
 import {
-  Menu, MenuContent, MenuItem, MenuTrigger,
-} from '@ui-sdk/react/menu';
+  Button, Glass, Menu, Progress,
+} from 'glisse';
 import {
-  ChevronDown, Minimize, Pause, Play,
+  Check, ChevronsUpDown, Minimize, Pause, Play,
 } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
 import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
@@ -262,29 +261,30 @@ const FullScreen = ({
   const controls = (
     <div className="fs-controls">
       {!slideshow && cities.length > 1 && (
-        <Menu>
-          <MenuTrigger className="fs-button fs-switcher" aria-label={`Showing ${city.name}. Choose a city`}>
-            {city.name}
-            <ChevronDown aria-hidden="true" />
-          </MenuTrigger>
-          <MenuContent className="pop-menu" align="end">
-            {cities.map((c) => (
-              <MenuItem key={c.id} onClick={() => onPick(c)} className={c.id === city.id ? 'active' : ''}>
-                {c.name}
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
+        <Menu
+          aria-label="Choose a city"
+          icon={<ChevronsUpDown aria-hidden="true" />}
+          items={cities.map((c) => ({
+            label: c.name,
+            icon: c.id === city.id ? <Check aria-hidden="true" /> : undefined,
+            onSelect: () => onPick(c),
+          }))}
+        />
       )}
-      <Button className="fs-button is-round" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={onExit}>
-        <Minimize aria-hidden="true" />
-      </Button>
+      <Button
+        size="lg"
+        icon={<Minimize aria-hidden="true" />}
+        aria-label="Exit full screen"
+        title="Exit full screen (Esc)"
+        onClick={onExit}
+      />
     </div>
   );
 
   return createPortal(
     <div
       className={`fs is-${view}`}
+      data-theme="dark"
       role="dialog"
       aria-modal="true"
       aria-label={slideshow ? 'Slideshow of my locations' : `${city.name} full screen`}
@@ -302,10 +302,10 @@ const FullScreen = ({
           <>
             <Reading weather={weather} feels={details?.heatindex} />
             {details?.hourly?.length > 0 && (
-              <aside className="fs-glass fs-next">
-                <h2 className="fs-label">Next 6 hours</h2>
+              <Glass className="fs-glass fs-next" role="region" aria-labelledby="fs-next-label">
+                <h2 className="fs-label" id="fs-next-label">Next 6 hours</h2>
                 <HourColumns hours={details.hourly.slice(0, 6)} />
-              </aside>
+              </Glass>
             )}
           </>
         )}
@@ -315,28 +315,38 @@ const FullScreen = ({
             <Reading weather={weather} feels={details?.heatindex} compact />
             {details && (
               <div className="fs-tiles">
-                <WindSpeedCard
-                  speed={details.wind}
-                  gusts={details.gusts}
-                  degree={details.wind_deg}
-                  direction={details.wind_dir}
-                />
-                <SunCard
-                  sunrise={details.sunrise}
-                  sunset={details.sunset}
-                  localTime={details.localTime}
-                  sunUp={details.is_sun_up === 1}
-                />
-                <HumidityCard
-                  humidity={details.humidity}
-                  temperature={details.temperature}
-                  dewPoint={details.dewpoint}
-                />
-                {Number.isFinite(details.uv) && <UvCard uv={details.uv} peak={details.uvPeak} />}
+                <Glass variant="regular" className="fs-tile">
+                  <WindSpeedCard
+                    speed={details.wind}
+                    gusts={details.gusts}
+                    degree={details.wind_deg}
+                    direction={details.wind_dir}
+                  />
+                </Glass>
+                <Glass variant="regular" className="fs-tile">
+                  <SunCard
+                    sunrise={details.sunrise}
+                    sunset={details.sunset}
+                    localTime={details.localTime}
+                    sunUp={details.is_sun_up === 1}
+                  />
+                </Glass>
+                <Glass variant="regular" className="fs-tile">
+                  <HumidityCard
+                    humidity={details.humidity}
+                    temperature={details.temperature}
+                    dewPoint={details.dewpoint}
+                  />
+                </Glass>
+                {Number.isFinite(details.uv) && (
+                  <Glass variant="regular" className="fs-tile">
+                    <UvCard uv={details.uv} peak={details.uvPeak} />
+                  </Glass>
+                )}
               </div>
             )}
             {details && (
-              <section className="fs-glass fs-band" aria-label="Forecast">
+              <Glass variant="regular" className="fs-glass fs-band" role="region" aria-label="Forecast">
                 <div>
                   <h2 className="fs-label">Next 12 hours</h2>
                   <HourColumns hours={(details.hourly || []).slice(0, 12)} />
@@ -345,7 +355,7 @@ const FullScreen = ({
                   <h2 className="fs-label">7 days</h2>
                   <DayColumns days={(details.daily || []).slice(0, 7)} />
                 </div>
-              </section>
+              </Glass>
             )}
           </div>
         )}
@@ -353,7 +363,7 @@ const FullScreen = ({
         {view === 'show' && (
           <>
             <Reading weather={weather} feels={details?.heatindex} />
-            <nav className="fs-glass fs-list" aria-label="My Locations">
+            <Glass className="fs-glass fs-list" role="navigation" aria-label="My Locations">
               <h2 className="fs-label">My Locations</h2>
               <ul>
                 {cities.map((c) => {
@@ -375,23 +385,26 @@ const FullScreen = ({
                   );
                 })}
               </ul>
-            </nav>
+            </Glass>
             {cities.length > 1 && (
-              <footer className="fs-glass fs-progress">
-                <span className="fs-label">
-                  {paused ? `Paused · next ${next.name}` : `Next · ${next.name} in ${countdown}`}
-                </span>
-                <span className="fs-bar" aria-hidden="true">
-                  <span style={{ width: `${((every - left) / every) * 100}%` }} />
-                </span>
+              <div className="fs-footer">
+                <Glass className="fs-glass fs-progress">
+                  <span className="fs-label">
+                    {paused ? `Paused · next ${next.name}` : `Next · ${next.name} in ${countdown}`}
+                  </span>
+                  <Progress
+                    className="fs-bar"
+                    aria-label={`Time until ${next.name}`}
+                    value={(every - left) / every}
+                  />
+                </Glass>
                 <Button
-                  className="fs-button is-round"
+                  className="fs-pause"
+                  icon={paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
                   aria-label={paused ? 'Play slideshow' : 'Pause slideshow'}
                   onClick={() => setPaused((p) => !p)}
-                >
-                  {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-                </Button>
-              </footer>
+                />
+              </div>
             )}
           </>
         )}

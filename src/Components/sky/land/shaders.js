@@ -623,7 +623,15 @@ export const LAND_SHADE = /* glsl */`
       }
       if (place > 0.01) {
         float cs = 0.0028;                         // km between bushes
-        vec2 cq = gp / cs;
+        // (on open ground the bushes are seen side-on: a bush shows about
+        // as tall as it is wide, while the ground it stands on is squashed
+        // to a sliver. So lay them out across and along the view, the
+        // along-the-view axis shrunk as the ground flattens out, and each
+        // reads upright, not as a brick on the ground)
+        float sinT = max(-dir.y, 0.002) / level;
+        float k = face ? 1.0 : clamp(sinT * 2.5, 0.03, 1.0);
+        vec2 gv = face ? gp : vec2(dot(gp, across.xz), dot(gp, flatDir.xz) * k);
+        vec2 cq = gv / cs;
         vec2 id0 = floor(cq);
         float d = 9.0;
         vec2 fc = vec2(0.0);
@@ -646,7 +654,7 @@ export const LAND_SHADE = /* glsl */`
         // shows about as tall as it is wide, not squashed to its footprint,
         // so it holds its own further off than a pattern painted on the
         // ground would; between the pixel's width and its depth)
-        float fpB = face ? fp : sqrt(fp * fp * max(-dir.y, 0.002) / level);
+        float fpB = face ? fp : fp * sinT;
         float sharp = 1.0 - smoothstep(0.3, 1.0, fpB / cs);
         shrub = mix(place * 0.5, dome, sharp);
         shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
@@ -663,6 +671,9 @@ export const LAND_SHADE = /* glsl */`
         bush *= 0.85 + 0.3 * tone;
         // (lit on top, dark at the foot and in the gaps between twigs)
         bush *= mix(0.78, mix(0.5, 1.08, smoothstep(1.0, 0.35, d)) * (0.85 + 0.3 * rag), sharp);
+        // (side-on: its top, the far half, in the light; its foot, the
+        // near half, in its own shade)
+        if (!face) bush *= mix(1.0, 0.8 + 0.3 * smoothstep(-0.8, 0.6, fc.y), sharp);
         // flowers: gorse and broom yellow in spring, heather purple late
         // in a summer as it turns; specks on the tops close by, a tint
         // further off
@@ -683,7 +694,8 @@ export const LAND_SHADE = /* glsl */`
         // (a dome's normal, as the woods' crowns; on a face, about the
         // face's own)
         fc = clamp(fc, -1.0, 1.0);
-        vec3 bn = normalize(vec3(fc.x, 1.0, fc.y));
+        vec3 bn = face ? normalize(vec3(fc.x, 1.0, fc.y))
+                       : normalize(across * fc.x + up + flatDir * fc.y);
         n = normalize(mix(n, face ? normalize(n + bn - up) : bn, shrub * sharp * 0.5));
         gully *= 1.0 - shrub;
         dry *= 1.0 - 0.7 * shrub;

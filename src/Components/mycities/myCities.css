@@ -17,17 +17,72 @@
 }
 
 .refresh-status {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 0.4rem;
   margin-right: 0.375rem;
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
-@media (min-width: 640px) {
-  .refresh-status {
-    display: inline-flex;
-  }
+/* Phones: Add and Refresh as one pill, split by a hairline */
+.joined-pill {
+  display: flex;
+  align-items: stretch;
+  height: 2.75rem;
+  margin: -0.25rem 0 1rem;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--ring), var(--lift);
+}
+
+.joined-pill-part {
+  display: inline-flex;
+  flex: 1;
+  align-self: stretch;
+  height: auto;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s, scale 0.2s var(--spring);
+}
+
+.joined-pill-part svg {
+  width: 17px;
+  height: 17px;
+  color: var(--glyph);
+}
+
+.joined-pill-part:active {
+  background: var(--surface);
+  scale: 0.97;
+}
+
+.joined-pill-divider {
+  flex: none;
+  width: 1px;
+  margin: 0.7rem 0;
+  background: color-mix(in srgb, var(--text) 24%, transparent);
+}
+
+/* the ⋯ menu's shortcut hint */
+.menu-shortcut {
+  margin-left: auto;
+  padding: 0 0 0 1rem;
+  border: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--text-muted);
 }
 
 .live-dot {

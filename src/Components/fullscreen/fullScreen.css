@@ -1,0 +1,605 @@
+/* ---------- Full screen and slideshow (desktop) ----------
+   The sky scene fills the screen behind; the rest of the app steps aside.
+   Type is sized from the screen, so a wall display reads from across a room. */
+
+/* The validator's grammar rejects clamp() and min() in gap, padding, width
+   and border-radius, which every browser here supports. */
+/* stylelint-disable csstree/validator */
+:root[data-full-view] :is(.sidebar, .app-body) {
+  visibility: hidden;
+}
+
+.fs {
+  /* white glass on any sky, in either theme */
+  color-scheme: dark;
+
+  --fs-pad: clamp(2rem, 4.4vmin, 5rem);
+
+  /* Concentric corners: one radius for every panel; what sits inside a
+     panel curves with it, its radius less the inset that separates them. */
+  --fs-radius: clamp(1.75rem, 3.4vmin, 2.75rem);
+  --fs-inset: clamp(0.625rem, 1.2vmin, 1rem);
+  --fs-inner-radius: calc(var(--fs-radius) - var(--fs-inset));
+
+  /* Content keeps clear of the curve: a panel's padding follows its radius */
+  --fs-panel-pad: calc(var(--fs-radius) * 0.8);
+  --fs-panel-pad-x: calc(var(--fs-radius) * 1.1);
+
+  /* Liquid Glass (glisse): every panel is the same material as its buttons,
+     glisse's control glass, so surfaces and controls read as one piece */
+  --lg-glass: rgb(110 110 110 / 0.28);
+  --lg-foreground: #fff;
+  --lg-rim-shine: 0.3;
+
+  /* over the sky (marked as the backdrop) the panels are thick lenses.
+     These are the Balanced preset; Settings moves each one a step at a
+     time (the data-bend, data-frost… rules under Surfaces below) */
+  --lg-glass-depth: 0.45;
+  --lg-glass-bend: 1.7;
+  --lg-glass-dispersion: 1.4;
+  --lg-glass-zoom: 1.12;
+  --lg-blur: 1px;
+  --lg-fill: var(--accent);
+  --surface: rgb(255 255 255 / 12%);
+  --surface-raised: rgb(255 255 255 / 18%);
+  --recess: rgb(0 0 0 / 18%);
+  --text: #fff;
+  --text-strong: #fff;
+  --text-muted: rgb(255 255 255 / 72%);
+  --glyph: rgb(255 255 255 / 80%);
+  --hairline: rgb(255 255 255 / 16%);
+
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 22%);
+
+  /* a soft shade at the bottom and top, so white type holds on bright skies */
+  background: linear-gradient(180deg, rgb(0 0 0 / 22%), transparent 28% 60%, rgb(0 0 0 / 28%));
+  animation: fs-in 0.5s var(--ease-out);
+}
+
+@keyframes fs-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Dim after sunset: a veil over everything, the sky included */
+.fs::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease;
+}
+
+.fs[data-dim]::after {
+  opacity: 0.38;
+}
+
+/* Protect the screen: the whole stage drifts a few pixels now and then */
+.fs-stage {
+  position: absolute;
+  inset: 0;
+  padding: var(--fs-pad);
+  translate: var(--drift-x, 0) var(--drift-y, 0);
+  transition: translate 6s ease-in-out;
+}
+
+/* Hide controls when idle: buttons and the pointer fade until it moves */
+.fs[data-idle] {
+  cursor: none;
+}
+
+/* ---------- Shared pieces ---------- */
+.fs-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.fs-place {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.fs-region,
+.fs-label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.45vmin, 1.4rem);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--text-strong) 78%, transparent);
+}
+
+.fs-city {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.8vmin, 4rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.fs-when {
+  font-size: clamp(1.1rem, 2.2vmin, 2.2rem);
+  font-weight: 300;
+  color: rgb(255 255 255 / 86%);
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-controls,
+.fs-pause {
+  transition: opacity 0.6s ease;
+}
+
+.fs-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fs-glass,
+.fs-tile {
+  border-radius: var(--fs-radius);
+
+  /* the controls' hairline outside the rim and faint shade at its sides */
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 20%),
+    1.5px 0 0 -0.5px rgb(0 0 0 / 20%),
+    -1.5px 0 0 -0.5px rgb(0 0 0 / 20%);
+}
+
+.fs-icon {
+  flex: none;
+  width: clamp(26px, 3.4vmin, 56px);
+  height: clamp(26px, 3.4vmin, 56px);
+}
+
+/* the big reading */
+.fs-reading {
+  position: absolute;
+  bottom: var(--fs-pad);
+  left: calc(var(--fs-pad) - 0.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fs-reading p {
+  margin: 0;
+}
+
+.fs-temp {
+  font-size: clamp(8rem, 29vmin, 26rem);
+  font-weight: 200;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-conditions,
+.fs-hilo {
+  padding-left: 0.4em;
+}
+
+.fs-conditions {
+  font-size: clamp(1.5rem, 3.6vmin, 3.5rem);
+  font-weight: 500;
+}
+
+.fs-hilo {
+  font-size: clamp(1.1rem, 2.7vmin, 2.6rem);
+  color: rgb(255 255 255 / 86%);
+  white-space: pre;
+}
+
+/* hour and day columns */
+.fs-hours,
+.fs-days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.fs-hours li,
+.fs-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.5rem, 1.1vmin, 1rem);
+}
+
+.fs-hour-time {
+  font-family: var(--font-mono);
+  font-size: clamp(0.85rem, 1.65vmin, 1.5rem);
+  color: color-mix(in srgb, var(--text-strong) 80%, transparent);
+}
+
+.fs-hour-temp,
+.fs-day-temps {
+  font-size: clamp(1.15rem, 2.45vmin, 2.25rem);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-day-temps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  line-height: 1.1;
+}
+
+.fs-dim {
+  color: color-mix(in srgb, var(--text-strong) 60%, transparent);
+}
+
+.fs[data-idle] :is(.fs-controls, .fs-pause) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- A · Ambient ---------- */
+.fs-next {
+  position: absolute;
+  right: var(--fs-pad);
+  bottom: var(--fs-pad);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 2vmin, 1.75rem);
+  width: min(40vw, 46rem);
+  padding: var(--fs-panel-pad) var(--fs-panel-pad-x);
+}
+
+/* ---------- B · Studio ---------- */
+.fs-studio {
+  position: absolute;
+  inset: calc(var(--fs-pad) * 3.2) var(--fs-pad) var(--fs-pad);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1rem, 2.2vmin, 2rem);
+}
+
+.fs-studio .fs-reading {
+  position: static;
+  align-self: end;
+}
+
+.fs-studio .fs-temp {
+  font-size: clamp(7rem, 22vmin, 20rem);
+}
+
+.fs-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  min-height: 0;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 38%);
+}
+
+/* the details tiles, each on its own glass */
+.fs-tile {
+  --text-muted: rgb(255 255 255 / 86%);
+
+  display: flex;
+  min-height: 0;
+  border-radius: var(--fs-radius);
+}
+
+.fs-tile > .card,
+.has-sky .fs-tile > .card {
+  flex: 1;
+  min-height: 0;
+  padding: var(--fs-panel-pad) var(--fs-panel-pad-x);
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+
+  /* the glass already frosts: a second blur from the app's sky mode would
+     show as a tighter rounded square inside each corner */
+  backdrop-filter: none;
+}
+
+.fs-band {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 12fr) minmax(0, 7fr);
+  gap: clamp(1.5rem, 3vmin, 3rem);
+  padding: var(--fs-panel-pad) var(--fs-panel-pad-x);
+}
+
+.fs-band > div {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  min-width: 0;
+}
+
+.fs-band > div + div {
+  padding-left: clamp(1.5rem, 3vmin, 3rem);
+  border-left: 1px solid color-mix(in srgb, var(--text-strong) 18%, transparent);
+}
+
+/* large screens: the detail tiles grow with them */
+@media (min-width: 1800px) and (min-height: 1000px) {
+  .fs-tiles {
+    zoom: 1.3;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  .fs-tiles {
+    zoom: 1.7;
+  }
+}
+
+/* ---------- C · Slideshow ---------- */
+.fs.is-show .fs-reading {
+  bottom: calc(var(--fs-pad) + clamp(4.5rem, 8vmin, 7rem));
+}
+
+.fs-list {
+  position: absolute;
+  top: calc(var(--fs-pad) * 2.6);
+  right: var(--fs-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(30vw, 34rem);
+  max-height: calc(100% - var(--fs-pad) * 2.6 - var(--fs-pad) - clamp(5.5rem, 9vmin, 8rem));
+  padding: var(--fs-inset);
+  overflow: auto;
+}
+
+.fs-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fs-list-city {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: clamp(0.6rem, 1.3vmin, 1.1rem) clamp(0.75rem, 1.5vmin, 1.25rem);
+  border: 0;
+  border-radius: var(--fs-inner-radius);
+  background: transparent;
+  color: color-mix(in srgb, var(--text-strong) 80%, transparent);
+  font: inherit;
+  font-size: clamp(1.05rem, 2.2vmin, 2rem);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+.fs-list-city:hover {
+  background: color-mix(in srgb, var(--text-strong) 10%, transparent);
+}
+
+.fs-list-city.is-active {
+  background: color-mix(in srgb, var(--text-strong) 18%, transparent);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.fs-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-list-temp {
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-progress {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2vmin, 2rem);
+  padding: 1.1rem calc(var(--fs-radius) * 0.9);
+  border-radius: 999px;
+}
+
+.fs-progress .fs-label {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-progress .fs-bar {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
+}
+
+/* the pause button sits beside the bar's glass, not on it */
+.fs-footer {
+  position: absolute;
+  right: var(--fs-pad);
+  bottom: var(--fs-pad);
+  left: var(--fs-pad);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs,
+  .fs-stage {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* the list's heading lines up with the rows' text */
+.fs-list > .fs-label {
+  padding: 0.5rem clamp(0.75rem, 1.5vmin, 1.25rem) 0.25rem;
+}
+
+/* Studio's tiles: titles sized for a room, and every figure lines up on
+   the same left edge as the text around it */
+.fs-tile .stat-card-title {
+  gap: 0.5em;
+  margin-bottom: 0.6em;
+  font-size: clamp(0.875rem, 1.6vmin, 1.5rem);
+  letter-spacing: 0.08em;
+}
+
+.fs-tile .stat-card-title svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.fs-tile .wind-card > .tile-figure {
+  align-self: center;
+  height: 100%;
+  max-height: 10rem;
+  aspect-ratio: 1;
+}
+
+.fs-tile .compass-wrap,
+.fs-tile .compass {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+}
+
+/* on glass the dial is drawn, not painted: a ring and ticks, no grey disc */
+.fs-tile .compass-face {
+  fill: color-mix(in srgb, var(--text-strong) 6%, transparent);
+  stroke: color-mix(in srgb, var(--text-strong) 28%, transparent);
+}
+
+.fs-tile .arrow-tail {
+  fill: transparent;
+}
+
+/* the dial's middle says where the wind comes from; the text is sized to
+   the dial (cqi) and to how many characters the bearing has, so 292°WNW
+   still fits between the arrow's shafts */
+/* stylelint-disable unit-no-unknown -- cqi: container query units */
+.fs-tile .compass {
+  container-type: inline-size;
+}
+
+.fs-tile .compass-label.is-direction {
+  gap: 0.15em;
+  font-size: 7cqi;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fs-tile .compass-label.is-direction strong {
+  font-family: var(--font-mono);
+  font-size: min(15cqi, calc(58cqi / var(--chars, 4)));
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+/* stylelint-enable unit-no-unknown */
+
+/* ---------- Surfaces (Settings › Full screen surfaces) ----------
+   Liquid Glass steps, one setting each. Bend also deepens the bevel;
+   with bend off the root turns refraction off and the glass only frosts. */
+.fs[data-bend='min'] {
+  --lg-glass-bend: 1;
+  --lg-glass-depth: 0.3;
+}
+
+.fs[data-bend='max'] {
+  --lg-glass-bend: 2.2;
+  --lg-glass-depth: 0.6;
+}
+
+.fs[data-frost='off'] {
+  --lg-blur: 0;
+}
+
+.fs[data-frost='medium'] {
+  --lg-blur: 4px;
+}
+
+.fs[data-frost='max'] {
+  --lg-blur: 12px;
+}
+
+.fs[data-dispersion='off'] {
+  --lg-glass-dispersion: 0;
+}
+
+.fs[data-dispersion='min'] {
+  --lg-glass-dispersion: 0.6;
+}
+
+.fs[data-dispersion='max'] {
+  --lg-glass-dispersion: 2.2;
+}
+
+.fs[data-zoom='off'] {
+  --lg-glass-zoom: 1;
+}
+
+.fs[data-zoom='min'] {
+  --lg-glass-zoom: 1.04;
+}
+
+.fs[data-zoom='max'] {
+  --lg-glass-zoom: 1.25;
+}
+
+/* Frosted cards, and glass tinted to the theme, follow light and dark:
+   the panel takes the app's scheme and its tokens, so a light theme gets
+   light cards with dark type. Type on the sky itself stays white. */
+.fs[data-tint='theme'] .fs-surface {
+  --surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
+  --surface-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
+  --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
+  --text: light-dark(#3a3a3a, #ebebeb);
+  --text-strong: light-dark(#0a0a0a, #fff);
+  --text-muted: light-dark(rgb(58 58 58 / 72%), rgb(235 235 235 / 72%));
+  --glyph: light-dark(#868593, #9b9aa7);
+  --hairline: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
+  --lg-glass: light-dark(rgb(255 255 255 / 45%), rgb(24 24 27 / 50%));
+  --lg-foreground: var(--text-strong);
+
+  color: var(--text);
+  text-shadow: none;
+}
+
+/* the app's own frosted card, at full screen's radius */
+.fs[data-surface='frosted'] .fs-surface {
+  background: var(--surface);
+  box-shadow: var(--lift);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.fs[data-tint='theme'][data-scheme='light'] .fs-surface {
+  color-scheme: light;
+}
+
+.fs[data-tint='theme'][data-scheme='dark'] .fs-surface {
+  color-scheme: dark;
+}

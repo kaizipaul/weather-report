@@ -7,11 +7,13 @@ import { loadDetails } from './Components/detailspage/lazyDetails';
 const loaders = {
   search: () => import('./Components/searchbar/searchBar'),
   about: () => import('./Components/about/about'),
+  settings: () => import('./Components/settings/settings'),
   details: loadDetails,
 };
 
 export const Search = lazy(loaders.search);
 export const About = lazy(loaders.about);
+export const Settings = lazy(loaders.settings);
 
 // Once the first screen is up and the browser is idle, fetch the rest, so
 // opening a city or a page later doesn't wait on the network.

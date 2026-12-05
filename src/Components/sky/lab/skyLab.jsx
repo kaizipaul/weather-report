@@ -18,6 +18,7 @@ import {
 import {
   PRESETS, skyLab, useSkyLab,
 } from '../weatherState';
+import settings from '../../../lib/settings';
 import { skyFor } from '../skyParams';
 import useSkyWeather from '../useSkyWeather';
 import './skyLab.css';
@@ -110,12 +111,14 @@ const SkyLab = () => {
   const lab = useSkyLab();
   const city = useSkyWeather();
 
-  // ?lab=1 opens it; Shift+L toggles it (not while typing)
+  // ?lab=1 opens it; Shift+L toggles it (not while typing) when Sky lab is on in Settings
   React.useEffect(() => {
     if (new URLSearchParams(window.location.search).get('lab') === '1') skyLab.setOpen(true);
     const key = (e) => {
       const typing = e.target.closest?.('input:not([type=range]), textarea, [contenteditable]');
-      if (e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyL' && !typing) {
+      // the shortcut is on with the Labs setting; ?lab=1 always works
+      const enabled = settings.skyLab.get().value === 'on';
+      if (enabled && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyL' && !typing) {
         skyLab.setOpen(!skyLab.get().open);
       }
     };

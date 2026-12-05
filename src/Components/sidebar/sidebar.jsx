@@ -6,6 +6,8 @@ import {
   SegmentedControl, SegmentedControlIndicator, SegmentedControlItem,
 } from '@ui-sdk/react/segmented-control';
 import { Monitor, Moon, Sun } from 'lucide-react';
+import settings, { useFlag } from '../../lib/settings';
+import { skyLab } from '../sky/weatherState';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import './sidebar.css';
@@ -42,6 +44,7 @@ SavedCity.propTypes = {
 const Sidebar = () => {
   const cities = useSelector((state) => state.cities.items);
   const { value: scheme } = useColorScheme();
+  const labOn = useFlag(settings.skyLab);
   const navClass = ({ isActive }) => `rail-item${isActive ? ' is-active' : ''}`;
 
   return (
@@ -57,6 +60,14 @@ const Sidebar = () => {
           <li><NavLink to="/" end className={navClass}>My Locations</NavLink></li>
           <li><NavLink to="/search" className={navClass}>Search</NavLink></li>
           <li><NavLink to="/about" className={navClass}>About</NavLink></li>
+          <li><NavLink to="/settings" className={navClass}>Settings</NavLink></li>
+          {labOn && (
+            <li>
+              <button type="button" className="rail-item rail-button" onClick={() => skyLab.setOpen(true)}>
+                Sky lab
+              </button>
+            </li>
+          )}
         </ul>
       </nav>
 

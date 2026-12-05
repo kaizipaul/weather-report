@@ -18,7 +18,7 @@ const SNOW_VERTEX = /* glsl */`
   attribute vec2 aCorner;   // (-1..1, -1..1)
   attribute vec4 aSeed;     // x, y in 0..1, z depth 0..1, w size
   uniform float uTime, uShutter, uTanY, uAspect, uFocus;
-  uniform float uWindX, uWindZ, uDrift, uTurb;
+  uniform float uWindX, uWindZ, uDrift, uDriftZ, uTurb;
   uniform vec2 uRes;
   varying vec2 vUv;
   varying float vAlpha;
@@ -59,10 +59,18 @@ const SNOW_VERTEX = /* glsl */`
 
   void main() {
     // depth: near 0.3-2.5 m (out of focus), mid 2.5-10, far 10-40
-    float z;
-    if (aSeed.z < 0.03) z = mix(0.3, 2.5, aSeed.z / 0.03);
-    else if (aSeed.z < 0.45) z = mix(2.5, 10.0, (aSeed.z - 0.03) / 0.42);
-    else z = mix(10.0, 40.0, (aSeed.z - 0.45) / 0.55);
+    // (and the wind carries each flake toward us or away, through its
+    // layer, wrapping round: faded in and out at the layer's ends so none
+    // pops in. As the rain's, the wind's own: uDriftZ is how far it has
+    // carried the air away from us, m)
+    float z0, z1, b;
+    if (aSeed.z < 0.03) { z0 = 0.3; z1 = 2.5; b = aSeed.z / 0.03; }
+    else if (aSeed.z < 0.45) { z0 = 2.5; z1 = 10.0; b = (aSeed.z - 0.03) / 0.42; }
+    else { z0 = 10.0; z1 = 40.0; b = (aSeed.z - 0.45) / 0.55; }
+    float ride0 = 0.9 + 0.2 * fract(aSeed.y * 7.3);
+    b = fract(b + uDriftZ * ride0 / (z1 - z0));
+    float z = mix(z0, z1, b);
+    float ends = smoothstep(0.0, 0.08, b) * smoothstep(1.0, 0.92, b);
     float hh = z * uTanY * 1.25;
     float hw = hh * uAspect + z * 0.6;
     // 0.5-1.5 m/s: big wet aggregates fall faster than fine dry flakes
@@ -93,7 +101,7 @@ const SNOW_VERTEX = /* glsl */`
     // fine far flakes still read)
     vAlpha = sqrt(min(1.0, dTrue / d)) * mix(1.0, 0.55, smoothstep(0.0, 6.0, coc));
     // the far ones dissolve into the snowing air
-    vAlpha *= exp(-z / 28.0);
+    vAlpha *= exp(-z / 28.0) * ends;
     vSoft = smoothstep(1.0, 8.0, coc);
 
     // (the eye follows a flake: never smeared much past its own size; but
@@ -180,6 +188,7 @@ export default function createSnow() {
       uWindX: { value: -1 },
       uWindZ: { value: 0 },
       uDrift: { value: 0 },
+      uDriftZ: { value: 0 },
       uTurb: { value: 0.5 },
       // (a fast shutter: flakes read as flakes, barely smeared)
       uShutter: { value: 1 / 150 },

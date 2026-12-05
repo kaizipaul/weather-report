@@ -1091,6 +1091,7 @@ export default function createSky(canvas, {
   // carried the air sideways
   let wind = null;
   let drift = 0;
+  let driftZ = 0;
   // how readily the glass fogs (glassFog.js), null for a guess
   let fogOnGlass = null;
   // how far frost has grown on it (glassFrost.js), eased; and its target
@@ -1317,6 +1318,8 @@ export default function createSky(canvas, {
       f.uWindX.value = r.uWindX.value;
       f.uWindZ.value = r.uWindZ.value;
       f.uDrift.value = r.uDrift.value;
+      // (toward us or away: a still frame as if it had always blown)
+      f.uDriftZ.value = still ? r.uWindZ.value * clock : driftZ;
       // (the air churns harder the stronger it blows)
       f.uTurb.value = 0.35 + Math.min(1.2, Math.abs(r.uWindX.value) * 0.12);
       f.tSky.value = r.tSky.value;
@@ -1536,6 +1539,7 @@ export default function createSky(canvas, {
     last = ms;
     clock += dt;
     drift += rain.uniforms.uWindX.value * dt;
+    driftZ += rain.uniforms.uWindZ.value * dt;
     skyAge += dt;
     toneAge += dt;
     const ease = 1 - Math.exp(-dt * easeRate);

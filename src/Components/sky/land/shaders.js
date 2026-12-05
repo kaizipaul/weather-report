@@ -622,7 +622,9 @@ export const LAND_SHADE = /* glsl */`
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
       }
       if (place > 0.01) {
-        float cs = 0.0028;                         // km between bushes
+        // km between bushes (out on the open ground, hawthorns and
+        // elders, bigger and further apart than the hill scrub)
+        float cs = face ? 0.0028 : 0.007;
         // (on open ground the bushes are seen side-on: a bush shows about
         // as tall as it is wide, while the ground it stands on is squashed
         // to a sliver. So lay them out across and along the view, the

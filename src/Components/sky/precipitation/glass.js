@@ -229,13 +229,19 @@ const FRAGMENT = /* glsl */`
                           + wy * vec2(0.0, uv.y < 0.5 ? 1.0 : -1.0) + 1e-5);
     return vec3(inward, -K * log(wx + wy + 1e-30));
   }
+  // (1 at 0, falling to 0 by b: smoothstep with its edges in order)
+  float under(float a, float b, float x) { return 1.0 - smoothstep(a, b, x); }
   // one size of feathers: in cells "cell" reference units across, each
   // a straight spine pointing in from the frame (leaning a little its own
-  // way) with barbs off both sides at 60°, shorter toward its tip
-  float feathers(vec2 p, float cell, float seed) {
+  // way) with barbs off both sides at 60°, shorter toward its tip.
+  // Returns x: the crisp ice (spines and barbs, about a pixel or two),
+  // y: the frost round them (a soft halo along the spine and the barbed
+  // fuzz either side; what the mist gathers into), z: how far along the
+  // feather (0 its root, 1 its tip) at the crispest hit.
+  vec3 feathers(vec2 p, float cell, float seed) {
     vec2 g = p / cell;
     vec2 id = floor(g);
-    float best = 0.0;
+    vec3 best = vec3(0.0, 0.0, 1.0);
     float w = 1.0 / REF_PX;                 // a hairline: one CSS pixel
     for (int j = -1; j <= 1; j++)
     for (int i = -1; i <= 1; i++) {
@@ -250,57 +256,79 @@ const FRAGMENT = /* glsl */`
       float across = dot(rel, vec2(-d.y, d.x));
       float len = cell * mix(0.7, 1.7, h.x * h.x);
       float t = along / len;
-      if (t < -0.05 || t > 1.05) continue;
-      float inSpan = smoothstep(-0.05, 0.02, t) * smoothstep(1.05, 0.95, t);
+      if (t < -0.08 || t > 1.1) continue;
+      float inSpan = smoothstep(-0.08, 0.02, t) * under(0.95, 1.1, t);
+      float ab = abs(across);
       // (thick at the root, tapering to a hair at the tip, and fainter)
       float sw = w * mix(0.8 + cell * 14.0, 0.6, clamp(t, 0.0, 1.0));
-      float spine = smoothstep(sw * 1.3, sw * 0.3, abs(across)) * inSpan * mix(1.0, 0.55, t);
-      // barbs: lines at 60° to the spine, sweeping forward
-      float reach = len * 0.24 * (1.0 - t) * (0.7 + 0.3 * h.y);
-      float ab = abs(across);
-      // (each its own: some densely barbed, some sparse, some bare needles)
+      float spine = under(sw * 0.3, sw * 1.3, ab) * inSpan * mix(1.0, 0.55, t);
+      // barbs: lines at 60° to the spine, sweeping forward, fine and
+      // fading toward their tips: a fuzz along the spine
+      float reach = len * 0.24 * (1.0 - clamp(t, 0.0, 1.0)) * (0.7 + 0.3 * h.y);
       float sp = cell * mix(0.035, 0.09, fract(h.y * 7.3));
       float k = (along - ab * 0.577) / sp;
-      // (fine, fading out toward their tips: a fuzz along the spine)
-      float barb = smoothstep(w * 1.1, w * 0.2, abs(fract(k) - 0.5) * sp * 0.866)
-                 * smoothstep(reach, reach * 0.2, ab) * smoothstep(0.0, 0.02, t) * step(t, 1.0);
-      best = max(best, max(spine, barb * 0.6 * step(0.3, h.y)));
+      float fuzz = under(reach * 0.2, reach + 1e-4, ab) * smoothstep(0.0, 0.02, t) * step(t, 1.0);
+      float barb = under(w * 0.2, w * 1.1, abs(fract(k) - 0.5) * sp * 0.866) * fuzz
+                 * step(0.3, h.y);
+      float core = max(spine, barb * 0.6);
+      // the frost the feather grows in: a halo a few spine-widths round
+      // the spine, and the barbed fuzz either side, half as dense
+      // (the fuzz is no solid wedge: a patchy fur of tiny crystals)
+      float fur = noise(p * 230.0 + seed) * noise(p * 61.0 + seed * 1.7);
+      float halo = (exp(-ab / (cell * 0.035)) * 0.55 + fuzz * fur * 0.7) * inSpan * mix(1.0, 0.4, t);
+      if (core > best.x) best.z = clamp(t, 0.0, 1.0);
+      best.x = max(best.x, core);
+      best.y = max(best.y, halo);
     }
     return best;
   }
-  // ---- frost: ice feathers grown in from the frame ----
+  // ---- frost: misty ice with feathers growing out of it ----
   // Frost starts where the glass is coldest, at the frame, and grows in
   // from the edges and most of all the corners; how far it reaches
-  // follows uFrost. It grows as fern frost does: straight spines pointing
-  // in toward the warmer middle, barbs off them at 60° (ice's hexagonal
-  // habit), over a fine granular glaze; big feathers near the frame,
-  // smaller ones further in. Its edge is ragged. Near the sun it is thin
-  // and pulled back: the light warms the glass there.
-  // Returns x: how much of the pixel is frosted, y: its crystals (0..1).
-  vec2 frostAt(vec2 p, vec2 uv) {
+  // follows uFrost. One density field, not lines laid on a haze: each
+  // feather (fern frost: a straight spine pointing in toward the warmer
+  // middle, barbs at 60°, ice's hexagonal habit) brings a halo of frost,
+  // and the mist is that frost: thick along the feathers, thinner between
+  // them, and its growing edge pushed out along them, so the glaze ends in
+  // feather shapes. The crisp ice shows where the mist is thin enough to
+  // see it: sunk into the white crust by the frame, crisp in the middle
+  // band, and eroded into mist toward its tips at the front (dissolved
+  // against noise, so a tip frays rather than ends). Near the sun it is
+  // thin and pulled back: the light warms the glass there.
+  // Returns x: the frost's density (0..1), y: its crisp ice (0..1), z: the
+  // growth (0 at the front, 1 deep in the crust).
+  vec3 frostAt(vec2 p, vec2 uv) {
     float e = frame(uv).z;
     float toSun = length((uv - uSunUv) * vec2(uAspect, 1.0));
     float reach = mix(0.03, 0.42, uFrost) * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
-    float front = e - reach + (noise(p * 2.2) - 0.5) * 0.8 * reach
-                + (noise(p * 9.0) - 0.5) * 0.25 * reach;
-    float cover = smoothstep(0.02, -0.04, front);
-    // (the feathers reach out past the glaze)
-    float tips = smoothstep(0.07, -0.01, front);
-    if (tips <= 0.0) return vec2(0.0);
-    // (thick toward the frame, thinning to a glaze at its edge)
-    float body = clamp(-front / max(reach, 1e-3) * 1.6 + 0.2, 0.0, 1.0);
-    float big = feathers(p, 0.11, 3.0);
-    float small = feathers(p + 0.37, 0.045, 17.0);
-    float tiny = feathers(p + 0.71, 0.02, 29.0);
-    float crystals = max(max(big * smoothstep(0.1, 0.5, body), small * 0.8),
-                         tiny * 0.3 * smoothstep(0.5, 1.0, body));
-    // a fine grain: the ice's own texture between the feathers
+    reach = max(reach, 1e-3);
+    float rough = (noise(p * 2.2) - 0.5) * 0.8 + (noise(p * 9.0) - 0.5) * 0.25;
+    float front0 = (e - reach) / reach + rough;     // in reaches: < 0 inside
+    if (front0 > 0.9) return vec3(0.0);
+    vec3 big = feathers(p, 0.11, 3.0);
+    vec3 small = feathers(p + 0.37, 0.045, 17.0);
+    vec3 tiny = feathers(p + 0.71, 0.02, 29.0);
+    // (the frost's own field: the feathers' halos, big ones dominant)
+    float halo = clamp(max(big.y, small.y * 0.8) + tiny.y * 0.25, 0.0, 1.0);
+    // the edge, pushed out along the feathers: the glaze ends in them
+    float front = front0 - halo * 0.4;
+    float grow = clamp(-front * 1.4 + 0.25, 0.0, 1.0);
+    float cover = under(-0.12, 0.08, front);
+    // the mist: a thin glaze everywhere it has reached, gathered along the
+    // feathers, thickening into a crust toward the frame; and a fine grain
     float grain = noise(p * 420.0) * 0.5 + noise(p * 130.0) * 0.5;
-    // (near the frame a dense white crust, its grain showing)
-    float crust = smoothstep(0.55, 1.0, body) * (0.7 + 0.6 * grain);
-    return vec2(max(cover * mix(0.3, 0.8, body) * (0.85 + 0.3 * grain) + crust * 0.25 * cover,
-                    crystals * tips * 0.6),
-                crystals * tips);
+    float mist = cover * (0.18 + 0.5 * grow) * mix(0.55, 1.2, halo) * (0.85 + 0.3 * grain);
+    mist += cover * smoothstep(0.65, 1.0, grow) * 0.2 * (0.7 + 0.6 * grain);
+    // the crisp ice, eroded into the mist near the front (frayed by
+    // noise) and sunk into the crust by the frame
+    float fray = noise(p * 60.0) - 0.5;
+    float showBig = smoothstep(0.08, 0.35, grow + fray * 0.25 - big.z * 0.25);
+    float showSmall = smoothstep(0.02, 0.3, grow + fray * 0.25 - small.z * 0.2);
+    float crisp = max(big.x * showBig, small.x * showSmall * 0.8);
+    crisp = max(crisp, tiny.x * 0.3 * smoothstep(0.5, 0.9, grow));
+    crisp *= under(0.75, 1.0, grow) * 0.55 + 0.45;
+    // (the feathers reach only a little past the glaze they grow in)
+    return vec3(clamp(mist, 0.0, 1.0), crisp * under(-0.1, 0.12, front0 - halo * 0.35), grow);
   }
 
   void main() {
@@ -436,24 +464,42 @@ const FRAGMENT = /* glsl */`
     vec3 col = fogCol * veil + dropCol * a * (1.0 - veil);
     float alpha = 1.0 - (1.0 - veil) * (1.0 - a);
 
-    // ---- frost, on the glass in front of it all: ice scatters the light
-    // through it, a pale glaze over the softened world with its crystals
-    // brighter still, glowing warm round the sun and with the city's
-    // lights blurred through it at night; kept light over the page's text
+    // ---- frost, on the glass in front of it all. Ice scatters the light
+    // through it: the mist a pale veil over the softened world, milkier
+    // the denser it is; the crisp ice brighter, most where the mist round
+    // it is thin. Lit as relief: its density rises toward the light (the
+    // sun, or the sky above) and falls away from it, so a feather reads as
+    // a ridge of ice standing in the frost, not a line drawn over it.
+    // Glowing warm round the sun; the city's lights blurred through it at
+    // night; kept light over the page's text.
     if (uFrost > 0.005) {
-      vec2 fr = frostAt(p, vUv);
-      float fa = fr.x * (0.42 + 0.45 * fr.y) * (1.0 - 0.45 * ui);
+      vec3 fr = frostAt(p, vUv);
+      float dense = fr.x;
+      float crisp = fr.y;
+      float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.45 * ui);
       if (fa > 0.002) {
         vec3 skyHi = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
-        vec3 ice = mix(soft, vec3(l) * 1.12 + skyHi * 0.28 + 0.012, 0.7);
+        vec3 milky = vec3(l) * 1.12 + skyHi * 0.28 + 0.012;
+        vec3 ice = mix(soft, milky, smoothstep(0.0, 0.7, dense) * 0.8 + 0.15);
         ice = mix(ice, ice * vec3(0.86, 0.94, 1.1) + 0.004, uNight * 0.7);
-        ice += (max(skyHi, soft) * 0.55 + 0.02) * fr.y;
+        // relief: the slope of the ice toward the light
+        float hgt = dense + crisp * 0.6;
+        vec2 slope = vec2(dFdx(hgt), dFdy(hgt));
+        vec2 toLight = uSunGlow > 0.05
+          ? normalize((uSunUv - vUv) * vec2(uAspect, 1.0) + vec2(0.0, 1e-4))
+          : vec2(-0.35, 0.94);
+        float relief = clamp(dot(slope, toLight) * 6.0, -1.0, 1.0);
+        vec3 lit = max(skyHi, soft) * 0.55 + 0.02;
+        ice += lit * relief * 0.18 * (0.4 + 0.6 * dense);
+        // (the crisp ice, brighter where the mist round it is thin)
+        ice += lit * crisp * mix(0.8, 0.35, dense);
         float toSun = length((vUv - uSunUv) * vec2(uAspect, 1.0));
-        ice += vec3(1.0, 0.82, 0.6) * uSunGlow * exp(-toSun * 3.0) * (0.35 + 0.65 * fr.y) * 0.5;
-        if (uNight > 0.01) ice += cityLights(vUv, 1.0) * uNight * (0.25 + 0.4 * fr.y);
-        // (the odd facet catching the light: a glint)
+        ice += vec3(1.0, 0.82, 0.6) * uSunGlow * exp(-toSun * 3.0) * (0.3 * dense + 0.6 * crisp) * 0.6;
+        if (uNight > 0.01) ice += cityLights(vUv, 1.0) * uNight * (0.25 * dense + 0.35 * crisp);
+        // (the odd facet catching the light: a glint, on the crisp ice)
         vec3 h = hash32(floor(p * REF_PX / 3.0));
-        ice += step(0.993, h.x) * fr.y * (0.3 + 0.4 * h.y) * (0.4 + uSunGlow);
+        ice += step(0.993, h.x) * crisp * (0.3 + 0.4 * h.y) * (0.4 + uSunGlow);
+        ice = max(ice, vec3(0.0));
         col = ice * fa + col * (1.0 - fa);
         alpha = fa + alpha * (1.0 - fa);
       }

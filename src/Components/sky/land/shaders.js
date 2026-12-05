@@ -99,6 +99,21 @@ export const LAND_COMMON = /* glsl */`
     float gk = landHash(gid * 3.7 + float(i) * 19.1 + uLandSeed);
     float gate = abs(gc - gid - 0.25 - 0.5 * gk) * 0.15;
     hedge *= gk < 0.75 ? smoothstep(0.003, 0.0045, gate) : 1.0;
+    // (and by half the gates a tree, left standing at the field's corner:
+    // mostly a round one, now and then a cypress)
+    float gt = landHash(gid * 5.3 + float(i) * 7.7 + uLandSeed + 0.5);
+    if (hedge > 0.0 && gk < 0.75 && gt < 0.5) {
+      float gx = (gid + 0.25 + 0.5 * gk) * 0.15 + (gt < 0.25 ? -0.008 : 0.008);
+      float cyp = step(0.4, fract(gt * 7.0));
+      float r = mix(0.011, 0.0028, cyp);
+      float tall = mix(0.013, 0.02, cyp);
+      float u = (x - gx) / r;
+      if (abs(u) < 1.0) {
+        float h = cyp > 0.5 ? tall * pow(1.0 - abs(u), 0.8)
+                            : tall * pow(1.0 - u * u, 0.6) * (0.88 + 0.12 * landNoise(u * 4.0 + gt * 20.0));
+        if (h > best.x) best = vec4(h, u, cyp, gt);
+      }
+    }
     if (hedge > 0.0) {
       float hh = hedge * (0.0035 + 0.0025 * landNoise(x * 140.0 + float(i) * 3.0))
                * (0.85 + 0.15 * landNoise(x * 600.0));

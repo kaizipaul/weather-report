@@ -247,11 +247,25 @@ const SKY_FRAGMENT = /* glsl */`
         // (the skyline's edge, antialiased: how far under the crest this
         // pixel's centre lies, in pixels; against a further row behind it,
         // left hard, as both are land)
+        // (measured square to the outline, not straight down: a tree's
+        // steep sides are edges too, which straight down they never were)
         float cover = 1.0;
         if (lh.x < 3.5) {
-          float under = lh.z / landLayer(int(lh.x)).x / pix;
-          if (under < 1.0 && landHit(normalize(dir + uCamUp * pix)).x < 0.0)
-            cover = smoothstep(0.0, 1.0, under);
+          int ri = int(lh.x);
+          float under = lh.z / landLayer(ri).x / pix;
+          if (under < 3.0) {
+            float az = landAz(dir);
+            float slope = (landTop(ri, az + pix) - landTop(ri, az - pix)) / (2.0 * pix);
+            under /= sqrt(1.0 + slope * slope);
+            if (under < 1.0) {
+              // (only against the sky: the edge is left hard against a row
+              // of land behind)
+              vec3 side = -uCamRight * pix * sign(slope);   // (outward: downhill)
+              if (landHit(normalize(dir + uCamUp * pix)).x < 0.0
+                  || landHit(normalize(dir + side)).x < 0.0)
+                cover = smoothstep(0.0, 1.0, under);
+            }
+          }
         }
         landA = uLand * cover;
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
@@ -453,6 +467,29 @@ const SKY_FRAGMENT = /* glsl */`
     // clouds onto the hills, in steps the size of a texel.
     vec2 clUv = uv;
     vec2 clCell = floor(uv / clTexel);
+    // (smoothly, where it can: the four texels bilinear filtering would
+    // blend, each only if it lies on this pixel's side of the skyline (all
+    // sky, or all this pixel's row of land), weighted as bilinear and the
+    // rest renormalised: no stairs, nothing across the edge. Only where
+    // none qualifies is a texel taken whole, as below)
+    float jointW = 0.0;
+    vec4 jointCl = vec4(0.0), jointSky = vec4(0.0);
+    float jointSkyW = 0.0;
+    if (uLand > 0.0 && dir.y > -0.05) {
+      vec2 fq = uv / clTexel - 0.5;
+      vec2 b = floor(fq);
+      vec2 w = fq - b;
+      for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
+        vec2 c = (b + o + 0.5) * clTexel;
+        float wt = mix(1.0 - w.x, w.x, o.x) * mix(1.0 - w.y, w.y, o.y) + 1e-4;
+        // (a texel is land if its top edge is, as the march has it)
+        float r = rowAt(c + vec2(0.0, 0.5) * clTexel);
+        vec4 tx = texture2D(tClouds, c);
+        if (r < 0.0) { jointSky += tx * wt; jointSkyW += wt; }
+        else if (landA > 0.0 && r == gLandRow) { jointCl += tx * wt; jointW += wt; }
+      }
+    }
     // (a pixel on the skyline's antialiased edge is partly sky: it reads
     // both sides, by how much of it is land)
     vec2 skyUv = uv;
@@ -498,6 +535,13 @@ const SKY_FRAGMENT = /* glsl */`
     // then blended; blending first let the clear sky behind the clouds
     // through, a pale line along the crests)
     vec4 clSky = edgeSky > 0.0 ? texture2D(tClouds, skyUv) : cl;
+    if (seaRefl == 1.0) {
+      if (landA > 0.0 && jointW > 0.0) cl = jointCl / jointW;
+      if (jointSkyW > 0.0) {
+        if (landA == 0.0) cl = jointSky / jointSkyW;
+        if (edgeSky > 0.0) clSky = jointSky / jointSkyW;
+      }
+    }
     if (seaRefl != 1.0) {
       cl.rgb *= seaRefl;
       cl.a = 1.0 - (1.0 - cl.a) * seaRefl;

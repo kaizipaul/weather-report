@@ -87,6 +87,16 @@ export const LAND_COMMON = /* glsl */`
                                 * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
       if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
     }
+    // hedgerows on a plain's farmland: a low, lumpy line of bushes 3-6 m
+    // tall running along the rise for a few hundred metres, the trees
+    // standing out of it
+    float hedge = smoothstep(0.56, 0.6, landNoise(x * 3.1 + float(i) * 5.7 + uLandSeed * 2.0))
+                * (1.0 - uHills);
+    if (hedge > 0.0) {
+      float hh = hedge * (0.0035 + 0.0025 * landNoise(x * 140.0 + float(i) * 3.0))
+               * (0.85 + 0.15 * landNoise(x * 600.0));
+      if (hh > best.x) best = vec4(hh, (landNoise(x * 260.0) - 0.5) * 1.4, 0.0, landNoise(x * 37.0));
+    }
     return best;
   }
   // the land itself, without its trees

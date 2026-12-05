@@ -178,6 +178,9 @@ export const LAND_SHADE = /* glsl */`
   // the snow lying on the land (land/snowCover.js): cover, fresh snow on
   // the trees, a thaw
   uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep, uSnowMost, uSnowCold;
+  // moonlit snow: 0 silver-grey (as the eye sees it), 1 a faint cold blue
+  // (as a night photograph does)
+  uniform float uMoonBlue;
   uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -741,7 +744,8 @@ export const LAND_SHADE = /* glsl */`
     // snow by moonlight: silver-grey, as the eye sees it at night (too dim
     // for colour), not the blue a long exposure would show
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(col, vec3(lum) * vec3(0.98, 0.99, 1.01), snowAmt * moonlit * 0.85);
+    vec3 moonSnow = vec3(lum) * mix(vec3(0.98, 0.99, 1.01), vec3(0.86, 0.95, 1.16), uMoonBlue);
+    col = mix(col, moonSnow, snowAmt * moonlit * 0.85);
     // a low sun behind a ridge: the light scatters through the grass and
     // the thin air along its crest, a bright rim a few pixels deep, widest
     // and hottest nearest the sun

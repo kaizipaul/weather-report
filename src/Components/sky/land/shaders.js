@@ -87,6 +87,18 @@ export const LAND_COMMON = /* glsl */`
                                 * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
       if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
     }
+    // (on the hills, a wooded crest is one canopy, not a row of domes: the
+    // crowns run together into a roof a few metres under their tops, with
+    // only a little unevenness left above it, tapering at the wood's ends)
+    if (uHills > 0.01) {
+      float g = smoothstep(0.25, 0.75, landGrove(i, az));
+      float roof = g * 0.0058 * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
+                 * (0.9 + 0.1 * landNoise(x * 160.0)) * uHills;
+      // (the crowns above it only show their tops, softened)
+      float lump = best.x > roof ? roof + (best.x - roof) * 0.45 : roof;
+      if (lump > 0.0) best = vec4(lump, best.x > roof ? best.y : (landNoise(x * 220.0) - 0.5) * 1.4,
+                                  best.z, best.x > roof ? best.w : 0.37);
+    }
     // hedgerows on a plain's farmland: a low, lumpy line of bushes 3-6 m
     // tall running along the rise for a few hundred metres, the trees
     // standing out of it
@@ -594,7 +606,10 @@ export const LAND_SHADE = /* glsl */`
       if (onHill > 0.01) {
         float fringe = smoothstep(0.36, 0.48, layW) * (1.0 - wood);
         float heath = smoothstep(0.56, 0.74, noise(gp * 2.2 + 31.0)) * (0.4 + 0.6 * dry);
-        place = max(fringe, heath * 0.85) * (1.0 - 0.6 * rock) * onHill;
+        // (scrub grows in clumps, a few tens of metres across, with open
+        // grass between: not an even scatter)
+        float clump = smoothstep(0.42, 0.62, noise(gp * 11.0 + 3.7));
+        place = max(fringe * mix(0.55, 1.0, clump), heath * 0.95 * clump) * (1.0 - 0.6 * rock) * onHill;
       } else if (!face || uHills < 0.5) {
         // (the plots' own grid: a margin where two meet, broken by gates
         // and gaps)
@@ -603,7 +618,7 @@ export const LAND_SHADE = /* glsl */`
         float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
-        float lone = smoothstep(0.72, 0.86, noise(gp * 14.0 + 5.0)) * 0.6;
+        float lone = smoothstep(0.66, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills);
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
       }
       if (place > 0.01) {
@@ -627,7 +642,12 @@ export const LAND_SHADE = /* glsl */`
         float rag = noise(gp * 2200.0 + tone * 50.0);
         float dome = smoothstep(1.0, 0.72, d + (rag - 0.5) * 0.35);
         // (close by each bush; where a pixel spans several, their share)
-        float sharp = 1.0 - smoothstep(0.3, 1.0, fp / cs);
+        // (a bush stands up off the ground: seen across flat ground it
+        // shows about as tall as it is wide, not squashed to its footprint,
+        // so it holds its own further off than a pattern painted on the
+        // ground would; between the pixel's width and its depth)
+        float fpB = face ? fp : sqrt(fp * fp * max(-dir.y, 0.002) / level);
+        float sharp = 1.0 - smoothstep(0.3, 1.0, fpB / cs);
         shrub = mix(place * 0.5, dome, sharp);
         shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
         // the kinds, by patch (a patch is one kind, as scrub grows)

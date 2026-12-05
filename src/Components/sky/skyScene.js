@@ -649,7 +649,7 @@ export default function createSky(canvas, {
   // the Moon's colour and elevation maps (NASA LRO), loaded after first paint
   const moonMaps = physical ? (() => {
     const loader = new TextureLoader();
-    const base = `${process.env.PUBLIC_URL || ''}/sky`;
+    const base = `${import.meta.env.BASE_URL}sky`;
     // eslint-disable-next-line no-use-before-define
     const redraw = () => { if (!frame) render(); };
     const color = loader.load(`${base}/moon.jpg`, redraw);

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   fromWmo, parseOpenMeteoDaily, mergeDaily, getOpenMeteoDaily,
 } from './openMeteo';
@@ -76,7 +77,7 @@ const run = async (id) => {
 afterEach(() => { delete global.fetch; });
 
 test('tops a 3-day WeatherAPI forecast up to 7 days with Open-Meteo', async () => {
-  global.fetch = jest.fn((url) => Promise.resolve({
+  global.fetch = vi.fn((url) => Promise.resolve({
     ok: true,
     json: () => Promise.resolve(url.includes('open-meteo') ? omJson(week) : weatherApiJson),
   }));
@@ -87,7 +88,7 @@ test('tops a 3-day WeatherAPI forecast up to 7 days with Open-Meteo', async () =
 
 test('falls back to the WeatherAPI days when Open-Meteo fails', async () => {
   weatherApiJson.location.lat = 40.1; // new place, so the cache can't answer
-  global.fetch = jest.fn((url) => (url.includes('open-meteo')
+  global.fetch = vi.fn((url) => (url.includes('open-meteo')
     ? Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve({}) })
     : Promise.resolve({ ok: true, json: () => Promise.resolve(weatherApiJson) })));
   const daily = await run(2);
@@ -96,7 +97,7 @@ test('falls back to the WeatherAPI days when Open-Meteo fails', async () => {
 
 test('caches Open-Meteo per place for a while', async () => {
   const json = () => Promise.resolve(omJson(week));
-  global.fetch = jest.fn(() => Promise.resolve({ ok: true, json }));
+  global.fetch = vi.fn(() => Promise.resolve({ ok: true, json }));
   await getOpenMeteoDaily(10, 20);
   await getOpenMeteoDaily(10, 20);
   expect(global.fetch).toHaveBeenCalledTimes(1);

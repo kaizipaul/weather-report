@@ -27,6 +27,11 @@
       "files": ["src/**/*Slice.js"],
       // avoid state param assignment
       "rules": { "no-param-reassign": ["error", { "props": false }] }
+    },
+    {
+      // build and test setup run only in development
+      "files": ["*.config.js", "src/setupTests.js"],
+      "rules": { "import/no-extraneous-dependencies": ["error", { "devDependencies": true }] }
     }
   ],
   "ignorePatterns": [

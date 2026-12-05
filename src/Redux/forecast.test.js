@@ -1,6 +1,6 @@
 import citiesReducer, { addCity, reorderCities } from './cities/cities';
 import {
-  clock24, dailyForecast, nextHours, sunEvents,
+  clock24, dailyForecast, nextHours, sunEvents, pressureTrend, precipSoFar, uvAhead,
 } from './weatherdetails/detailsPage';
 
 test('reorders saved cities and ignores unknown or partial orders', () => {
@@ -77,8 +77,6 @@ test('maps each forecast day, using the higher of rain and snow chance', () => {
 });
 
 describe('pressure and rain', () => {
-  // eslint-disable-next-line global-require
-  const { pressureTrend, precipSoFar, uvAhead } = require('./weatherdetails/detailsPage');
   const day = {
     hour: [1000, 1001, 1003, 1005, 1004].map((p, i) => ({
       time_epoch: i * 3600, pressure_mb: p, precip_mm: i * 0.5,

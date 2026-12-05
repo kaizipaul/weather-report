@@ -144,7 +144,7 @@ At most two time-of-day LUTs blend at once, and overcast is a third read (3 fetc
 ![Moonless night over Dar es Salaam, the Milky Way's core from the south, a quarter moon](stage4-night.png)
 
 - **Stars:**
-  - The Yale Bright Star Catalogue (5th ed., Hoffleit & Warren; public domain) down to magnitude 6: 5,080 stars, packed by `scripts/sky/bake-stars.js` into `public/sky/stars.bin` (40 KB, 8 bytes per star).
+  - The Yale Bright Star Catalogue (5th ed., Hoffleit & Warren; public domain) down to magnitude 6: 5,080 stars, packed by `scripts/sky/bake-stars.cjs` into `public/sky/stars.bin` (40 KB, 8 bytes per star).
   - Placed for the city's latitude and local solar time (`celestial/skyOrientation.js`). The sun's hour angle (from solar noon) plus its right ascension gives the local sidereal time. No longitude or time zone is needed, and `?time=` moves the stars too. The sun's declination now comes from the same maths.
   - Coloured by spectral class (O–M), dimmed by airmass, and twinkling most near the horizon.
 - **Long-exposure look (by request):** star brightness on a compressed scale (10^(−0.28Δm) instead of 10^(−0.4Δm)), plus a dense field of faint stars beyond the catalogue gathered along the galactic plane.

@@ -368,15 +368,29 @@ svg.lucide:not(.wx-icon) {
 }
 
 @keyframes shimmer {
+  from {
+    translate: -100% 0;
+  }
+
   to {
-    background-position: -200% 0;
+    translate: 100% 0;
   }
 }
 
+/* The highlight slides on its own layer (translate), so the shimmer costs
+   no repaints: it no longer fights the sheet's slide for frames. */
 .skeleton {
+  position: relative;
+  overflow: hidden;
   border-radius: var(--radius);
-  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-raised) 50%, var(--surface) 75%);
-  background-size: 200% 100%;
+  background: var(--surface);
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 25%, var(--surface-raised) 50%, transparent 75%);
   animation: shimmer 1.4s linear infinite;
 }
 

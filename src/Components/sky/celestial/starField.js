@@ -133,7 +133,7 @@ const STAR_FRAGMENT = /* glsl */`
   }
 `;
 
-// stars.bin (see scripts/sky/bake-stars.js) → geometry
+// stars.bin (see scripts/sky/bake-stars.cjs) → geometry
 const starGeometry = (buffer) => {
   const view = new DataView(buffer);
   const count = buffer.byteLength / 8;
@@ -162,7 +162,7 @@ const starGeometry = (buffer) => {
  * `onLoad` is called once the catalogue arrives (a still sky must redraw).
  */
 export default function createStarField(renderer, {
-  view, onLoad = () => {}, base = `${process.env.PUBLIC_URL || ''}/sky`,
+  view, onLoad = () => {}, base = `${import.meta.env.BASE_URL}sky`,
 }) {
   const target = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,

@@ -1,0 +1,16 @@
+# Netlify reads this before the site's dashboard settings.
+
+[build]
+  command = "npm run build"
+  publish = "build"
+
+[build.environment]
+  # Vite needs Node 20.19+ (older sites may still default to Node 18).
+  NODE_VERSION = "22"
+
+# The app routes in the browser (/search, /details/:id, /about), so serve
+# index.html for any path that isn't a real file; otherwise reloading one 404s.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

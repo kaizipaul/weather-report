@@ -550,7 +550,8 @@ export const LAND_SHADE = /* glsl */`
         // (the gaps between crowns in shadow; at a distance, their share)
         leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);
         alb = mix(alb, leaf, wood);
-        crownTop = mix(0.45, smoothstep(1.0, 0.2, d), sharp);
+        // (a canopy's snow is not crown by crown: see the blotches below)
+        crownTop = -1.0;
         fc = clamp(fc, -1.0, 1.0);
         vec3 cn = normalize(vec3(fc.x, 1.0, fc.y));
         n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4));
@@ -571,7 +572,8 @@ export const LAND_SHADE = /* glsl */`
       vec2 sunAz2 = normalize(uSunDir.xz + 1e-5);
       float sunny = max(dot(n.xz, sunAz2), 0.0) * step(0.0, uSunDir.y);
       lie -= uThaw * (sunny * 0.6 + (0.5 - patchy) * 0.6);
-      float thr = 1.0 - uSnowCover * 1.25;
+      // (a thin cover doesn't pool: the threshold rises as it thins)
+      float thr = 1.0 - uSnowCover * 1.25 + 0.3 * (1.0 - uSnowCover);
       // (a dusting is fine-grained: a powdering with every tussock's tip
       // dark through it, which averages to a pale veil far off)
       float grainOk = 1.0 - smoothstep(0.0005, 0.004, fp);
@@ -583,6 +585,12 @@ export const LAND_SHADE = /* glsl */`
       // the sides, never a white cap)
       float clumps = smoothstep(0.35, 0.75, noise(gp * 2600.0 + vec2(tanEl * Ly.x * 2600.0, 0.0)));
       float crown = uSnowTrees * smoothstep(0.5, 0.95, crownTop) * mix(0.35, 0.8, clumps);
+      // (over a wood: blotches a couple of metres across that pay the
+      // crowns no heed, white, grey and dark, as a snowy forest is seen)
+      if (crownTop < 0.0) {
+        float blotch = noise(gp * 520.0 + 3.1) * 0.6 + noise(gp * 1500.0 + 8.2) * 0.4;
+        crown = uSnowTrees * mix(0.18, 0.72, smoothstep(0.35, 0.7, blotch));
+      }
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
       // (wet and greyer in a thaw)
       // drifts: where it has built up deep, the wind banks the snow against

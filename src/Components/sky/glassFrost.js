@@ -50,8 +50,9 @@ const glassFrost = ({
 
 // How fast it grows (seconds to grow about two thirds of the way): ice
 // grows faster the further the glass is below freezing and the more
-// moisture there is to feed it. A damp hard frost creeps in over a
-// quarter of a minute; a dry or marginal one takes a minute and more.
+// moisture there is to feed it. Paced to be watched: a damp hard frost
+// is mostly in within 20 s, a frosty morning within about half a minute,
+// and only a dry or marginal one takes a minute and more.
 export const frostPace = ({
   tempC, humidity, dewC, windKph, cover, isDay,
 } = {}) => {
@@ -63,10 +64,10 @@ export const frostPace = ({
   const glass = glassTemp({
     tempC, windKph, cover, isDay,
   });
-  const below = Math.min(1, Math.max(0, -glass / 8));
+  const below = Math.min(1, Math.max(0, -glass / 5));
   const humid = smooth(8, 1, Math.max(0, tempC - dew));
   const drive = below * (0.35 + 0.65 * humid);
-  return Math.round(75 - 63 * drive);
+  return Math.round(40 - 32 * drive);
 };
 
 export default glassFrost;

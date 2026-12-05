@@ -1210,7 +1210,7 @@ export default function createSky(canvas, {
       // melts back steadily when the sun or a warmer spell gets at it (a
       // still frame, or reduced motion: as it stands, grown)
       const settled = still || (calm && calm.matches);
-      const tau = target < frostNow ? 25 : frostPace;
+      const tau = target < frostNow ? 15 : frostPace;
       const grow = settled ? 1 : 1 - Math.exp(-dt / tau);
       frostNow += (target - frostNow) * grow;
       g.uFrost.value = frostNow;

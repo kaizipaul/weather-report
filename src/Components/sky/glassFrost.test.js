@@ -49,7 +49,8 @@ describe('frostPace', () => {
     const hard = frostPace({ tempC: -8, dewC: -9 });
     const marginal = frostPace({ tempC: 0.5, humidity: 60 });
     expect(hard).toBeLessThan(marginal);
-    expect(hard).toBeGreaterThanOrEqual(12);
-    expect(marginal).toBeLessThanOrEqual(75);
+    expect(hard).toBeGreaterThanOrEqual(8);
+    expect(hard).toBeLessThanOrEqual(12);
+    expect(marginal).toBeLessThanOrEqual(40);
   });
 });

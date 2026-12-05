@@ -572,9 +572,17 @@ export const LAND_SHADE = /* glsl */`
       float sunny = max(dot(n.xz, sunAz2), 0.0) * step(0.0, uSunDir.y);
       lie -= uThaw * (sunny * 0.6 + (0.5 - patchy) * 0.6);
       float thr = 1.0 - uSnowCover * 1.25;
-      float ground = max(smoothstep(thr, thr + 0.22, lie), uSnowCover * 0.4)
+      // (a dusting is fine-grained: a powdering with every tussock's tip
+      // dark through it, which averages to a pale veil far off)
+      float grainOk = 1.0 - smoothstep(0.0005, 0.004, fp);
+      float grain = mix(0.5, noise(gp * 1300.0) * 0.55 + noise(gp * 380.0) * 0.45, grainOk);
+      float dust = clamp(uSnowCover * 2.2, 0.0, 1.0) * mix(0.45, 1.0, grain) * 0.85;
+      float ground = max(smoothstep(thr, thr + 0.22, lie), dust)
                    * (1.0 - 0.6 * rock * smoothstep(0.6, 0.3, n.y));
-      float crown = uSnowTrees * (0.15 + 0.85 * smoothstep(0.35, 0.85, crownTop));
+      // (on a crown: clumps on the upper boughs, dark between them and on
+      // the sides, never a white cap)
+      float clumps = smoothstep(0.35, 0.75, noise(gp * 2600.0 + vec2(tanEl * Ly.x * 2600.0, 0.0)));
+      float crown = uSnowTrees * smoothstep(0.5, 0.95, crownTop) * mix(0.35, 0.8, clumps);
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
       // (wet and greyer in a thaw)
       // drifts: where it has built up deep, the wind banks the snow against
@@ -589,6 +597,11 @@ export const LAND_SHADE = /* glsl */`
         amt = max(amt, 0.96 * bank * step(above, dh));
       }
       vec3 snowCol = mix(vec3(0.78, 0.8, 0.84), vec3(0.6, 0.62, 0.64), uThaw * 0.6);
+      // (wind-packed: soft ripples across the wind and a faint mottle, so
+      // open snow reads as ground, not as fog)
+      float ripple = noise(vec2(dot(gp, vec2(0.8, 0.6)) * 160.0, dot(gp, vec2(-0.6, 0.8)) * 35.0));
+      float mott = noise(gp * 22.0 + 7.7);
+      snowCol *= 0.9 + 0.08 * ripple * (1.0 - smoothstep(0.002, 0.012, fp)) + 0.07 * mott;
       alb = mix(alb, snowCol, amt);
     }
     // wet ground is darker and greener-grey

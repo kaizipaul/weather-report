@@ -417,6 +417,39 @@ export const LAND_SHADE = /* glsl */`
       vec3 avg = vec3(0.17, 0.155, 0.075);
       alb = mix(alb, mix(avg, crop, sharp), plots);
     }
+    // tussocks in the grass at our feet: clumps half a metre across, each
+    // a little mound (lit on the sun's side, its foot in shadow among its
+    // neighbours), some yellowing, some blue-green; in a dry season their
+    // tops pale with seed heads. Where a pixel spans several, only their
+    // average (the mottle below carries on further out)
+    float tuft = face ? 0.0 : (1.0 - smoothstep(0.0004, 0.0016, fp)) * (1.0 - uSnow * 0.8);
+    if (tuft > 0.001) {
+      float ts = 0.0005;                          // km between tussocks
+      vec2 cq = gp / ts;
+      vec2 id0 = floor(cq);
+      float d = 9.0;
+      vec2 fc = vec2(0.0);
+      float tk = 0.5;
+      for (int k = 0; k < 9; k++) {
+        vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
+        vec2 jit = vec2(landHash(id.x * 3.3 + id.y * 15.1), landHash(id.y * 7.9 - id.x * 2.7));
+        float rad = 0.5 + 0.55 * landHash(id.x * 5.1 + id.y * 3.9);
+        vec2 o = (cq - id - jit) / rad;
+        float dd = length(o);
+        if (dd < d) { d = dd; fc = o; tk = landHash(id.x * 8.3 + id.y * 4.7 + 0.3); }
+      }
+      vec3 hue = tk < 0.35 ? vec3(1.12, 1.05, 0.75)       // yellowing
+               : tk < 0.65 ? vec3(0.86, 1.04, 0.98)       // blue-green
+               : vec3(1.0);
+      vec3 tAlb = alb * hue * mix(0.62, 1.05, smoothstep(1.0, 0.35, d));
+      tAlb += vec3(0.06, 0.052, 0.035) * dry * smoothstep(0.55, 0.1, d);
+      // (their average, so the near grass is no brighter or darker than
+      // the grass beyond it)
+      vec3 tAvg = alb * (0.9 + 0.025 * dry);
+      alb = mix(alb, alb + (tAlb - tAvg), tuft);
+      fc = clamp(fc, -1.0, 1.0);
+      n = normalize(n + vec3(fc.x, 0.0, fc.y) * 0.5 * tuft);
+    }
     // wildflowers in the meadow at our feet: drifts of red poppies, white
     // daisies, a little pink and yellow, in the greener grass; each flower
     // a speck where a pixel can hold it, further off only their tint

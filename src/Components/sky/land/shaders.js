@@ -88,6 +88,8 @@ export const LAND_COMMON = /* glsl */`
       if (kind < 0.5) {
         if (h4 < uConifer) kind = 2.0;
         else if (h4 < uConifer + max(uSavanna, uMed * 0.35)) kind = 3.0;
+        // (and on the savanna, now and then a baobab)
+        if (landHash(sd + 51.3) < 0.14 * uSavanna) kind = 4.0;
       }
       float cx = (id + 0.2 + 0.6 * h3) * cw;
       // (broadleaf crowns wide enough to run together into a hedgerow;
@@ -95,10 +97,12 @@ export const LAND_COMMON = /* glsl */`
       float r = kind == 1.0 ? mix(0.0022, 0.003, h3)
               : kind == 2.0 ? mix(0.0022, 0.0032, h3)          // (black spruce: a pencil)
               : kind == 3.0 ? mix(0.009, 0.016, h2)
+              : kind == 4.0 ? mix(0.011, 0.015, h2)
               : mix(0.008, 0.014, h2);
       float tall = (kind == 1.0 ? mix(0.014, 0.024, h2)
                   : kind == 2.0 ? mix(0.016, 0.026, h2)
                   : kind == 3.0 ? mix(0.008, 0.013, h3)
+                  : kind == 4.0 ? mix(0.016, 0.022, h3)
                   : mix(0.008, 0.016, h3 * h3)) * mix(1.0, 0.55, uHills);
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
@@ -109,6 +113,9 @@ export const LAND_COMMON = /* glsl */`
       float h = kind == 1.0 ? tall * pow(1.0 - abs(u), 0.8)
               : kind == 2.0 ? tall * (1.0 - abs(u)) * (0.9 + 0.1 * fract((1.0 - abs(u)) * 5.0 + h3))
               : kind == 3.0 ? tall * smoothstep(1.0, 0.7, abs(u)) * (0.93 + 0.07 * landNoise(u * 5.0 + h3 * 20.0))
+              // (a baobab: its outline the tips of its stubby branches, a
+              // ragged dome; the trunk and the gaps are drawn in the shading)
+              : kind == 4.0 ? tall * (0.72 + 0.28 * (1.0 - u * u)) * (0.85 + 0.15 * landNoise(u * 9.0 + h3 * 30.0))
               : tall * pow(1.0 - u * u, 0.6) * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
       if (h > best.x) best = vec4(h, u, kind, h1 + h3);
     }
@@ -594,7 +601,8 @@ export const LAND_SHADE = /* glsl */`
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
       float spire = (tr.z > 0.5 && tr.z < 2.5) ? 1.0 : 0.0;
       vec3 broad = mix(vec3(0.07, 0.10, 0.035), vec3(0.07, 0.08, 0.05), uMed);
-      vec3 leaf = tr.z > 2.5 ? mix(vec3(0.06, 0.085, 0.04), vec3(0.085, 0.095, 0.04), uSavanna)
+      vec3 leaf = tr.z > 3.5 ? vec3(0.17, 0.14, 0.12)
+                : tr.z > 2.5 ? mix(vec3(0.06, 0.085, 0.04), vec3(0.085, 0.095, 0.04), uSavanna)
                 : tr.z > 1.5 ? vec3(0.038, 0.062, 0.048)
                 : tr.z > 0.5 ? vec3(0.05, 0.075, 0.035)
                 : leafYear(broad, fract(tr.w * 3.7));
@@ -605,7 +613,21 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, leaf * mix(0.75, 1.0, tv), tree);
       // (a flat-topped tree is a parasol: a thin crown on a bare trunk,
       // the sky, or the land beyond, seen under it)
-      if (tr.z > 2.5) {
+      if (tr.z > 3.5) {
+        // a baobab: a vast bottle of a trunk, grey-pink, swelling to its
+        // middle and pinched at the top, then its branches, stubby and
+        // splayed like roots in the air, the sky between them; in the wet
+        // season a thin green crown on them
+        float tw = 0.32 * (1.0 + 0.2 * sin(tv * 3.2)) * (1.0 - 0.35 * smoothstep(0.45, 0.62, tv));
+        bool trunk = abs(tr.y) < tw && tv < 0.62;
+        float br = landNoise(tr.y * 9.0 + floor(tv * 5.0) * 3.7 + tr.w * 11.0);
+        float fork = smoothstep(0.5, 0.62, br + 0.25 * (1.0 - abs(tr.y)));
+        float leafy = smoothstep(0.4, 0.8, uGreen);
+        float crown = tv >= 0.62 ? max(fork, leafy * 0.85) : 0.0;
+        seeThru = tree * (trunk ? 0.0 : 1.0 - crown);
+        vec3 bark = vec3(0.17, 0.14, 0.12) * (0.8 + 0.3 * smoothstep(-tw, tw, tr.y));
+        alb = mix(alb, mix(bark, vec3(0.07, 0.09, 0.04), leafy * step(0.62, tv) * (1.0 - fork * 0.5)), tree);
+      } else if (tr.z > 2.5) {
         seeThru = tree * (1.0 - smoothstep(0.45, 0.55, tv)) * smoothstep(0.05, 0.09, abs(tr.y));
         alb = mix(alb, vec3(0.06, 0.045, 0.035), tree * step(abs(tr.y), 0.09) * step(tv, 0.55));
       }

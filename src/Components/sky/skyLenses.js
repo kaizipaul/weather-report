@@ -7,29 +7,33 @@ import {
 // Once a frame is finished (sky, rain, the drops on the window) it is
 // copied to a texture in one GPU blit, and a small, blurred copy is made
 // of that for frost. Each panel then gets one quad over its box, which
-// samples the copy: magnified a little toward its centre (zoom), bent
-// outward near its rounded edge so the world beyond the rim is pulled in
-// (bend), the three colours bent by slightly different amounts at the rim
-// (dispersion), softened (frost), and lit by a hairline rim, brighter
+// samples the copy: magnified toward its centre (zoom), bent near its
+// rounded edge so the world beyond the rim is pulled in (bend), the three
+// colours bent by slightly different amounts there (dispersion), softened
+// (frost), and lit by a hairline and a faint sheen on the curve, brighter
 // along the top left. No copy of the page per panel and no SVG filter.
 
-// how each setting's levels read, in CSS pixels or plain factors
+// How each setting's levels read, on glisse's own scales (the values
+// fullScreen.css gives it), so either engine looks alike at one setting.
+// Bend is [strength, depth]: the curved rim is `depth` of the panel's
+// shorter side wide, and bends the world in by up to `strength` × PULL
+// of that width. Dispersion splits the colours by a share of the bend.
 const LEVEL = {
   bend: {
-    off: 0, min: 0.35, medium: 0.6, max: 0.9,
+    off: [0, 0], min: [1, 0.15], medium: [1.7, 0.22], max: [2.2, 0.32],
   },
   zoom: {
-    off: 1, min: 1.02, medium: 1.05, max: 1.1,
+    off: 1, min: 1.04, medium: 1.12, max: 1.25,
   },
   dispersion: {
-    off: 0, min: 1, medium: 2, max: 3.5,
+    off: 0, min: 0.6, medium: 1.4, max: 2.2,
   },
   frost: {
     off: 0, min: 0.3, medium: 0.65, max: 1,
   },
 };
-// the width of the curved rim, CSS pixels
-const BEVEL = 26;
+const PULL = 0.4;
+const SPLIT = 0.07;
 // the frost copy's size, as a share of the screen's
 const SOFT_SCALE = 0.25;
 
@@ -64,18 +68,25 @@ const LENS_FRAGMENT = /* glsl */`
     // the rounded box: signed distance (negative inside) and its normal
     vec2 q = abs(p - c) - (hb - uRadius);
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
-    vec2 n = (q.x > 0.0 || q.y > 0.0)
-      ? normalize(max(q, 0.0)) * s
-      : (q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y));
     float depth = max(0.0, -sd);
     float bevel = min(uBevel, min(hb.x, hb.y));
+    // The bend's direction and depth come from the box with its corners
+    // rounded at least a bevel's width: the plain box's direction flips
+    // along each corner's diagonal, which shows as a crease.
+    float rr = min(max(uRadius, bevel), min(hb.x, hb.y));
+    vec2 qr = abs(p - c) - (hb - rr);
+    float sdr = length(max(qr, 0.0)) + min(max(qr.x, qr.y), 0.0) - rr;
+    vec2 n = (qr.x > 0.0 || qr.y > 0.0)
+      ? normalize(max(qr, 0.0)) * s
+      : (qr.x > qr.y ? vec2(s.x, 0.0) : vec2(0.0, s.y));
     // 1 at the rim, easing to 0 a bevel's width in
-    float rim = clamp(1.0 - depth / bevel, 0.0, 1.0);
+    float rim = clamp(1.0 + sdr / bevel, 0.0, 1.0);
     float curve = rim * rim;
 
     // zoom toward the centre, then pull in the world beyond the rim
-    vec2 at = c + (p - c) / uZoom + n * curve * bevel * uBend;
-    vec2 split = n * curve * uDisp;
+    vec2 pull = n * curve * bevel * uBend;
+    vec2 at = c + (p - c) / uZoom + pull;
+    vec2 split = pull * uDisp;
     vec3 col = vec3(
       look(at + split).r,
       look(at).g,
@@ -89,6 +100,8 @@ const LENS_FRAGMENT = /* glsl */`
     float line = smoothstep(1.4 * uDpr, 0.0, depth);
     float facing = 0.5 + 0.5 * dot(n, normalize(vec2(-0.6, 0.8)));
     col += line * mix(0.04, 0.16, facing);
+    // and the curved rim catches a little light, as much as it bends
+    col += pow(curve, 3.0) * facing * 0.05 * uBend / ${(PULL * 2.2).toFixed(3)};
 
     // antialiased edge
     float cover = clamp(0.5 - sd, 0.0, 1.0);
@@ -140,7 +153,7 @@ export default function createSkyLenses(renderer) {
       uRect: { value: new Vector4() },
       uRes: { value: new Vector2(1, 1) },
       uRadius: { value: 0 },
-      uBevel: { value: BEVEL },
+      uBevel: { value: 1 },
       uBend: { value: 0 },
       uZoom: { value: 1 },
       uDisp: { value: 0 },
@@ -193,11 +206,11 @@ export default function createSkyLenses(renderer) {
       fit();
       const dpr = renderer.getPixelRatio();
       const u = lens.uniforms;
-      u.uBend.value = LEVEL.bend[look.bend] ?? LEVEL.bend.medium;
+      const [strength, depth] = LEVEL.bend[look.bend] ?? LEVEL.bend.medium;
+      u.uBend.value = strength * PULL;
       u.uZoom.value = LEVEL.zoom[look.zoom] ?? LEVEL.zoom.medium;
-      u.uDisp.value = (LEVEL.dispersion[look.dispersion] ?? LEVEL.dispersion.medium) * dpr;
+      u.uDisp.value = (LEVEL.dispersion[look.dispersion] ?? LEVEL.dispersion.medium) * SPLIT;
       u.uFrost.value = LEVEL.frost[look.frost] ?? LEVEL.frost.min;
-      u.uBevel.value = BEVEL * dpr;
       u.uDpr.value = dpr;
 
       renderer.setRenderTarget(null);
@@ -212,6 +225,7 @@ export default function createSkyLenses(renderer) {
       }) => {
         u.uRect.value.set(x * dpr, (cssHeight - y - h) * dpr, w * dpr, h * dpr);
         u.uRadius.value = r * dpr;
+        u.uBevel.value = Math.max(1, depth * Math.min(w, h) * dpr);
         renderer.render(lensScene, camera);
       });
     },

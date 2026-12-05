@@ -54,11 +54,6 @@
   background: var(--glass);
 }
 
-/* the frosted edge under the sheet's header is glass too */
-.has-sky .sheet-header::after {
-  background: var(--glass);
-}
-
 /* at the top, the header is just part of the sky */
 .has-sky .navigation:not([data-scrolled]) {
   background: transparent;
@@ -159,3 +154,9 @@
   color: var(--text-muted);
 }
 /* stylelint-enable no-descending-specificity */
+
+/* over the sky the header's frost goes untinted: the sky shows through,
+   and the header text keeps its halo */
+.has-sky .sheet-frost > i:nth-child(5) {
+  background: none;
+}

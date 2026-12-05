@@ -63,23 +63,6 @@
   translate: 0 var(--lift);
 }
 
-/* Once the details scroll, a pane of frosted glass runs from the header
-   down over the top of the content, so it blurs away under the header
-   instead of being cut at a line. The frost holds most of the way and
-   eases off at its foot. --edge (0 → 1 over the first few pixels of
-   scroll, see cityDrawer.jsx) brings it in, so the hero is clear at rest. */
-.sheet-header::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 calc(-1 * var(--frost-run));
-  z-index: -1;
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-  backdrop-filter: blur(16px) saturate(1.6);
-  mask-image: var(--frost-fade);
-  opacity: var(--edge, 0);
-  pointer-events: none;
-}
-
 .sheet-title {
   min-width: 0;
   opacity: calc(1 - var(--expand));
@@ -130,17 +113,79 @@
   rotate: calc((1 - var(--expand)) * -90deg);
 }
 
-.sheet-scroll {
+/* The details run up behind the header (it's --head tall: its padding
+   and the 2rem buttons), so they slide under it into the frost instead
+   of being clipped at its foot. */
+.sheet-scroll-area {
+  --head: 2.75rem;
+
+  position: relative;
   flex: 1;
   min-height: 0;
+  margin-top: calc(-1 * var(--head));
+  translate: 0 var(--lift);
+}
+
+.sheet-scroll {
+  height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--gutter) 2rem;
-  translate: 0 var(--lift);
+  padding: var(--head) var(--gutter) 2rem;
 
   /* own layer, so the corners rounding off repaints only the sheet's
      background, not every card */
   will-change: transform;
+}
+
+/* The frosted edge: details scrolling up under the header blur away into
+   it instead of meeting a hard line. Blur only, no tint, so it reads the
+   same on the sheet's surface and on the bare sky at full screen.
+   It covers the header and runs 2.5rem below it. Five layers blur 1 → 16 px, each masked to its own band and overlapping
+   the next, so the blur deepens smoothly up to the header (a single
+   blur faded with a mask just looks hazy). It grows with how far the
+   content reaches above the view, so at rest it isn't there at all.
+   It must not set opacity, a filter or a mask on itself: any of those
+   would cut its layers off from the content behind them. */
+.sheet-frost {
+  --scroll-area-overflow-y-start: inherit;
+
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(var(--head) + 2.5rem, var(--scroll-area-overflow-y-start) * 2);
+  pointer-events: none;
+}
+
+.sheet-frost > i {
+  position: absolute;
+  inset: 0;
+}
+
+.sheet-frost > i:nth-child(1) {
+  backdrop-filter: blur(1px);
+  mask-image: linear-gradient(to top, transparent, #000 25%, #000 50%, transparent 75%);
+}
+
+.sheet-frost > i:nth-child(2) {
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to top, transparent 25%, #000 50%, #000 75%, transparent);
+}
+
+.sheet-frost > i:nth-child(3) {
+  backdrop-filter: blur(4px);
+  mask-image: linear-gradient(to top, transparent 50%, #000 75%, #000);
+}
+
+.sheet-frost > i:nth-child(4) {
+  backdrop-filter: blur(8px) saturate(1.4);
+  mask-image: linear-gradient(to top, transparent 62%, #000 80%);
+}
+
+/* the header's own band: the deepest frost, lightly tinted with the
+   sheet's surface so its title and buttons stay readable over content */
+.sheet-frost > i:nth-child(5) {
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+  backdrop-filter: blur(16px) saturate(1.6);
+  mask-image: linear-gradient(to top, transparent 40%, #000 60%);
 }
 
 /* ---------- Desktop panel ---------- */

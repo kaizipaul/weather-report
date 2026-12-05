@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
+import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react/scroll-area';
 import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
@@ -20,18 +21,6 @@ const SNAP_POINTS = [0.93, 1];
 // much later, and not at all when the page loads with the sheet open).
 const REVEAL_AFTER_MS = 400;
 
-// Details scrolling up under the pinned header blur away under a frosted
-// edge instead of being cut at a hard line. The frost grows in over the
-// first EDGE_PX of scroll, so the hero is clear at rest. Set straight on the
-// sheet (the header reads it): a scroll handler shouldn't re-render it.
-const EDGE_PX = 24;
-const fadeEdge = (el) => {
-  el.parentElement.style.setProperty('--edge', Math.min(el.scrollTop / EDGE_PX, 1).toFixed(2));
-};
-
-// Phone and tablet: details open in a bottom sheet. At full screen the
-// header goes compact: the place and save button fade away and the X turns
-// into a chevron that lowers the sheet again, bringing them back.
 const CityDrawer = ({ city = null, onClose }) => {
   const cityId = city ? city.id : null;
   const [revealedId, setRevealedId] = useState(null);
@@ -88,9 +77,23 @@ const CityDrawer = ({ city = null, onClose }) => {
             )}
           </div>
         </div>
-        <div className="sheet-scroll" ref={scrollRef} onScroll={(e) => fadeEdge(e.currentTarget)}>
-          {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
-        </div>
+        {/* The scroll area tracks how far the details have scrolled up
+            under the header (--scroll-area-overflow-y-start), and the
+            frosted edge grows from it in CSS, with no re-render per scroll. */}
+        <ScrollArea className="sheet-scroll-area">
+          <ScrollAreaViewport className="sheet-scroll" ref={scrollRef}>
+            <ScrollAreaContent>
+              {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+          <div className="sheet-frost" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </div>
+        </ScrollArea>
       </DrawerContent>
     </Drawer>
   );

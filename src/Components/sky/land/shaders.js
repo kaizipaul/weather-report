@@ -664,7 +664,7 @@ export const LAND_SHADE = /* glsl */`
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       layW = lay;
       // (the boreal forest covers the hills but for bogs and bare tops)
-      float wl = mix(0.52, 0.36, smoothstep(0.5, 0.9, uConifer));
+      float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer));
       wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * uHills
            * (1.0 - 0.85 * uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
@@ -729,10 +729,10 @@ export const LAND_SHADE = /* glsl */`
       float onHill = face ? uHills : 0.0;
       if (onHill > 0.01) {
         float fringe = smoothstep(0.36, 0.48, layW) * (1.0 - wood);
-        float heath = smoothstep(0.56, 0.74, noise(gp * 2.2 + 31.0)) * (0.4 + 0.6 * dry);
+        float heath = smoothstep(0.46, 0.68, noise(gp * 2.2 + 31.0)) * (0.55 + 0.45 * dry);
         // (scrub grows in clumps, a few tens of metres across, with open
         // grass between: not an even scatter)
-        float clump = smoothstep(0.42, 0.62, noise(gp * 11.0 + 3.7));
+        float clump = smoothstep(0.34, 0.56, noise(gp * 11.0 + 3.7));
         place = max(fringe * mix(0.55, 1.0, clump), heath * 0.95 * clump) * (1.0 - 0.6 * rock) * onHill;
         // (a Mediterranean hillside is maquis: dense evergreen scrub over
         // most of it; the savanna's, thorn bushes scattered thin)

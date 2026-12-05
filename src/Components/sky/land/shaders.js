@@ -74,7 +74,7 @@ export const LAND_COMMON = /* glsl */`
       float grove = landGrove(i, az);
       // (on the savanna no groves, but lone trees all along)
       float stand = mix(grove * mix(0.85, 0.97, uHills), 0.0, uSavanna * 0.85);
-      if (h1 > max(stand, mix(mix(0.06, 0.015, uHills), 0.3, uSavanna))) continue;
+      if (h1 > max(stand, mix(mix(0.06, 0.015, uHills), 0.17, uSavanna))) continue;
       // (cypresses are farmland's, on a plain; on hills, woods: a low,
       // lumpy canopy along the crest, trees a fraction of the hill, never
       // spires that would make the ridge look like a toy)
@@ -372,7 +372,12 @@ export const LAND_SHADE = /* glsl */`
     }
     return normalize(vec3(-g.x, 1.0, -g.y));
   }
+  // how much of this pixel the land lets the sky through (under a
+  // flat-topped tree's crown, beside its trunk): the caller blends it out
+  float gSeeThru = 0.0;
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
+    gSeeThru = 0.0;
+    float seeThru = 0.0;
     float row = hit.x;
     float t = hit.y;
     float level = max(length(dir.xz), 1e-4);
@@ -598,6 +603,12 @@ export const LAND_SHADE = /* glsl */`
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
       leaf *= 1.0 + (clump - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 1.5, leafPx));
       alb = mix(alb, leaf * mix(0.75, 1.0, tv), tree);
+      // (a flat-topped tree is a parasol: a thin crown on a bare trunk,
+      // the sky, or the land beyond, seen under it)
+      if (tr.z > 2.5) {
+        seeThru = tree * (1.0 - smoothstep(0.45, 0.55, tv)) * smoothstep(0.05, 0.09, abs(tr.y));
+        alb = mix(alb, vec3(0.06, 0.045, 0.035), tree * step(abs(tr.y), 0.09) * step(tv, 0.55));
+      }
       crownTop = mix(tv, 1.0 - abs(tr.y), 0.35);
       float side = tr.y;
       float lean = mix(tv - 0.45, 0.25, spire);
@@ -1139,6 +1150,17 @@ export const LAND_SHADE = /* glsl */`
     float forward = smoothstep(-0.2, 0.9, dot(flatDir, sunFlat));
     inAir = mix(inAir, mix(inAir, shaded, 0.85), hid * forward);
     vec3 T = exp(-t * 0.06 * uHaze * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
-    return col * T + inAir * (1.0 - T);
+    vec3 res = col * T + inAir * (1.0 - T);
+    if (seeThru > 0.001) {
+      // (the land behind, if any rises above this point: the far land's
+      // hazy tone; else the sky, which the caller has)
+      float behind = -1e3;
+      for (int j = 0; j < 4; j++) {
+        if (j > ri) behind = max(behind, landTop(j, az));
+      }
+      if (behind > tanEl) res = mix(res, inAir, seeThru);
+      else gSeeThru = seeThru;
+    }
+    return res;
   }
   `;

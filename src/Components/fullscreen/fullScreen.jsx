@@ -184,6 +184,7 @@ const FullScreen = ({
   const style = useSetting(settings.fullscreenStyle);
   const every = Number(useSetting(settings.slideshowEvery));
   const dimAtNight = useFlag(settings.dimAtNight);
+  const bendSky = useFlag(settings.bendSky);
   const allWeather = useSelector((state) => state.cities.weather);
   const weather = allWeather[city.id];
   const details = useSelector((state) => (
@@ -198,19 +199,25 @@ const FullScreen = ({
     dispatch(getWeatherDetails(city.id));
   }, [dispatch, city.id]);
 
-  // the rest of the app steps aside while this is up, and the sky becomes
-  // the glass's backdrop: glisse then bends it under panels of any size
-  // (over the live page it only bends glass up to about 280 px square)
+  // the rest of the app steps aside while this is up
   useEffect(() => {
     document.documentElement.dataset.fullView = '';
-    const sky = document.querySelector('.sky');
-    sky?.setAttribute('data-glisse-backdrop', '');
     return () => {
-      sky?.removeAttribute('data-glisse-backdrop');
       delete document.documentElement.dataset.fullView;
       exitFullscreen();
     };
   }, []);
+
+  // Bend the sky: the sky becomes the glass's backdrop, so glisse bends it
+  // under panels of any size (over the live page it only bends glass up to
+  // about 280 px square). It copies the sky every frame, which slow machines
+  // feel; off, the glass only frosts (refraction off on the root below).
+  useEffect(() => {
+    if (!bendSky) return undefined;
+    const sky = document.querySelector('.sky');
+    sky?.setAttribute('data-glisse-backdrop', '');
+    return () => sky?.removeAttribute('data-glisse-backdrop');
+  }, [bendSky]);
 
   // leaving the browser's full screen (Esc) leaves this view too
   const exitRef = useRef(onExit);
@@ -290,6 +297,7 @@ const FullScreen = ({
     <div
       className={`fs is-${view}`}
       data-theme="dark"
+      data-glisse-refraction={bendSky ? 'on' : 'off'}
       role="dialog"
       aria-modal="true"
       aria-label={slideshow ? 'Slideshow of my locations' : `${city.name} full screen`}

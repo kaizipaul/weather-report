@@ -21,6 +21,8 @@ const settings = {
   dimAtNight: pref('dim-at-night', ['on', 'off'], 'on'),
   protectScreen: pref('protect-screen', ['on', 'off'], 'on'),
   hideIdle: pref('hide-idle', ['on', 'off'], 'on'),
+  // the glass bends the sky; off, it only frosts (lighter on slow machines)
+  bendSky: pref('bend-sky', ['on', 'off'], 'on'),
 };
 
 export const useSetting = (preference) => useSyncExternalStore(

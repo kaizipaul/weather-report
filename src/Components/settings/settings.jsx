@@ -177,6 +177,11 @@ const Settings = () => {
                 title="Hide controls when idle"
                 detail="Buttons fade out until the mouse moves."
               />
+              <Toggle
+                preference={settings.bendSky}
+                title="Bend the sky"
+                detail="The glass bends the sky behind it. Turn it off on a slow computer: the glass stays frosted."
+              />
             </ul>
           </Group>
         </>

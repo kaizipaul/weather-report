@@ -12,11 +12,16 @@ const ago = (ms) => {
 };
 
 // Refreshes every saved location now; auto-refresh also runs app-wide.
-export const RefreshButton = () => {
+// Resolves once every one has answered.
+export const useRefreshAll = () => {
   const dispatch = useDispatch();
   const items = useSelector((state) => state.cities.items);
+  return () => Promise.all(items.map((c) => dispatch(getCityWeather(c.id))));
+};
+
+export const RefreshButton = () => {
   // returning the promise keeps the ui-sdk Button pending until all finish
-  const refresh = () => Promise.all(items.map((c) => dispatch(getCityWeather(c.id))));
+  const refresh = useRefreshAll();
 
   return (
     <Button

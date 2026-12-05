@@ -1,0 +1,412 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import PropTypes from 'prop-types';
+import { useDispatch, useSelector } from 'react-redux';
+import { Button } from '@ui-sdk/react/button';
+import {
+  Menu, MenuContent, MenuItem, MenuTrigger,
+} from '@ui-sdk/react/menu';
+import {
+  ChevronDown, Minimize, Pause, Play,
+} from 'lucide-react';
+import WeatherIcon from '../weathericon/weatherIcon';
+import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
+import SunCard from '../detailspage/datacards/sunCard';
+import HumidityCard from '../detailspage/datacards/humidityCard';
+import UvCard from '../detailspage/datacards/uvCard';
+import { regionOf } from '../citydrawer/cityPanel';
+import { cityShape } from '../citydrawer/saveCityButton';
+import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
+import settings, { useFlag, useSetting } from '../../lib/settings';
+import { exitFullscreen } from '../../lib/fullscreen';
+import '../detailspage/detailspage.css';
+import './fullScreen.css';
+
+const deg = (t) => (Number.isFinite(t) ? `${Math.round(t)}°` : '–');
+
+// "14:32" at fetch time, moved on by the time since, so the clock keeps going
+const useLocalClock = (localTime, updatedAt) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(tick);
+  }, []);
+  const m = /^(\d{1,2}):(\d{2})/.exec(localTime || '');
+  if (!m) return null;
+  const since = updatedAt ? Math.max(0, Math.floor((now - updatedAt) / 60000)) : 0;
+  const minutes = (Number(m[1]) * 60 + Number(m[2]) + since) % 1440;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+};
+
+// "2026-12-05" → "Saturday 5 December" (the city's own date)
+const longDate = (date) => {
+  if (!date) return null;
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString(undefined, {
+    weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC',
+  });
+};
+
+const weekday = (date) => new Date(`${date}T12:00:00Z`)
+  .toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
+
+// Big screens: fade the controls (and the pointer) when the mouse rests,
+// nudge everything a few pixels now and then so nothing burns in.
+const useBigScreen = () => {
+  const hideIdle = useFlag(settings.hideIdle);
+  const protect = useFlag(settings.protectScreen);
+  const [idle, setIdle] = useState(false);
+  const [drift, setDrift] = useState([0, 0]);
+
+  useEffect(() => {
+    if (!hideIdle) {
+      setIdle(false);
+      return undefined;
+    }
+    let timer;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), 3000);
+    };
+    wake();
+    const events = ['mousemove', 'pointerdown', 'keydown'];
+    events.forEach((e) => window.addEventListener(e, wake));
+    return () => {
+      clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, wake));
+    };
+  }, [hideIdle]);
+
+  useEffect(() => {
+    if (!protect) {
+      setDrift([0, 0]);
+      return undefined;
+    }
+    const shift = () => setDrift([
+      Math.round(Math.random() * 16 - 8),
+      Math.round(Math.random() * 16 - 8),
+    ]);
+    const timer = setInterval(shift, 60000);
+    return () => clearInterval(timer);
+  }, [protect]);
+
+  return { idle, drift };
+};
+
+const HourColumns = ({ hours }) => (
+  <ol className="fs-hours">
+    {hours.map((h) => (
+      <li key={h.epoch}>
+        <span className="fs-hour-time">{h.time}</span>
+        <WeatherIcon code={h.code} isDay={h.isDay} moonPhase={h.moonPhase} size={30} className="fs-icon" />
+        <span className="fs-hour-temp">{deg(h.temp)}</span>
+      </li>
+    ))}
+  </ol>
+);
+
+HourColumns.propTypes = {
+  hours: PropTypes.arrayOf(PropTypes.shape({
+    epoch: PropTypes.number,
+    time: PropTypes.string,
+    temp: PropTypes.number,
+    code: PropTypes.number,
+    isDay: PropTypes.bool,
+    moonPhase: PropTypes.string,
+  })).isRequired,
+};
+
+const DayColumns = ({ days }) => (
+  <ol className="fs-days">
+    {days.map((d, i) => (
+      <li key={d.date}>
+        <span className="fs-hour-time">{i === 0 ? 'Today' : weekday(d.date)}</span>
+        <WeatherIcon code={d.code} size={30} className="fs-icon" />
+        <span className="fs-day-temps">
+          <span>{deg(d.high)}</span>
+          <span className="fs-dim">{deg(d.low)}</span>
+        </span>
+      </li>
+    ))}
+  </ol>
+);
+
+DayColumns.propTypes = {
+  days: PropTypes.arrayOf(PropTypes.shape({
+    date: PropTypes.string,
+    high: PropTypes.number,
+    low: PropTypes.number,
+    code: PropTypes.number,
+  })).isRequired,
+};
+
+// The city, its date and its time, top left
+const Place = ({ city, clock = null, date = null }) => (
+  <div className="fs-place">
+    <span className="fs-region">{regionOf(city)}</span>
+    <h1 className="fs-city">{city.name}</h1>
+    {(date || clock) && (
+      <span className="fs-when">{[date, clock].filter(Boolean).join(' · ')}</span>
+    )}
+  </div>
+);
+
+Place.propTypes = {
+  city: cityShape.isRequired,
+  clock: PropTypes.string,
+  date: PropTypes.string,
+};
+
+// The big reading: temperature, conditions, high and low
+const Reading = ({ weather = null, feels = null, compact = false }) => (
+  <div className={`fs-reading${compact ? ' is-compact' : ''}`}>
+    <p className="fs-temp">{deg(weather?.temperature)}</p>
+    <p className="fs-conditions">{weather?.conditions || ' '}</p>
+    <p className="fs-hilo">
+      {`H:${deg(weather?.high)}  L:${deg(weather?.low)}`}
+      {Number.isFinite(feels) && ` · Feels like ${deg(feels)}`}
+    </p>
+  </div>
+);
+
+Reading.propTypes = {
+  // eslint-disable-next-line react/forbid-prop-types
+  weather: PropTypes.object,
+  feels: PropTypes.number,
+  compact: PropTypes.bool,
+};
+
+const FullScreen = ({
+  slideshow = false, city, cities, onPick, onExit,
+}) => {
+  const dispatch = useDispatch();
+  const style = useSetting(settings.fullscreenStyle);
+  const every = Number(useSetting(settings.slideshowEvery));
+  const dimAtNight = useFlag(settings.dimAtNight);
+  const allWeather = useSelector((state) => state.cities.weather);
+  const weather = allWeather[city.id];
+  const details = useSelector((state) => (
+    state.details.id === String(city.id) ? state.details.data : null
+  ));
+  const { idle, drift } = useBigScreen();
+  const clock = useLocalClock(weather?.localTime, weather?.updatedAt);
+  const date = longDate(details?.daily?.[0]?.date);
+
+  // hourly, daily and the detail tiles come with the city's details
+  useEffect(() => {
+    dispatch(getWeatherDetails(city.id));
+  }, [dispatch, city.id]);
+
+  // the rest of the app steps aside while this is up
+  useEffect(() => {
+    document.documentElement.dataset.fullView = '';
+    return () => {
+      delete document.documentElement.dataset.fullView;
+      exitFullscreen();
+    };
+  }, []);
+
+  // leaving the browser's full screen (Esc) leaves this view too
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+  useEffect(() => {
+    const change = () => { if (!document.fullscreenElement) exitRef.current(); };
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+
+  // slideshow: a countdown to the next city, which pauses
+  const index = Math.max(0, cities.findIndex((c) => c.id === city.id));
+  const next = cities[(index + 1) % cities.length];
+  const prev = cities[(index - 1 + cities.length) % cities.length];
+  const [paused, setPaused] = useState(false);
+  const [left, setLeft] = useState(every);
+  useEffect(() => setLeft(every), [city.id, every]);
+  const pickRef = useRef(onPick);
+  pickRef.current = onPick;
+  useEffect(() => {
+    if (!slideshow || paused || cities.length < 2) return undefined;
+    const tick = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(tick);
+  }, [slideshow, paused, cities.length]);
+  useEffect(() => {
+    if (slideshow && left === 0 && cities.length > 1) pickRef.current(next);
+  }, [slideshow, left, next, cities.length]);
+
+  // keys: Esc or F leave; in the slideshow, Space pauses and arrows step
+  useEffect(() => {
+    const key = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'Escape' || (e.code === 'KeyF' && !e.shiftKey)) {
+        e.preventDefault();
+        exitRef.current();
+      } else if (slideshow && e.code === 'Space') {
+        e.preventDefault();
+        setPaused((p) => !p);
+      } else if (slideshow && e.key === 'ArrowRight') {
+        pickRef.current(next);
+      } else if (slideshow && e.key === 'ArrowLeft') {
+        pickRef.current(prev);
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [slideshow, next, prev]);
+
+  const night = weather ? weather.isDay === false || weather.isDay === 0 : false;
+  const view = slideshow ? 'show' : style;
+  const countdown = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+
+  const controls = (
+    <div className="fs-controls">
+      {!slideshow && cities.length > 1 && (
+        <Menu>
+          <MenuTrigger className="fs-button fs-switcher" aria-label={`Showing ${city.name}. Choose a city`}>
+            {city.name}
+            <ChevronDown aria-hidden="true" />
+          </MenuTrigger>
+          <MenuContent className="pop-menu" align="end">
+            {cities.map((c) => (
+              <MenuItem key={c.id} onClick={() => onPick(c)} className={c.id === city.id ? 'active' : ''}>
+                {c.name}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      )}
+      <Button className="fs-button is-round" aria-label="Exit full screen" title="Exit full screen (Esc)" onClick={onExit}>
+        <Minimize aria-hidden="true" />
+      </Button>
+    </div>
+  );
+
+  return createPortal(
+    <div
+      className={`fs is-${view}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={slideshow ? 'Slideshow of my locations' : `${city.name} full screen`}
+      data-idle={idle || undefined}
+      data-dim={(dimAtNight && night) || undefined}
+      style={{ '--drift-x': `${drift[0]}px`, '--drift-y': `${drift[1]}px` }}
+    >
+      <div className="fs-stage">
+        <header className="fs-top">
+          <Place city={city} clock={clock} date={date} />
+          {controls}
+        </header>
+
+        {view === 'ambient' && (
+          <>
+            <Reading weather={weather} feels={details?.heatindex} />
+            {details?.hourly?.length > 0 && (
+              <aside className="fs-glass fs-next">
+                <h2 className="fs-label">Next 6 hours</h2>
+                <HourColumns hours={details.hourly.slice(0, 6)} />
+              </aside>
+            )}
+          </>
+        )}
+
+        {view === 'studio' && (
+          <div className="fs-studio">
+            <Reading weather={weather} feels={details?.heatindex} compact />
+            {details && (
+              <div className="fs-tiles">
+                <WindSpeedCard
+                  speed={details.wind}
+                  gusts={details.gusts}
+                  degree={details.wind_deg}
+                  direction={details.wind_dir}
+                />
+                <SunCard
+                  sunrise={details.sunrise}
+                  sunset={details.sunset}
+                  localTime={details.localTime}
+                  sunUp={details.is_sun_up === 1}
+                />
+                <HumidityCard
+                  humidity={details.humidity}
+                  temperature={details.temperature}
+                  dewPoint={details.dewpoint}
+                />
+                {Number.isFinite(details.uv) && <UvCard uv={details.uv} peak={details.uvPeak} />}
+              </div>
+            )}
+            {details && (
+              <section className="fs-glass fs-band" aria-label="Forecast">
+                <div>
+                  <h2 className="fs-label">Next 12 hours</h2>
+                  <HourColumns hours={(details.hourly || []).slice(0, 12)} />
+                </div>
+                <div>
+                  <h2 className="fs-label">7 days</h2>
+                  <DayColumns days={(details.daily || []).slice(0, 7)} />
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
+        {view === 'show' && (
+          <>
+            <Reading weather={weather} feels={details?.heatindex} />
+            <nav className="fs-glass fs-list" aria-label="My Locations">
+              <h2 className="fs-label">My Locations</h2>
+              <ul>
+                {cities.map((c) => {
+                  const w = allWeather[c.id];
+                  const on = c.id === city.id;
+                  return (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        className={`fs-list-city${on ? ' is-active' : ''}`}
+                        aria-current={on || undefined}
+                        onClick={() => onPick(c)}
+                      >
+                        <span className="fs-list-name">{c.name}</span>
+                        {w && <WeatherIcon code={w.code} isDay={w.isDay !== false} moonPhase={w.moonPhase} size={24} className="fs-icon" />}
+                        <span className="fs-list-temp">{deg(w?.temperature)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+            {cities.length > 1 && (
+              <footer className="fs-glass fs-progress">
+                <span className="fs-label">
+                  {paused ? `Paused · next ${next.name}` : `Next · ${next.name} in ${countdown}`}
+                </span>
+                <span className="fs-bar" aria-hidden="true">
+                  <span style={{ width: `${((every - left) / every) * 100}%` }} />
+                </span>
+                <Button
+                  className="fs-button is-round"
+                  aria-label={paused ? 'Play slideshow' : 'Pause slideshow'}
+                  onClick={() => setPaused((p) => !p)}
+                >
+                  {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                </Button>
+              </footer>
+            )}
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+FullScreen.propTypes = {
+  slideshow: PropTypes.bool,
+  city: cityShape.isRequired,
+  cities: PropTypes.arrayOf(cityShape).isRequired,
+  onPick: PropTypes.func.isRequired,
+  onExit: PropTypes.func.isRequired,
+};
+
+export default FullScreen;

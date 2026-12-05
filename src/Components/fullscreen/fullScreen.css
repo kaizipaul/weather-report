@@ -1,0 +1,461 @@
+/* ---------- Full screen and slideshow (desktop) ----------
+   The sky scene fills the screen behind; the rest of the app steps aside.
+   Type is sized from the screen, so a wall display reads from across a room. */
+
+/* The validator's grammar rejects clamp() and min() in gap, padding, width
+   and border-radius, which every browser here supports. */
+/* stylelint-disable csstree/validator */
+:root[data-full-view] :is(.sidebar, .app-body) {
+  visibility: hidden;
+}
+
+.fs {
+  /* white glass on any sky, in either theme */
+  color-scheme: dark;
+
+  --fs-pad: clamp(2rem, 4.4vmin, 5rem);
+  --fs-glass: rgb(255 255 255 / 14%);
+  --fs-glass-edge: rgb(255 255 255 / 26%);
+  --surface: rgb(255 255 255 / 12%);
+  --surface-raised: rgb(255 255 255 / 18%);
+  --recess: rgb(0 0 0 / 18%);
+  --text: #fff;
+  --text-strong: #fff;
+  --text-muted: rgb(255 255 255 / 72%);
+  --glyph: rgb(255 255 255 / 80%);
+  --hairline: rgb(255 255 255 / 16%);
+
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 22%);
+
+  /* a soft shade at the bottom and top, so white type holds on bright skies */
+  background: linear-gradient(180deg, rgb(0 0 0 / 22%), transparent 28% 60%, rgb(0 0 0 / 28%));
+  animation: fs-in 0.5s var(--ease-out);
+}
+
+@keyframes fs-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Dim after sunset: a veil over everything, the sky included */
+.fs::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 2s ease;
+}
+
+.fs[data-dim]::after {
+  opacity: 0.38;
+}
+
+/* Protect the screen: the whole stage drifts a few pixels now and then */
+.fs-stage {
+  position: absolute;
+  inset: 0;
+  padding: var(--fs-pad);
+  translate: var(--drift-x, 0) var(--drift-y, 0);
+  transition: translate 6s ease-in-out;
+}
+
+/* Hide controls when idle: buttons and the pointer fade until it moves */
+.fs[data-idle] {
+  cursor: none;
+}
+
+/* ---------- Shared pieces ---------- */
+.fs-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+}
+
+.fs-place {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.fs-region,
+.fs-label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.45vmin, 1.4rem);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 78%);
+}
+
+.fs-city {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 3.8vmin, 4rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.fs-when {
+  font-size: clamp(1.1rem, 2.2vmin, 2.2rem);
+  font-weight: 300;
+  color: rgb(255 255 255 / 86%);
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-controls {
+  display: flex;
+  flex: none;
+  transition: opacity 0.6s ease;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fs-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 18%);
+  backdrop-filter: blur(16px) saturate(1.4);
+  color: #fff;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s, scale 0.2s var(--spring), opacity 0.6s ease;
+}
+
+.fs-button:hover {
+  background: rgb(255 255 255 / 28%);
+}
+
+.fs-button:active {
+  scale: 0.96;
+}
+
+.fs-button.is-round {
+  width: 2.75rem;
+  padding: 0;
+}
+
+.fs-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.fs-switcher {
+  width: auto;
+}
+
+.fs-switcher svg {
+  width: 14px;
+  height: 14px;
+}
+
+.fs-glass {
+  border: 1px solid var(--fs-glass-edge);
+  border-radius: clamp(1.25rem, 2.6vmin, 2rem);
+  background: var(--fs-glass);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+.fs-icon {
+  flex: none;
+  width: clamp(26px, 3.4vmin, 56px);
+  height: clamp(26px, 3.4vmin, 56px);
+}
+
+/* the big reading */
+.fs-reading {
+  position: absolute;
+  bottom: var(--fs-pad);
+  left: calc(var(--fs-pad) - 0.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fs-reading p {
+  margin: 0;
+}
+
+.fs-temp {
+  font-size: clamp(8rem, 29vmin, 26rem);
+  font-weight: 200;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-conditions,
+.fs-hilo {
+  padding-left: 0.4em;
+}
+
+.fs-conditions {
+  font-size: clamp(1.5rem, 3.6vmin, 3.5rem);
+  font-weight: 500;
+}
+
+.fs-hilo {
+  font-size: clamp(1.1rem, 2.7vmin, 2.6rem);
+  color: rgb(255 255 255 / 86%);
+  white-space: pre;
+}
+
+/* hour and day columns */
+.fs-hours,
+.fs-days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.fs-hours li,
+.fs-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.5rem, 1.1vmin, 1rem);
+}
+
+.fs-hour-time {
+  font-family: var(--font-mono);
+  font-size: clamp(0.85rem, 1.65vmin, 1.5rem);
+  color: rgb(255 255 255 / 80%);
+}
+
+.fs-hour-temp,
+.fs-day-temps {
+  font-size: clamp(1.15rem, 2.45vmin, 2.25rem);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-day-temps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  line-height: 1.1;
+}
+
+.fs-dim {
+  color: rgb(255 255 255 / 60%);
+}
+
+.fs[data-idle] :is(.fs-controls, .fs-progress .fs-button) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- A · Ambient ---------- */
+.fs-next {
+  position: absolute;
+  right: var(--fs-pad);
+  bottom: var(--fs-pad);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1rem, 2vmin, 1.75rem);
+  width: min(40vw, 46rem);
+  padding: clamp(1.25rem, 2.7vmin, 2.5rem) clamp(1.5rem, 3.1vmin, 2.75rem);
+}
+
+/* ---------- B · Studio ---------- */
+.fs-studio {
+  position: absolute;
+  inset: calc(var(--fs-pad) * 3.2) var(--fs-pad) var(--fs-pad);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1rem, 2.2vmin, 2rem);
+}
+
+.fs-studio .fs-reading {
+  position: static;
+  align-self: end;
+}
+
+.fs-studio .fs-temp {
+  font-size: clamp(7rem, 22vmin, 20rem);
+}
+
+.fs-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  min-height: 0;
+  text-shadow: none;
+}
+
+/* the details tiles, on glass */
+.fs-tiles > * {
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--fs-glass-edge);
+  background: var(--fs-glass);
+  box-shadow: none;
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+
+.fs-band {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 12fr) minmax(0, 7fr);
+  gap: clamp(1.5rem, 3vmin, 3rem);
+  padding: clamp(1.25rem, 2.4vmin, 2.25rem) clamp(1.5rem, 2.8vmin, 2.5rem);
+}
+
+.fs-band > div {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  min-width: 0;
+}
+
+.fs-band > div + div {
+  padding-left: clamp(1.5rem, 3vmin, 3rem);
+  border-left: 1px solid rgb(255 255 255 / 18%);
+}
+
+/* large screens: the detail tiles grow with them */
+@media (min-width: 1800px) and (min-height: 1000px) {
+  .fs-tiles {
+    zoom: 1.3;
+  }
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  .fs-tiles {
+    zoom: 1.7;
+  }
+}
+
+/* ---------- C · Slideshow ---------- */
+.fs.is-show .fs-reading {
+  bottom: calc(var(--fs-pad) + clamp(4.5rem, 8vmin, 7rem));
+}
+
+.fs-list {
+  position: absolute;
+  top: calc(var(--fs-pad) * 2.6);
+  right: var(--fs-pad);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(30vw, 34rem);
+  max-height: calc(100% - var(--fs-pad) * 2.6 - var(--fs-pad) - clamp(5.5rem, 9vmin, 8rem));
+  padding: clamp(1rem, 2.2vmin, 2rem);
+  overflow: auto;
+}
+
+.fs-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fs-list-city {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: clamp(0.6rem, 1.3vmin, 1.1rem) clamp(0.75rem, 1.5vmin, 1.25rem);
+  border: 0;
+  border-radius: clamp(0.75rem, 1.5vmin, 1.25rem);
+  background: transparent;
+  color: rgb(255 255 255 / 80%);
+  font: inherit;
+  font-size: clamp(1.05rem, 2.2vmin, 2rem);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+.fs-list-city:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.fs-list-city.is-active {
+  background: rgb(255 255 255 / 22%);
+  color: #fff;
+  font-weight: 600;
+}
+
+.fs-list-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-list-temp {
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-progress {
+  position: absolute;
+  right: var(--fs-pad);
+  bottom: var(--fs-pad);
+  left: var(--fs-pad);
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 2vmin, 2rem);
+  padding: 0.625rem 0.625rem 0.625rem clamp(1.25rem, 2.4vmin, 2rem);
+  border-radius: 999px;
+}
+
+.fs-progress .fs-label {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-bar {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 22%);
+}
+
+.fs-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: #fff;
+  transition: width 1s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs,
+  .fs-stage,
+  .fs-bar span {
+    animation: none;
+    transition: none;
+  }
+}

@@ -11,10 +11,27 @@ const ago = (ms) => {
   return `${min} min ago`;
 };
 
-// "Updated 2 min ago" plus a manual refresh; auto-refresh runs app-wide.
-const RefreshStatus = () => {
+// Refreshes every saved location now; auto-refresh also runs app-wide.
+export const RefreshButton = () => {
   const dispatch = useDispatch();
   const items = useSelector((state) => state.cities.items);
+  // returning the promise keeps the ui-sdk Button pending until all finish
+  const refresh = () => Promise.all(items.map((c) => dispatch(getCityWeather(c.id))));
+
+  return (
+    <Button
+      className="pill-button is-round refresh-button"
+      aria-label="Refresh weather"
+      pendingAnnouncement="Refreshing"
+      onClick={refresh}
+    >
+      <RefreshCw aria-hidden="true" />
+    </Button>
+  );
+};
+
+// "Updated 2 min ago"
+const RefreshStatus = () => {
   const updatedAt = useSelector((state) => Math.max(
     0,
     ...Object.values(state.cities.weather).map((w) => w.updatedAt || 0),
@@ -26,27 +43,12 @@ const RefreshStatus = () => {
     return () => clearInterval(tick);
   }, []);
 
-  // returning the promise keeps the ui-sdk Button pending until all finish
-  const refresh = () => Promise.all(items.map((c) => dispatch(getCityWeather(c.id))))
-    .then(() => setNow(Date.now()));
-
+  if (!updatedAt) return null;
   return (
-    <div className="refresh-status">
-      {updatedAt > 0 && (
-        <span className="muted" title={`Refreshes every ${REFRESH_MS / 60000} minutes`}>
-          <span className="live-dot" aria-hidden="true" />
-          {`Updated ${ago(Math.max(0, now - updatedAt))}`}
-        </span>
-      )}
-      <Button
-        className="icon-button"
-        aria-label="Refresh weather"
-        pendingAnnouncement="Refreshing"
-        onClick={refresh}
-      >
-        <RefreshCw aria-hidden="true" />
-      </Button>
-    </div>
+    <span className="refresh-status muted" title={`Refreshes every ${REFRESH_MS / 60000} minutes`}>
+      <span className="live-dot" aria-hidden="true" />
+      {`Updated ${ago(Math.max(0, now - updatedAt))}`}
+    </span>
   );
 };
 

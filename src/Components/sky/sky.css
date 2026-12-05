@@ -1,0 +1,142 @@
+/* the three.js sky, fixed behind everything in the app */
+.sky {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+
+  /* the tallest the viewport gets, so the canvas does not resize (and
+     redraw) each time a phone's address bar slides in or out */
+  height: 100vh;
+  /* stylelint-disable-next-line unit-no-unknown -- the large viewport unit */
+  height: 100lvh;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+
+.sky.is-ready {
+  opacity: 1;
+}
+
+/* ---------- Frosted glass ----------
+   While the sky runs, the surface tokens turn translucent, so every
+   surface lets it through, and the big top-level surfaces frost what is
+   behind them. Pieces nested inside those only tint, which keeps the
+   number of live blurs (and the battery cost) down. */
+:root.has-sky {
+  --surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
+  --surface-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
+  --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
+  --glass: light-dark(rgb(255 255 255 / 50%), rgb(10 10 12 / 50%));
+  --frost: blur(22px) saturate(1.5);
+  --halo: 0 1px 10px light-dark(transparent, rgb(0 0 0 / 50%));
+  --lift:
+    0 0.5px 1px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 35%)),
+    0 6px 20px -8px light-dark(rgb(20 30 50 / 22%), rgb(0 0 0 / 45%)),
+    inset 0 0 0 1px light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 6%)),
+    inset 0 0.5px 0 light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 14%));
+}
+
+.has-sky :is(.card, .city-panel, .sheet, .navigation[data-scrolled], .pop-menu),
+.has-sky :is(.search-field, .pill-link, .pill-button) {
+  backdrop-filter: var(--frost);
+}
+
+/* already frosted from behind: no second blur */
+.has-sky :is(.sheet, .city-panel) :is(.card, .pill-link, .pill-button) {
+  backdrop-filter: none;
+}
+
+.has-sky :is(.sheet, .city-panel, .navigation[data-scrolled]) {
+  background: var(--glass);
+}
+
+/* at the top, the header is just part of the sky */
+.has-sky .navigation:not([data-scrolled]) {
+  background: transparent;
+}
+
+/* the backdrop under the sheet only dims a little, so the sky still glows through */
+.has-sky .sheet-backdrop {
+  background: rgb(0 0 0 / 18%);
+  transition: background-color 0.35s var(--ease-out);
+}
+
+/* As the sheet rises to fill the screen (--expand 0 → 1), its glass clears
+   away and the city's sky shows through whole, while the page under it
+   steps aside. The cards inside take over the frosting, so they stay
+   readable over the sky. */
+.has-sky .app-shell > :not(.sky) {
+  transition: opacity 0.35s var(--ease-out);
+}
+
+.has-sky .sheet {
+  background: color-mix(in srgb, var(--glass) calc((1 - var(--expand)) * 100%), transparent);
+  backdrop-filter: blur(calc((1 - var(--expand)) * 12px));
+  box-shadow: none;
+}
+
+.has-sky .sheet[data-expanded] :is(.card, .pill-link, .pill-button, .sheet-close) {
+  backdrop-filter: var(--frost);
+}
+
+/* with the frost gone, the text over the bare sky gets a soft halo */
+.has-sky .sheet[data-expanded] :is(.sheet-header, .hero) {
+  text-shadow: var(--halo);
+}
+
+.has-sky:has(.sheet[data-expanded]) .app-shell > :not(.sky) {
+  opacity: 0;
+}
+
+.has-sky:has(.sheet[data-expanded]) .sheet-backdrop {
+  background: transparent;
+}
+
+@media (min-width: 1024px) {
+  .has-sky .sidebar {
+    background: var(--glass);
+    backdrop-filter: var(--frost);
+  }
+}
+
+/* on phones, a lighter frost: each blur is redone whenever the sky behind
+   it moves, and their cost grows with the radius */
+@media (pointer: coarse) {
+  :root.has-sky {
+    --frost: blur(12px) saturate(1.4);
+  }
+}
+
+/* ---------- Text straight on the sky ----------
+   Titles, the hero and the bare header sit on the sky itself, not on
+   glass, so they follow the sky's own tone (measured by the sky, see
+   textTone.js), not the page theme: light text over a dark sky, dark text
+   over a bright one. Glass cards and buttons keep the theme's colours
+   (the desktop panel is glass, so its hero is left out). */
+/* stylelint-disable no-descending-specificity */
+:root.has-sky[data-sky-tone='dark'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
+:root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='dark'] .sheet[data-expanded] .hero {
+  --text: #ebebeb;
+  --text-strong: #fff;
+  --text-muted: rgb(255 255 255 / 72%);
+
+  color: var(--text);
+}
+
+:root.has-sky[data-sky-tone='light'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
+:root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='light'] .sheet[data-expanded] .hero {
+  --text: #2a2a2a;
+  --text-strong: #0a0a0a;
+  --text-muted: rgb(10 10 10 / 62%);
+
+  color: var(--text);
+}
+/* stylelint-enable no-descending-specificity */

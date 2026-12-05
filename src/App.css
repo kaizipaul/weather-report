@@ -43,7 +43,6 @@
 
   /* frosted-glass clouds in the weather icons */
   --wx-frost: light-dark(#7f8ca6, #c9d3e3);
-  --night-wash: light-dark(#ececf6, #10121a);
   --focus: #868593;
 
   /* rare ui "lift": two soft drops plus a top inner highlight */
@@ -139,6 +138,7 @@ svg.lucide:not(.wx-icon) {
 
 /* ---------- App shell ---------- */
 .app-shell {
+  isolation: isolate;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -179,16 +179,17 @@ svg.lucide:not(.wx-icon) {
     max-width: 1680px;
     padding: 1.25rem var(--gutter) 2rem;
   }
-
-  .page-title {
-    font-size: 1.375rem;
-  }
 }
 
+/* Page titles follow the brand bar above them: the same display face, one
+   step larger, on a row as tall as its round buttons. */
 .page-title {
+  display: flex;
+  align-items: center;
+  min-height: 2.125rem;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: clamp(1.5rem, 5vw, 1.875rem);
+  font-size: 1.375rem;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--text-strong);
@@ -273,6 +274,18 @@ svg.lucide:not(.wx-icon) {
 .pill-button:active,
 .pill-link:active {
   scale: 0.96;
+}
+
+/* icon only: the same raised pill as a circle */
+:is(.pill-button, .pill-link).is-round {
+  justify-content: center;
+  width: 2.125rem;
+  padding: 0;
+}
+
+:is(.pill-button, .pill-link).is-round svg {
+  width: 17px;
+  height: 17px;
 }
 
 .pill-button.is-compact {

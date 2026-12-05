@@ -16,13 +16,16 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-redux": "^9.3.1",
-    "react-router-dom": "^6.15.0"
+    "react-router-dom": "^6.15.0",
+    "three": "0.187.0"
   },
   "scripts": {
     "start": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "sky:bake-lut": "node scripts/sky/bake-lut.cjs",
+    "sky:cube-to-strip": "node scripts/sky/cube-to-strip.cjs"
   },
   "browserslist": [
     ">0.2%",

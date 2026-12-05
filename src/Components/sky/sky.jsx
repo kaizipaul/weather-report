@@ -1,0 +1,253 @@
+import React, { useEffect, useRef, useState } from 'react';
+import useSkyWeather from './useSkyWeather';
+import { skyFor } from './skyParams';
+import { moonPhase, moonUp } from './celestial/moonPhase';
+import { minutes, sunCycle } from './sunCycle';
+import { sunPosition } from './celestial/sunPosition';
+import { applyTone } from './textTone';
+import { windOnScreen } from './windOnScreen';
+import { glassFog } from './glassFog';
+import { useSkyLab, withLab, lookOverrides } from './weatherState';
+import './sky.css';
+
+// Debug overrides for reproducible screenshots, read once from the URL:
+//   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
+//   ?weather=1183 a WeatherAPI condition code  ?moon=0.5   phase (0 new, 0.5 full)
+//   ?freeze=1     a still frame, fixed seed     ?sky=low   force the painted sky
+//   ?grade=0|fn   no colour grade, or the grade as maths instead of its LUTs
+//   ?flash=1      (with freeze) a lightning flash inside the clouds
+//   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
+//   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
+const debug = (() => {
+  const q = new URLSearchParams(window.location.search);
+  const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
+  return {
+    time: /^\d{1,2}:\d{2}$/.test(q.get('time') || '') ? q.get('time') : null,
+    lat: num('lat'),
+    weather: num('weather'),
+    moon: num('moon'),
+    freeze: q.get('freeze') === '1',
+    tier: q.get('sky') || 'auto',
+    grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
+    flash: q.get('flash') === '1',
+    wind: num('wind'),
+    gust: num('gust'),
+    windDir: num('winddir'),
+    temp: num('temp'),
+    humidity: num('humidity'),
+    dew: num('dew'),
+  };
+})();
+
+const withDebug = (w) => {
+  if (!w) return w;
+  const out = { ...w };
+  if (debug.time) {
+    const date = /\d{4}-\d{2}-\d{2}/.exec(w.localTime || '');
+    out.localTime = date ? `${date[0]} ${debug.time}` : debug.time;
+  }
+  if (debug.lat !== null) out.lat = debug.lat;
+  if (debug.weather !== null) out.code = debug.weather;
+  if (debug.wind !== null) out.wind = debug.wind;
+  if (debug.gust !== null) out.gusts = debug.gust;
+  if (debug.windDir !== null) out.windDeg = debug.windDir;
+  if (debug.temp !== null) out.temperature = debug.temp;
+  if (debug.humidity !== null) out.humidity = debug.humidity;
+  if (debug.dew !== null) out.dewpoint = debug.dew;
+  // (a debug temperature or humidity without a dew point: work it out)
+  const airSet = debug.temp !== null || debug.humidity !== null;
+  if (airSet && debug.dew === null) out.dewpoint = undefined;
+  return out;
+};
+
+// the page background, as [r, g, b], and whether it is dark
+const pageTone = () => {
+  const m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(getComputedStyle(document.body).backgroundColor);
+  const rgb = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [255, 255, 255];
+  const light = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  return { rgb, dark: light < 0.5 };
+};
+
+// One animated three.js sky behind the whole app, showing the weather of
+// the city in view. three.js loads on its own after the page, and without
+// WebGL the plain page background stays.
+const Sky = () => {
+  const canvasRef = useRef(null);
+  const skyRef = useRef(null);
+  const shown = useRef(false);
+  // (a count, not a flag: each new scene re-sends everything to it)
+  const [ready, setReady] = useState(0);
+  const lab = useSkyLab();
+  const weather = withLab(withDebug(useSkyWeather()), lab.set);
+  // the quality tier: the lab's choice, or the URL's; changing it builds
+  // the scene again
+  const tier = lab.set.tier ?? debug.tier;
+  // and a lost WebGL context (the GPU reset, or the browser reclaimed it
+  // from a background tab) gets a fresh canvas and scene once it is back
+  const [generation, setGeneration] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof window.WebGLRenderingContext === 'undefined') return undefined;
+    let alive = true;
+    let stop = () => {};
+
+    import('./skyScene').then(({ default: createSky }) => {
+      if (!alive) return;
+      const still = debug.freeze
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      let sky;
+      try {
+        sky = createSky(canvas, {
+          still,
+          seed: debug.freeze ? 42 : null,
+          tier,
+          gradeMode: debug.grade,
+          flash: debug.flash,
+          onTone: (lum) => applyTone(lum),
+        });
+      } catch {
+        return; // no WebGL after all
+      }
+      skyRef.current = sky;
+
+      const theme = () => {
+        const { rgb, dark } = pageTone();
+        sky.setTheme(dark, rgb);
+      };
+      const play = () => (document.hidden ? sky.stop() : sky.start());
+      theme();
+      sky.resize();
+      play();
+
+      const resize = new ResizeObserver(() => sky.resize());
+      resize.observe(canvas);
+      // the theme is set on <html>, or follows the system
+      const scheme = new MutationObserver(theme);
+      scheme.observe(document.documentElement, { attributes: true });
+      const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+      media?.addEventListener?.('change', theme);
+      document.addEventListener('visibilitychange', play);
+      document.documentElement.classList.add('has-sky');
+      // a lost context: stop drawing (preventDefault asks the browser to
+      // restore it), then start over on a new canvas when it comes back
+      const lost = (e) => { e.preventDefault(); sky.stop(); };
+      const restored = () => setGeneration((g) => g + 1);
+      canvas.addEventListener('webglcontextlost', lost);
+      canvas.addEventListener('webglcontextrestored', restored);
+      setReady((n) => n + 1);
+
+      stop = () => {
+        resize.disconnect();
+        scheme.disconnect();
+        media?.removeEventListener?.('change', theme);
+        document.removeEventListener('visibilitychange', play);
+        canvas.removeEventListener('webglcontextlost', lost);
+        canvas.removeEventListener('webglcontextrestored', restored);
+        document.documentElement.classList.remove('has-sky');
+        delete document.documentElement.dataset.skyTone;
+        sky.dispose();
+        skyRef.current = null;
+      };
+    }).catch(() => {});
+
+    return () => {
+      alive = false;
+      stop();
+      shown.current = false;
+    };
+  }, [tier, generation]);
+
+  // ease toward the weather in view; the first reading shows straight away
+  const code = weather?.code;
+  const isDay = weather?.isDay ?? true;
+  // dawn, day, dusk and night from the city's own clock and sun times
+  const sun = sunCycle(weather?.localTime, weather?.sunrise, weather?.sunset);
+  // and the sun's true elevation, for the physical sky
+  const pos = sunPosition(weather?.localTime, weather?.sunrise, weather?.sunset, weather?.lat ?? 0);
+  const sunKey = sun && pos
+    ? [sun.day, sun.glow, sun.height, sun.rising, pos.elevation, pos.morning ? 1 : 0]
+      .map((v) => v.toFixed(4)).join()
+    : '';
+  const wind = pos ? windOnScreen({
+    kph: weather?.wind,
+    gustKph: weather?.gusts,
+    fromDeg: weather?.windDeg,
+    // (pos.hour is the sun's hour angle, radians from solar noon)
+    hour: 12 + (pos.hour * 12) / Math.PI,
+    lat: weather?.lat ?? 0,
+  }) : null;
+  const windKey = wind
+    ? [wind.mean, wind.gust, wind.side, wind.along, wind.cloud].map((v) => v.toFixed(2)).join()
+    : '';
+  // the lab's own look (cover, rain, ...) over the condition's
+  const look = lookOverrides(lab.set);
+  const lookKey = JSON.stringify(look);
+  useEffect(() => {
+    if (!ready || code === undefined) return;
+    const [day, glow, height, rising, elev, morning] = sunKey ? sunKey.split(',').map(Number) : [];
+    const timed = sunKey ? {
+      day, glow, height, rising, elev, morning,
+    } : {};
+    // the clouds drift at the city's own wind, where it is known
+    const drift = windKey ? { wind: Number(windKey.split(',')[4]) } : {};
+    skyRef.current?.set({
+      ...skyFor(code, isDay), ...timed, ...drift, ...JSON.parse(lookKey),
+    }, !shown.current);
+    shown.current = true;
+  }, [ready, code, isDay, sunKey, windKey, lookKey]);
+
+  // the fog on the glass, from the air's humidity and temperature
+  const fog = glassFog({
+    tempC: weather?.temperature, humidity: weather?.humidity, dewC: weather?.dewpoint,
+  });
+  const fogKey = fog === null ? '' : fog.toFixed(2);
+  useEffect(() => {
+    if (!ready) return;
+    skyRef.current?.setGlassFog(fogKey === '' ? null : Number(fogKey));
+  }, [ready, fogKey]);
+
+  // and the rain blows with it, gusting
+  useEffect(() => {
+    if (!ready) return;
+    const [mean, gust, side, along] = windKey ? windKey.split(',').map(Number) : [];
+    skyRef.current?.setWind(windKey ? {
+      mean, gust, side, along,
+    } : null);
+  }, [ready, windKey]);
+
+  // the stars for the city's latitude and solar time
+  const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';
+  useEffect(() => {
+    if (!ready || !starKey) return;
+    const [hour, day, lat] = starKey.split(',').map(Number);
+    skyRef.current?.setStars({ hour, day, lat });
+  }, [ready, starKey]);
+
+  // tonight's moon, mirrored for cities south of the equator, and only
+  // while it is above the city's horizon; checked again each hour
+  const south = (weather?.lat ?? 0) < 0;
+  const clock = minutes(weather?.localTime);
+  const labMoon = lab.set.moon ?? null;
+  useEffect(() => {
+    if (!ready) return undefined;
+    const update = () => {
+      const phase = debug.moon ?? labMoon ?? moonPhase();
+      skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
+    };
+    update();
+    const hourly = setInterval(update, 3600000);
+    return () => clearInterval(hourly);
+  }, [ready, south, clock, labMoon]);
+
+  return (
+    <canvas
+      key={generation}
+      ref={canvasRef}
+      className={`sky${ready ? ' is-ready' : ''}`}
+      aria-hidden="true"
+    />
+  );
+};
+
+export default Sky;

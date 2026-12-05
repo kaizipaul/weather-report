@@ -1,0 +1,255 @@
+import {
+  AdditiveBlending, BufferAttribute, BufferGeometry, HalfFloatType, LinearFilter, Matrix3, Mesh,
+  NoBlending, OrthographicCamera, PlaneGeometry, Points, RGBAFormat, Scene, ShaderMaterial,
+  Vector2, WebGLRenderTarget,
+} from 'three';
+
+// The night sky behind the air and the clouds: the real stars (Yale Bright
+// Star Catalogue, to magnitude 6) where they stand for the city's latitude
+// and time, and the Milky Way along the true galactic plane. Drawn into a
+// texture at the sky's resolution only when the view or the time moves;
+// the sky shader adds it, fades it by the air (airmass) and twinkles it.
+// Values are in display terms (the sky scales them by 1 / exposure).
+
+const MILKY_VERTEX = /* glsl */`
+  void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+// J2000 equatorial → galactic (IAU), as a column-major mat3
+const GALACTIC = [
+  -0.0548755604, 0.4941094279, -0.8676661490,
+  -0.8734370902, -0.4448296300, -0.1980763734,
+  -0.4838350155, 0.7469822445, 0.4559837762,
+];
+
+const MILKY_FRAGMENT = /* glsl */`
+  precision highp float;
+  uniform mat3 uEqToWorld, uGalactic;
+  uniform vec3 uCamFwd, uCamRight, uCamUp;
+  uniform vec2 uTan, uRes;
+
+  float hash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
+               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.07 + 13.1; a *= 0.5; }
+    return v;
+  }
+
+  void main() {
+    vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+    vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
+    if (dir.y < 0.0) { gl_FragColor = vec4(0.0); return; }
+    // world → equatorial (the inverse of a rotation is its transpose) →
+    // galactic longitude l (0 toward the centre, in Sagittarius), latitude b
+    vec3 g = uGalactic * (transpose(uEqToWorld) * dir);
+    float l = atan(g.y, g.x);
+    float b = asin(clamp(g.z, -1.0, 1.0));
+    // a glowing band, wider and brighter toward the centre, with the dark
+    // dust lanes (the Great Rift) running along its middle
+    float centre = exp(-l * l / 0.8);
+    float width = mix(0.16, 0.3, centre);
+    float band = exp(-b * b / (width * width)) * (0.3 + 0.7 * centre);
+    vec2 q = vec2(l * 6.0, b * 14.0);
+    float clouds = 0.55 + 0.9 * fbm(q * 1.3) * fbm(q * 0.6 + 7.0);
+    float rift = 1.0 - 0.75 * exp(-pow((b + 0.02 * sin(l * 3.0)) / (0.045 + 0.04 * centre), 2.0))
+               * smoothstep(0.3, 0.7, fbm(q * 0.9 + 3.0));
+    vec3 tint = mix(vec3(0.62, 0.68, 0.85), vec3(0.95, 0.85, 0.72), centre);
+    vec3 col = tint * band * clouds * rift * 0.3;
+    // the countless faint stars a long exposure picks up, beyond the
+    // catalogue: a fixed 3D grid on the celestial sphere, a star in some
+    // cells, many more of them along the galactic plane
+    vec3 eq = transpose(uEqToWorld) * dir;
+    float cells = uRes.y / (2.0 * uTan.y) * 0.8;
+    vec3 cell = floor(eq * cells);
+    float hc = hash(cell.xy + cell.z * 17.31);
+    float hd = hash(cell.yz * 1.7 + cell.x * 3.1);
+    float density = 0.985 - 0.02 * band;
+    if (hc > density) {
+      vec3 at = (cell + 0.5 + (vec3(hd, hash(cell.zx), hash(cell.xy * 0.7)) - 0.5) * 0.6) / cells;
+      float d = length(eq - at) * cells;
+      float bright = pow(hash(cell.xz + 5.0), 3.0) * 0.5 + 0.06;
+      col += mix(vec3(0.8, 0.86, 1.0), vec3(1.0, 0.88, 0.75), hd) * bright * exp(-d * d * 9.0);
+    }
+    // dimmed by the air low down, as the catalogue stars are
+    col *= exp(-0.1 / max(dir.y, 0.04));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const STAR_VERTEX = /* glsl */`
+  attribute vec3 aEq;
+  attribute vec2 aStar;   // magnitude, spectral class 0..6 (O..M)
+  uniform mat3 uEqToWorld;
+  uniform vec3 uCamFwd, uCamRight, uCamUp;
+  uniform vec2 uTan;
+  uniform float uScale;
+  varying vec3 vColor;
+
+  // colour by temperature: blue-white O/B to orange-red M
+  vec3 tint(float c) {
+    vec3 cols[7];
+    cols[0] = vec3(0.62, 0.72, 1.0); cols[1] = vec3(0.72, 0.8, 1.0);
+    cols[2] = vec3(0.86, 0.9, 1.0);  cols[3] = vec3(1.0, 0.98, 0.94);
+    cols[4] = vec3(1.0, 0.92, 0.8);  cols[5] = vec3(1.0, 0.8, 0.6);
+    cols[6] = vec3(1.0, 0.68, 0.48);
+    return cols[int(clamp(c, 0.0, 6.0))];
+  }
+
+  void main() {
+    vec3 w = uEqToWorld * aEq;
+    float z = dot(w, uCamFwd);
+    if (w.y < 0.0 || z <= 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+    gl_Position = vec4(dot(w, uCamRight) / z / uTan.x, dot(w, uCamUp) / z / uTan.y, 0.0, 1.0);
+    // brightness from magnitude (each 5 magnitudes is 100×), dimmed by the
+    // air the light crosses near the horizon (~0.25 mag per airmass)
+    float airmass = 1.0 / max(w.y, 0.04);
+    // (as a long exposure: the range compressed, so the faint ones the eye
+    // misses still show; 10^(-0.4 × 0.7 × Δm) instead of 10^(-0.4 Δm))
+    float flux = pow(10.0, -0.28 * (aStar.x + 0.25 * airmass - 1.0));
+    // the brightest spread a little wider, as on a photograph
+    float size = (1.6 + clamp(2.0 - aStar.x, 0.0, 3.5) * 0.7) * uScale;
+    gl_PointSize = size;
+    vColor = tint(aStar.y) * flux * 2.4;
+  }
+`;
+
+const STAR_FRAGMENT = /* glsl */`
+  precision highp float;
+  varying vec3 vColor;
+  void main() {
+    vec2 d = gl_PointCoord - 0.5;
+    float g = exp(-dot(d, d) * 14.0);
+    gl_FragColor = vec4(vColor * g, 1.0);
+  }
+`;
+
+// stars.bin (see scripts/sky/bake-stars.cjs) → geometry
+const starGeometry = (buffer) => {
+  const view = new DataView(buffer);
+  const count = buffer.byteLength / 8;
+  const eq = new Float32Array(count * 3);
+  const star = new Float32Array(count * 2);
+  for (let i = 0; i < count; i += 1) {
+    const ra = (view.getUint16(i * 8, true) / 65535) * 2 * Math.PI;
+    const dec = (view.getInt16(i * 8 + 2, true) / 32767) * (Math.PI / 2);
+    eq[i * 3] = Math.cos(dec) * Math.cos(ra);
+    eq[i * 3 + 1] = Math.cos(dec) * Math.sin(ra);
+    eq[i * 3 + 2] = Math.sin(dec);
+    star[i * 2] = view.getInt16(i * 8 + 4, true) / 1000;
+    star[i * 2 + 1] = view.getInt16(i * 8 + 6, true);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('aEq', new BufferAttribute(eq, 3));
+  geometry.setAttribute('aStar', new BufferAttribute(star, 2));
+  // three needs a position attribute to know the count
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(count * 3), 3));
+  return geometry;
+};
+
+/**
+ * Returns { texture, setOrientation(mat3 array), setSize(w, h, pixelScale),
+ * render(), dispose }; render() only redraws when something moved.
+ * `onLoad` is called once the catalogue arrives (a still sky must redraw).
+ */
+export default function createStarField(renderer, {
+  view, onLoad = () => {}, base = `${import.meta.env.BASE_URL}sky`,
+}) {
+  const target = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    format: RGBAFormat,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
+  const eqToWorld = new Matrix3();
+  const shared = {
+    uEqToWorld: { value: eqToWorld },
+    uCamFwd: { value: view.fwd },
+    uCamRight: { value: view.right },
+    uCamUp: { value: view.up },
+    uTan: { value: new Vector2(1, 1) },
+  };
+  const milky = new ShaderMaterial({
+    vertexShader: MILKY_VERTEX,
+    fragmentShader: MILKY_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: {
+      ...shared,
+      uGalactic: { value: new Matrix3().fromArray(GALACTIC) },
+      uRes: { value: new Vector2(1, 1) },
+    },
+  });
+  const starMat = new ShaderMaterial({
+    vertexShader: STAR_VERTEX,
+    fragmentShader: STAR_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    blending: AdditiveBlending,
+    uniforms: { ...shared, uScale: { value: 1 } },
+  });
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const scene = new Scene();
+  const quad = new Mesh(new PlaneGeometry(2, 2), milky);
+  quad.renderOrder = 0;
+  scene.add(quad);
+  let stars = null;
+  let dirty = true;
+
+  fetch(`${base}/stars.bin`)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('stars.bin'))))
+    .then((buffer) => {
+      stars = new Points(starGeometry(buffer), starMat);
+      stars.frustumCulled = false;
+      stars.renderOrder = 1;
+      scene.add(stars);
+      dirty = true;
+      onLoad();
+    })
+    .catch(() => {}); // the Milky Way alone, then
+
+  return {
+    texture: target.texture,
+    get loaded() { return stars !== null; },
+    setOrientation(m) {
+      eqToWorld.fromArray(m);
+      dirty = true;
+    },
+    setSize(w, h, scale = 1) {
+      target.setSize(w, h);
+      milky.uniforms.uRes.value.set(w, h);
+      shared.uTan.value.set(view.tan.x, view.tan.y);
+      starMat.uniforms.uScale.value = scale;
+      dirty = true;
+    },
+    // returns true if it redrew
+    render() {
+      if (!dirty) return false;
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(prev);
+      dirty = false;
+      return true;
+    },
+    dispose() {
+      target.dispose();
+      [milky, starMat].forEach((m) => m.dispose());
+      quad.geometry.dispose();
+      stars?.geometry.dispose();
+    },
+  };
+}

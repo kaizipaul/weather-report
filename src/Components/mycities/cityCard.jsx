@@ -5,10 +5,10 @@ import {
   Menu, MenuContent, MenuItem, MenuTrigger,
 } from '@ui-sdk/react/menu';
 import {
-  Ellipsis, GripVertical, Maximize2, Trash2,
+  EllipsisVertical, GripVertical, Maximize2, Trash2,
 } from 'lucide-react';
 import Odometer from '../odometer/odometer';
-import WeatherIcon, { weatherLook } from '../weathericon/weatherIcon';
+import WeatherIcon from '../weathericon/weatherIcon';
 import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
@@ -51,10 +51,9 @@ const CityCard = ({
   const classes = ['card', 'city-card'];
   if (ready && !weather.isDay) classes.push('is-night');
   if (selected) classes.push('is-selected');
-  const tone = ready ? weatherLook(weather.code, weather.isDay).tone : undefined;
 
   return (
-    <SortableItem value={String(city.id)} className={classes.join(' ')} data-tone={tone}>
+    <SortableItem value={String(city.id)} className={classes.join(' ')}>
       {/* the whole card opens the details; the menu sits above this layer */}
       <button
         type="button"
@@ -118,7 +117,7 @@ const CityCard = ({
         }}
       >
         <MenuTrigger className="icon-button city-card-menu" aria-label={`More options for ${city.name}`}>
-          <Ellipsis aria-hidden="true" />
+          <EllipsisVertical aria-hidden="true" />
         </MenuTrigger>
         <MenuContent className="pop-menu">
           <MenuItem value="open">

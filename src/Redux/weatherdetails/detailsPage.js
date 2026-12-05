@@ -150,6 +150,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       conditions: data.current.condition.text,
       code: data.current.condition.code,
       isDay: data.current.is_day === 1,
+      lat: data.location.lat,
       wind: data.current.wind_kph,
       gusts: data.current.gust_kph,
       wind_deg: data.current.wind_degree,

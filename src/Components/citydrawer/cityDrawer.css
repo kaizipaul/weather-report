@@ -12,7 +12,9 @@
    the room for the status bar is always there (padding-top), and the
    contents slide up into it with translate while the sheet sits lower. */
 .sheet {
-  --expand: var(--drawer-expand, 0);
+  /* the drawer can settle a hair short of 1 at the top; stretch it a
+     little so everything tied to it finishes cleanly */
+  --expand: clamp(0, var(--drawer-expand, 0) * 1.1, 1);
   --status-bar: env(safe-area-inset-top, 0px); /* stylelint-disable-line length-zero-no-unit -- calc needs the unit */
   --lift: calc((var(--expand) - 1) * var(--status-bar));
 
@@ -66,6 +68,7 @@
 
 .sheet-title {
   min-width: 0;
+  opacity: calc(1 - var(--expand));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,8 +81,17 @@
   gap: 0.375rem;
 }
 
-/* Same height and surface as the compact pill beside it */
+/* At full screen the place and save button fade out with the rise */
+.sheet-save {
+  opacity: calc(1 - var(--expand));
+  scale: calc(1 - var(--expand) * 0.15);
+}
+
+/* Same height and surface as the compact pill beside it. The X turns
+   into a chevron as the sheet reaches full screen. */
 .sheet-close {
+  display: grid;
+  place-items: center;
   width: 2rem;
   height: 2rem;
   background: var(--surface);
@@ -88,6 +100,20 @@
 
 .sheet-close:hover {
   background: var(--recess);
+}
+
+.sheet-close > svg {
+  grid-area: 1 / 1;
+}
+
+.sheet-close-x {
+  opacity: calc(1 - var(--expand));
+  rotate: calc(var(--expand) * 90deg);
+}
+
+.sheet-close-down {
+  opacity: var(--expand);
+  rotate: calc((1 - var(--expand)) * -90deg);
 }
 
 .sheet-scroll {

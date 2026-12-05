@@ -1,0 +1,166 @@
+import {
+  HalfFloatType, LinearFilter, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RGBAFormat,
+  Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget,
+} from 'three';
+import createCloudNoise from './noise';
+import {
+  CLOUD_FRAGMENT, CLOUD_VERTEX, RESOLVE_FRAGMENT, SUNMASK_FRAGMENT,
+} from './shaders';
+
+// how finely the clouds are marched, per quality tier (and the share of the
+// sky texture's resolution they render at)
+export const CLOUD_TIERS = {
+  mid: { steps: 56, scale: 0.5, mask: 256 },
+  high: { steps: 96, scale: 0.75, mask: 384 },
+};
+
+// the sun close-up's half-width, in screen heights
+export const MASK_RADIUS = 0.22;
+
+const target = () => new WebGLRenderTarget(1, 1, {
+  type: HalfFloatType,
+  format: RGBAFormat,
+  minFilter: LinearFilter,
+  magFilter: LinearFilter,
+  depthBuffer: false,
+  generateMipmaps: false,
+});
+
+/**
+ * The volumetric clouds: marched into a small half-float target (rgb light,
+ * a transmittance), accumulated over frames. render() returns the latest
+ * result for the sky shader to composite. Returns { texture, uniforms,
+ * setSize, render(blend), reset, dispose }.
+ */
+export default function createClouds(renderer, { view, light, tier = 'mid' }) {
+  const { steps, scale, mask: maskSize } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
+  const noise = createCloudNoise(renderer);
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new Mesh(new PlaneGeometry(2, 2));
+  const scene = new Scene();
+  scene.add(quad);
+
+  const current = target();
+  let history = target();
+  let resolved = target();
+
+  const march = new ShaderMaterial({
+    vertexShader: CLOUD_VERTEX,
+    fragmentShader: CLOUD_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: {
+      tShape: { value: noise.shape.texture },
+      tDetail: { value: noise.detail.texture },
+      tLight: { value: light },
+      uCamFwd: { value: view.fwd },
+      uCamRight: { value: view.right },
+      uCamUp: { value: view.up },
+      uTan: { value: new Vector2(1, 1) },
+      uRes: { value: new Vector2(1, 1) },
+      uLightDir: { value: new Vector3(0, 1, 0) },
+      uFlashPos: { value: new Vector3(0, 4, -12) },
+      uFlash: { value: 0 },
+      uTime: { value: 0 },
+      uCover: { value: 0 },
+      uDark: { value: 0 },
+      uStorm: { value: 0 },
+      uWind: { value: 0 },
+      uNight: { value: 0 },
+      uHaze: { value: 1 },
+      uFog: { value: 0 },
+      uRain: { value: 0 },
+      uFrame: { value: 0 },
+      uSteps: { value: steps },
+    },
+  });
+  // the sun close-up: a small, sharp window of cloud round the sun, for
+  // the crepuscular stripes (see SUNMASK_FRAGMENT)
+  const maskTarget = target();
+  maskTarget.setSize(maskSize, maskSize);
+  const sunMask = new ShaderMaterial({
+    vertexShader: CLOUD_VERTEX,
+    fragmentShader: SUNMASK_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: {
+      ...march.uniforms,
+      uRes: { value: new Vector2(maskSize, maskSize) },
+      uMaskC: { value: new Vector2() },
+      uMaskR: { value: MASK_RADIUS },
+      uAspect: { value: 1 },
+    },
+  });
+  const resolve = new ShaderMaterial({
+    vertexShader: CLOUD_VERTEX,
+    fragmentShader: RESOLVE_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: {
+      tCurrent: { value: current.texture },
+      tHistory: { value: history.texture },
+      uTexel: { value: new Vector2(1, 1) },
+      uBlend: { value: 1 },
+    },
+  });
+
+  let fresh = true;
+  let frame = 0;
+  const draw = (mat, into) => {
+    quad.material = mat;
+    renderer.setRenderTarget(into);
+    renderer.render(scene, camera);
+  };
+
+  const api = {
+    // the latest result (it swaps between two targets every frame)
+    get texture() { return history.texture; },
+    uniforms: march.uniforms,
+    setSize(w, h) {
+      const cw = Math.max(1, Math.round(w * scale));
+      const ch = Math.max(1, Math.round(h * scale));
+      [current, history, resolved].forEach((t) => t.setSize(cw, ch));
+      march.uniforms.uRes.value.set(cw, ch);
+      march.uniforms.uTan.value.set(view.tan.x, view.tan.y);
+      resolve.uniforms.uTexel.value.set(1 / cw, 1 / ch);
+      fresh = true;
+    },
+    // one jittered march, blended into the history (`blend` is how much of
+    // this frame to take: ~0.2 for a steady sky, 1 to start over)
+    render(blend = 0.2) {
+      const prev = renderer.getRenderTarget();
+      march.uniforms.uFrame.value = frame;
+      frame = (frame + 1) % 1024;
+      draw(march, current);
+      resolve.uniforms.tHistory.value = history.texture;
+      resolve.uniforms.uBlend.value = fresh ? 1 : blend;
+      draw(resolve, resolved);
+      // the result is next frame's history
+      [history, resolved] = [resolved, history];
+      fresh = false;
+      renderer.setRenderTarget(prev);
+      return history.texture;
+    },
+    // the sun close-up round screen point (x, y) (0–1), at this aspect
+    get mask() { return maskTarget.texture; },
+    renderMask(x, y, aspect) {
+      const prev = renderer.getRenderTarget();
+      sunMask.uniforms.uMaskC.value.set(x, y);
+      sunMask.uniforms.uAspect.value = aspect;
+      draw(sunMask, maskTarget);
+      renderer.setRenderTarget(prev);
+      return maskTarget.texture;
+    },
+    reset() { fresh = true; },
+    dispose() {
+      [current, history, resolved, maskTarget, noise.shape, noise.detail]
+        .forEach((t) => t.dispose());
+      [march, resolve, sunMask].forEach((m) => m.dispose());
+      quad.geometry.dispose();
+    },
+  };
+  return api;
+}

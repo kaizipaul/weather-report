@@ -13,7 +13,7 @@ test('renders the home page', () => {
       </MemoryRouter>
     </Provider>,
   );
-  expect(screen.getByRole('heading', { name: /my cities/i })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /my locations/i })).toBeInTheDocument();
   expect(screen.getByText(/your cities will live here/i)).toBeInTheDocument();
 });
 

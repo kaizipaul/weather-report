@@ -32,9 +32,17 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     conditions: data.current.condition.text,
     code: data.current.condition.code,
     isDay: data.current.is_day === 1,
+    lat: data.location.lat,
+    wind: data.current.wind_kph,
+    gusts: data.current.gust_kph,
+    windDeg: data.current.wind_degree,
+    humidity: data.current.humidity,
+    dewpoint: data.current.dewpoint_c,
     high: today.day.maxtemp_c,
     low: today.day.mintemp_c,
     localTime: data.location.localtime.split(' ')[1],
+    sunrise: today.astro?.sunrise,
+    sunset: today.astro?.sunset,
     moonPhase: today.astro?.moon_phase ?? null,
   };
 });

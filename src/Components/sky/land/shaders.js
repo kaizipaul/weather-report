@@ -47,6 +47,13 @@ export const LAND_COMMON = /* glsl */`
   // broadleaf, 1 a cypress spire), w its own random number. In groves and
   // hedgerows, with the odd lone tree between, as on farmland; only on the
   // two nearest rows (beyond, a tree is under a pixel)
+  // where the woods are along a row's crest (0 open, 1 wooded): on hills
+  // more of the crests are wooded, the woods on the faces below join them
+  float landGrove(int i, float az) {
+    float x = az * landLayer(i).x;
+    return smoothstep(mix(0.62, 0.48, uHills), mix(0.8, 0.62, uHills),
+                      landNoise(x * 1.3 + float(i) * 9.1 + uLandSeed));
+  }
   vec4 landTree(int i, float az) {
     if (i > 1) return vec4(0.0);
     vec3 L = landLayer(i);
@@ -60,7 +67,7 @@ export const LAND_COMMON = /* glsl */`
       float h1 = landHash(sd), h2 = landHash(sd + 11.7), h3 = landHash(sd + 23.9);
       // groves and hedgerows where this slow noise is high; a lone tree
       // anywhere, rarely
-      float grove = smoothstep(0.62, 0.8, landNoise(x * 1.3 + float(i) * 9.1 + uLandSeed));
+      float grove = landGrove(i, az);
       if (h1 > max(grove * mix(0.85, 0.97, uHills), mix(0.06, 0.015, uHills))) continue;
       // (cypresses are farmland's, on a plain; on hills, woods: a low,
       // lumpy canopy along the crest, trees a fraction of the hill, never
@@ -427,6 +434,9 @@ export const LAND_SHADE = /* glsl */`
     if (face && tree < 0.5 && uHills > 0.01) {
       float lay = noise(gp * 1.6 + row * 4.3) * 0.55 + noise(gp * 6.0 + 1.7) * 0.25
                 + gully * 0.45 + smoothstep(0.2, 0.8, down) * 0.15 - dry * 0.2;
+      // (and over the hilltops, from the woods on the crest: one forest
+      // running from the skyline down into the folds)
+      if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills;
       if (wood > 0.001) {
         float cs0 = 0.011;                          // a crown, km

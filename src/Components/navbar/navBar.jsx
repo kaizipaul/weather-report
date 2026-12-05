@@ -6,15 +6,17 @@ import {
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Star, Sun,
+  CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Settings2, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import { skyLab } from '../sky/weatherState';
+import settings, { useFlag } from '../../lib/settings';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
   const isDark = resolved === 'dark';
+  const labOn = useFlag(settings.skyLab);
 
   const toggleTheme = (event) => {
     const next = isDark ? 'light' : 'dark';
@@ -65,10 +67,16 @@ const NavBar = () => {
                 <Info aria-hidden="true" />
                 About
               </MenuItem>
-              <MenuItem onClick={() => skyLab.setOpen(true)}>
-                <FlaskConical aria-hidden="true" />
-                Sky lab
+              <MenuItem render={<NavLink to="/settings" />}>
+                <Settings2 aria-hidden="true" />
+                Settings
               </MenuItem>
+              {labOn && (
+                <MenuItem onClick={() => skyLab.setOpen(true)}>
+                  <FlaskConical aria-hidden="true" />
+                  Sky lab
+                </MenuItem>
+              )}
               <MenuSeparator />
               <MenuItem
                 render={(

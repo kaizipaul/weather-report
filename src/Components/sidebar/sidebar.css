@@ -178,3 +178,14 @@
   box-shadow: var(--lift);
   transition: left 0.35s var(--spring), width 0.35s var(--spring);
 }
+
+/* a rail entry that opens a panel rather than a page */
+.rail-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}

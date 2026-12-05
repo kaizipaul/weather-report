@@ -4,7 +4,9 @@ import { Route, Routes, useParams } from 'react-router-dom';
 import NavBar from './Components/navbar/navBar';
 import Sidebar from './Components/sidebar/sidebar';
 import MyCities from './Components/mycities/myCities';
-import { About, Search, preloadPages } from './lazyPages';
+import {
+  About, Search, Settings, preloadPages,
+} from './lazyPages';
 import WeatherDetails from './Components/detailspage/lazyDetails';
 import Sky from './Components/sky/sky';
 import SkyLab from './Components/sky/lab/skyLab';
@@ -58,6 +60,7 @@ function App() {
               <Route path="/details/:id" element={<DetailsRoute />} />
               <Route path="/search" element={<Search />} />
               <Route path="/about" element={<About />} />
+              <Route path="/settings" element={<Settings />} />
             </Routes>
           </Suspense>
         </main>

@@ -113,6 +113,9 @@ const BLUR_FRAGMENT = /* glsl */`
 const FROST_FRAGMENT = /* glsl */`
   precision highp float;
   uniform float uScale, uFrost, uSunGlow;
+  // how it grows: 0 a lace of small stars (a mild frost), 1 starbursts
+  // (extreme cold)
+  uniform float uBurst;
   uniform vec2 uSunUv;
   varying vec2 vUv;
   ${COMMON}
@@ -209,14 +212,15 @@ const FROST_FRAGMENT = /* glsl */`
     for (int i = -1; i <= 1; i++) {
       vec2 c = id + vec2(i, j);
       vec3 h = hash32(c + seed);
-      if (h.z < 0.3) continue;
+      // (fewer, and only the odd small one, the milder the frost)
+      if (h.z < mix(0.92, 0.3, uBurst)) continue;
       vec2 at = (c + 0.2 + 0.6 * h.xy) * cell;
       vec2 uvc = vec2(at.x / uAspect, at.y) / uScale;
       float room = reach * (1.0 + 0.3 * h.y) - frame(uvc).z * uScale;
       if (room <= 0.0) continue;
       vec2 rel = p - at;
       float r = length(rel);
-      float maxLen = cell * mix(0.65, 1.35, h.x);
+      float maxLen = cell * mix(0.65, 1.35, h.x) * mix(0.55, 1.0, uBurst);
       if (r > maxLen * 1.05) continue;
       float nArms = 7.0 + floor(h.y * 5.0);
       float step6 = 6.2831853 / nArms;
@@ -355,16 +359,19 @@ const FROST_FRAGMENT = /* glsl */`
     // lace at the front: stars where the frost is thick enough, frayed to
     // holes where it thins
     // (packed in the band just inside the front, none out on clear glass)
-    float lacy = lace(p + 1.3, 0.02, 41.0,
-                      (1.0 - smoothstep(0.45, 0.95, grow)) * smoothstep(-0.02, 0.3, -front) * 1.3);
-    mist = max(mist, lacy * 0.6 * under(0.9, 1.0, grow + 0.1));
+    // (in extreme cold only a band at the front; in a mild frost the lace
+    // is the frost, packed through it, densest by the frame)
+    float band = (1.0 - smoothstep(0.45, 0.95, grow)) * smoothstep(-0.02, 0.3, -front) * 1.3;
+    float spread = smoothstep(-0.02, 0.35, -front) * (0.75 + 0.5 * grow);
+    float lacy = lace(p + 1.3, 0.02, 41.0, mix(spread, band, uBurst));
+    mist = max(mist, lacy * 0.6 * mix(1.0, under(0.9, 1.0, grow + 0.1), uBurst));
     // the crisp ice, frayed into the hoar near the front and sunk into the
     // crust by the frame
     float fray = noise(p * 60.0) - 0.5;
     float showBurst = smoothstep(0.02, 0.3, grow + fray * 0.25 + 0.1);
     float showSmall = smoothstep(0.02, 0.3, grow + fray * 0.25 - small.z * 0.2);
-    float crisp = max(burst.x * showBurst, small.x * showSmall * 0.8);
-    crisp = max(crisp, lacy * 0.5);
+    float crisp = max(burst.x * showBurst, small.x * showSmall * mix(0.35, 0.8, uBurst));
+    crisp = max(crisp, lacy * mix(0.6, 0.5, uBurst));
     crisp *= under(0.75, 1.0, grow) * 0.55 + 0.45;
     float keep = under(-0.1, 0.12, front0 - halo * 0.35);
     return vec3(clamp(mist + burst.z * 0.6, 0.0, 1.0), crisp * keep, burst.z * keep);
@@ -712,6 +719,7 @@ export default function createGlass() {
       uRain: { value: 0 },
       uFog: { value: 0 },
       uFrost: { value: 0 },
+      uBurst: { value: 0.5 },
       uSunGlow: { value: 0 },
       uSunUv: { value: new Vector2(2, 2) },
       uAspect: { value: 1 },
@@ -743,13 +751,14 @@ export default function createGlass() {
       uAspect: mu.uAspect,
       uScale: mu.uScale,
       uFrost: mu.uFrost,
+      uBurst: mu.uBurst,
       uSunGlow: mu.uSunGlow,
       uSunUv: mu.uSunUv,
     },
   });
   // (what the frost texture was last drawn for)
   const drawn = {
-    frost: -1, glow: -1, x: 0, y: 0, w: 0, h: 0,
+    frost: -1, burst: -1, glow: -1, x: 0, y: 0, w: 0, h: 0,
   };
   const size = new Vector2();
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
@@ -777,6 +786,7 @@ export default function createGlass() {
         // sun has moved across it, or the screen has changed
         renderer.getDrawingBufferSize(size);
         const changed = Math.abs(u.uFrost.value - drawn.frost) > 0.0015
+          || u.uBurst.value !== drawn.burst
           || Math.abs(u.uSunGlow.value - drawn.glow) > 0.01
           || Math.abs(u.uSunUv.value.x - drawn.x) > 0.004
           || Math.abs(u.uSunUv.value.y - drawn.y) > 0.004
@@ -793,6 +803,7 @@ export default function createGlass() {
           quad.material = mat;
           Object.assign(drawn, {
             frost: u.uFrost.value,
+            burst: u.uBurst.value,
             glow: u.uSunGlow.value,
             x: u.uSunUv.value.x,
             y: u.uSunUv.value.y,

@@ -70,4 +70,13 @@ export const frostPace = ({
   return Math.round(40 - 32 * drive);
 };
 
+// Which way it grows (0 lace, 1 starbursts): the colder the glass, the
+// faster vapour freezes onto the few places it first takes hold (a frozen
+// droplet, a scratch), and long fern-like feathers race out from them;
+// in milder frost, as on a day of light snow, crystals start everywhere
+// at once and stay small, six-armed stars packed into a lace.
+export const frostStyle = ({ tempC } = {}) => (
+  Number.isFinite(tempC) ? Math.round(smooth(-8, -20, tempC) * 100) / 100 : 0.5
+);
+
 export default glassFrost;

@@ -1580,8 +1580,10 @@ export default function createSky(canvas, {
     },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess
     // how frosted the window is, 0–1 (glassFrost.js)
-    // and how fast it grows (seconds, glassFrost.js frostPace)
-    setGlassFrost(next, pace = 30) {
+    // how fast it grows (seconds, glassFrost.js frostPace), and how
+    // (0 lace to 1 starbursts, frostStyle)
+    setGlassFrost(next, pace = 30, style = 0.5) {
+      glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostOnGlass = Number.isFinite(next) ? next : 0;
       frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
       if (!frame) {

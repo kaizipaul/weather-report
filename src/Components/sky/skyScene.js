@@ -1010,6 +1010,8 @@ export default function createSky(canvas, {
       uWind: { value: 0 },
       // the wind in the grass (land/grassWind.js)
       uGrassWind: { value: 0 },
+      uGreen: { value: 0.4 },
+      uBloom: { value: 0.2 },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
       uGrassDir: { value: new Vector2(-1, 0) },
@@ -1601,6 +1603,12 @@ export default function createSky(canvas, {
       f.uPaper.value.set(...paper);
       // (grain a little over a CSS pixel, at any screen sharpness)
       f.uFilmPx.value = 1.25 * Math.min(window.devicePixelRatio || 1, 2);
+    },
+    // the grass's season (land/season.js): { green, bloom }, 0–1
+    setSeason({ green = 0.4, bloom = 0.2 } = {}) {
+      sky.uniforms.uGreen.value = green;
+      sky.uniforms.uBloom.value = bloom;
+      if (!frame) render();
     },
     setLand({ kind, seed = 0 }, instant = false) {
       landTo.land = kind === 'sea' ? 0 : 1;

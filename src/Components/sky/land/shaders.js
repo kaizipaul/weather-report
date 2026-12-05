@@ -171,6 +171,8 @@ export const LAND_COMMON = /* glsl */`
 export const LAND_SHADE = /* glsl */`
   // the wind in the grass (skyScene.js: grassWindFor)
   uniform float uGrassWind, uGrassGust, uGrassRun;
+  // the season (land/season.js): how green the grass is, how much in flower
+  uniform float uGreen, uBloom;
   uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -380,6 +382,10 @@ export const LAND_SHADE = /* glsl */`
     // (the grass at our feet greener and denser, the gold opening out
     // with distance, as in a meadow seen standing in it)
     dry *= mix(0.55, 1.0, smoothstep(0.15, 0.9, length(gp)));
+    // (the season: lush in a green one, the gold spreading over all but
+    // the wettest hollows in a dry one)
+    dry = clamp(dry * mix(1.5, 0.4, uGreen) + mix(0.3, -0.15, uGreen), 0.0, 1.0);
+    olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
     // on the open ground, and most of all on a plain: a patchwork of
@@ -407,7 +413,7 @@ export const LAND_SHADE = /* glsl */`
     // wildflowers in the meadow at our feet: drifts of red poppies, white
     // daisies, a little pink and yellow, in the greener grass; each flower
     // a speck where a pixel can hold it, further off only their tint
-    float bloom = face ? 0.0 : (1.0 - 0.5 * dry) * (1.0 - uSnow) * (1.0 - plots)
+    float bloom = face ? 0.0 : min(uBloom * 1.4, 1.0) * (1.0 - 0.5 * dry) * (1.0 - uSnow) * (1.0 - plots)
                 * smoothstep(0.35, 0.65, noise(gp * 55.0 + 3.3))
                 * (1.0 - smoothstep(0.004, 0.02, fp));
     if (bloom > 0.001) {

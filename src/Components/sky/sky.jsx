@@ -3,7 +3,8 @@ import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
-import { sunPosition } from './celestial/sunPosition';
+import { dayOfYear, sunPosition } from './celestial/sunPosition';
+import grassSeason from './land/season';
 import {
   applyFrost, applyTint, applyTone, clearTint,
 } from './textTone';
@@ -348,6 +349,20 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setLand({ kind: landKind, seed: landSeed });
   }, [ready, landKind, landSeed]);
+
+  // the grass's season: from the city's latitude, its date and the air's
+  // humidity (land/season.js)
+  const season = grassSeason({
+    lat: weather?.lat ?? 0,
+    day: dayOfYear(weather?.localTime),
+    humidity: weather?.humidity,
+  });
+  const seasonKey = `${season.green},${season.bloom}`;
+  useEffect(() => {
+    if (!ready) return;
+    const [green, bloom] = seasonKey.split(',').map(Number);
+    skyRef.current?.setSeason({ green, bloom });
+  }, [ready, seasonKey]);
 
   // where the page's text is, for the drops on the glass to keep clear:
   // looked at twice a second (cheap: a few rectangles), sent on change

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
+import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react/scroll-area';
 import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
@@ -20,9 +21,6 @@ const SNAP_POINTS = [0.93, 1];
 // much later, and not at all when the page loads with the sheet open).
 const REVEAL_AFTER_MS = 400;
 
-// Phone and tablet: details open in a bottom sheet. At full screen the
-// header goes compact: the place and save button fade away and the X turns
-// into a chevron that lowers the sheet again, bringing them back.
 const CityDrawer = ({ city = null, onClose }) => {
   const cityId = city ? city.id : null;
   const [revealedId, setRevealedId] = useState(null);
@@ -79,9 +77,16 @@ const CityDrawer = ({ city = null, onClose }) => {
             )}
           </div>
         </div>
-        <div className="sheet-scroll" ref={scrollRef}>
-          {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
-        </div>
+        {/* The scroll area marks when the details have scrolled up under
+            the header (it drops data-at-y-start), and the header turns to
+            glass from that in CSS, with no re-render per scroll. */}
+        <ScrollArea className="sheet-scroll-area">
+          <ScrollAreaViewport className="sheet-scroll" ref={scrollRef}>
+            <ScrollAreaContent>
+              {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+        </ScrollArea>
       </DrawerContent>
     </Drawer>
   );

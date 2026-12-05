@@ -53,6 +53,8 @@
 }
 
 .sheet-header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -61,9 +63,25 @@
   translate: 0 var(--lift);
 }
 
-/* at the top, a hairline separates the pinned header from the details */
-.sheet[data-expanded] .sheet-header {
-  box-shadow: 0 1px 0 var(--hairline);
+/* Once the details scroll under it, the header turns to glass, reaching
+   up over the grip (and the status bar at full screen) to the sheet's top
+   edge, with the sheet's corners. It sits behind the header's contents. */
+.sheet-header::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * (var(--expand) * var(--status-bar) + 0.6rem + 5px)) 0 0;
+  z-index: -1;
+  border-top-left-radius: calc((1 - var(--expand)) * 24px);
+  border-top-right-radius: calc((1 - var(--expand)) * 24px);
+  background: var(--header-glass);
+  backdrop-filter: var(--header-frost);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-out);
+  pointer-events: none;
+}
+
+.sheet:has(.sheet-scroll-area:not([data-at-y-start])) .sheet-header::before {
+  opacity: 1;
 }
 
 .sheet-title {
@@ -116,13 +134,36 @@
   rotate: calc((1 - var(--expand)) * -90deg);
 }
 
-.sheet-scroll {
+/* The details run up behind the header (it's --head tall: its padding
+   and the 2rem buttons), so they slide under its glass instead of being
+   clipped at its foot. */
+.sheet-scroll-area {
+  --head: 2.75rem;
+
+  position: relative;
   flex: 1;
   min-height: 0;
+
+  /* not ui-sdk's boxed scroll area: no border (it drew a line across the
+     sheet), no rounded clip */
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
+  margin-top: calc(-1 * var(--head));
+  translate: 0 var(--lift);
+}
+
+.sheet-scroll > [data-slot='scroll-area-content'] {
+  padding: 0;
+}
+
+.sheet-scroll {
+  height: 100%;
+  border-radius: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--gutter) 2rem;
-  translate: 0 var(--lift);
+  padding: var(--head) var(--gutter) 2rem;
 
   /* own layer, so the corners rounding off repaints only the sheet's
      background, not every card */

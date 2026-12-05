@@ -3,7 +3,7 @@
 ## Origin
 
 Asked for: the skill's Vellum style first, duotone second, to fit the app's glassy UI.
-Sun in the brand orange, frosted clouds, a ❄️-pattern snowflake, the moon in its real
+Sun in the brand orange, white frosted clouds, a moonlit-yellow moon and sparkles, a ❄️-pattern snowflake, the moon in its real
 phase at night, and ✨ on new-moon nights. Cloud shape follows a reference the owner
 gave: a flat pill base with a small bump on the left and a big one right of centre, the
 sun or moon peeking out at the top right. Circles are true circles, to match Geist.
@@ -21,17 +21,25 @@ sun or moon peeking out at the top right. Circles are true circles, to match Gei
 - **Glow:** a full-tone sun or moon part behind a cloud shows through it at 0.6.
 - **Colors:** every path is `fill="currentColor"` (the icon's tint, by weather tone).
   Parts with their own color carry a class: `wx-sun-part` (orange), `wx-moon-part`
-  (indigo), `wx-cloud-part` (frost). The CSS in `weatherIcon.css` sets them.
+  (moonlight yellow: the lit moon and sparkles), `wx-moon-shade` (the moon's unlit
+  side, near-black on light, grey on dark), `wx-cloud-part` (white frost) and
+  `wx-rim` / `wx-gloss` (the icons' edge on light / dark themes). The CSS in `weatherIcon.css` sets them.
+- **Rim:** every icon's silhouette has a rim 0.5 wide, heavier underneath (shifted
+  down 0.75), like the edge of a pane of frosted glass, cut wherever any part of the
+  icon is. It's a cool grey at 50% in the light theme and transparent on dark.
+- **Gloss:** the dark theme's edge instead: the silhouette grown 0.25 and shifted
+  **up** 0.75, white at 16%, so light catches the top edges. Transparent on light.
+  Snowflakes and sparkles have neither rim nor gloss (`rim: false` on the layer).
 - **Weights:** 1.5 for rain, bolt and the big flake; 1.25 for rays beside a cloud;
   1 for small flake arms. Minimum gap 1 (it holds at 18 px).
-- **Moon:** the whole disc is a sheet; the lit part is full tone on top. Waxing is lit on
+- **Moon:** the lit part is full tone; the unlit rest of the disc is a sheet in the shade color. Waxing is lit on
   the right, waning on the left (northern view). Lit fraction: crescent 0.2, quarter
   0.5, gibbous 0.75. Full moon is one full-tone disc.
 - **Sparkles (✨, new moon):** lens-flare stars after a reference the owner gave: eight
   tapered streaks of equal reach R (vertical, horizontal, two diagonals; diagonals
   thinner) over a full-tone core (0.13R). No halo. Small flares are the streaks alone,
   at sheet tone.
-- **Signature:** frosted clouds (sheet tone, frost color, no outline), one full-tone
+- **Signature:** white frosted clouds (denser sheet, `--wx-cloud-sheet` 0.85), one full-tone
   weather detail in the icon's tint.
 
 ## Pipeline
@@ -62,7 +70,19 @@ placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
 - **Sparkles are crossed needles, not a concave four-point star:** the concave star
   read as a classic ✨ glyph, not light. Halos (0.24R, 0.4R) and short
   diagonals were dropped at the owner's request: all limbs equal, no glow.
-- **No rim** on cloud bases (the duotone-rim variant): the owner chose pure Vellum.
+- **Light-theme rim on every icon:** it began on the clouds, because the owner asked
+  for white clouds and white vanishes on the light cards (#f2f2f5). The owner liked it
+  and asked for it everywhere. The earlier grey-frost set had no rim.
+- **Dark gloss lit from above, thin:** the owner wanted the icons glossy on dark too.
+  A dark shadow rim vanishes on dark cards, so dark flips it to a highlight. Tried 0.5
+  growth at 22%: it read as a grey sticker outline. 0.25 at 16% reads as a glint.
+- **No rim on snowflakes or sparkles:** tried it; it clogs the gaps between a flake's
+  branches and thickens the sparkles' needles into fuzzy stars.
+- **Clouds are denser than other sheets (0.85, both themes):** at 0.4–0.58, white
+  frost reads as grey; at 0.85 it reads white and the sun or moon still glows through.
+- **Moon and sparkles are yellow, not indigo:** the sun already has the orange.
+  Clear-night icons take the same `--wx-moonlight` as their tint; the old indigo
+  `--wx-moon` is gone.
 - **Sheet opacity is themed:** 0.4 in the files and light theme, 0.58 on dark
   (`--wx-sheet` in `weatherIcon.css`), or clouds go muddy against black.
 - **`--wx-sun` is the brand orange** (`#fc4c01`, `#ff6a2b` on dark), which also tints

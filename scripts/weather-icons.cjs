@@ -69,7 +69,8 @@ const SUN = {
   },
 };
 
-// Moon: lit part (full tone) over the whole disc (sheet tone). Waxing is lit on the right.
+// Moon: the lit part (full tone, moonlight) and the unlit rest of the disc (sheet tone,
+// its own shade colour). Waxing is lit on the right.
 const PHASES = {
   'waxing-crescent': [0.2, 1],
   'first-quarter': [0.5, 1],
@@ -110,8 +111,12 @@ const flareLayers = ([cx, cy, r, opacity]) => {
     needle(cx, cy, r, 1.1 * k + 0.2, Math.PI / 2), needle(cx, cy, r, 1.1 * k + 0.2, 0),
     needle(cx, cy, r, 0.75 * k + 0.15, Math.PI / 4), needle(cx, cy, r, 0.75 * k + 0.15, -Math.PI / 4),
   ];
-  if (opacity < 1) return [{ d: union(...streaks), tone: 'moon', opacity }];
-  return [{ d: union(...streaks, circle(cx, cy, Math.max(r * 0.13, 0.75))), tone: 'moon' }];
+  if (opacity < 1) {
+    return [{
+      d: union(...streaks), tone: 'moon', opacity, rim: false,
+    }];
+  }
+  return [{ d: union(...streaks, circle(cx, cy, Math.max(r * 0.13, 0.75))), tone: 'moon', rim: false }];
 };
 const SPARKLES = {
   alone: [[8.25, 11.5, 7.75, 1], [15.25, 3.75, 3.25, 1], [17.25, 16.75, 2.25, SHEET]],
@@ -146,8 +151,10 @@ const flake = (cx, cy, R, w, branches = true) => {
 const hexagon = (cx, cy, r) => new Path.RegularPolygon(new Point(cx, cy), 6, r);
 
 // ---------- output ----------
-// A layer: { d, tone: 'ink'|'sun'|'moon'|'cloud', opacity }. Layers never overlap.
-const CLASS = { sun: 'wx-sun-part', moon: 'wx-moon-part', cloud: 'wx-cloud-part' };
+// A layer: { d, tone: 'ink'|'sun'|'moon'|'shade'|'cloud'|'rim'|'gloss', opacity }. Layers never overlap.
+const CLASS = {
+  sun: 'wx-sun-part', moon: 'wx-moon-part', shade: 'wx-moon-shade', cloud: 'wx-cloud-part', rim: 'wx-rim', gloss: 'wx-gloss',
+};
 const toSvg = (layers) => {
   const els = layers.filter((l) => l.d && !l.d.isEmpty()).map(({ d, tone, opacity = 1 }) => {
     const classes = [CLASS[tone], opacity === SHEET && 'wx-sheet'].filter(Boolean);
@@ -165,11 +172,17 @@ const compose = (cloud, behind = [], front = []) => {
   const frontAll = front.length ? union(...front.map((f) => f.d)) : null;
   const layers = [];
   let cloudBody = minus(cloud, frontAll);
-  behind.forEach(({ d, tone, opacity = 1 }) => {
-    layers.push({ d: minus(d, cloud, frontAll), tone, opacity });
+  behind.forEach(({
+    d, tone, opacity = 1, rim,
+  }) => {
+    layers.push({
+      d: minus(d, cloud, frontAll), tone, opacity, rim,
+    });
     if (opacity === 1) {
       const through = minus(inter(d, cloud), frontAll);
-      layers.push({ d: through, tone, opacity: GLOW });
+      layers.push({
+        d: through, tone, opacity: GLOW, rim,
+      });
       cloudBody = minus(cloudBody, through);
     }
   });
@@ -182,7 +195,7 @@ const sunLayers = (s) => [
 ];
 const moonLayers = (m, phase) => {
   const { lit, dark } = moonParts(m, phase);
-  return [{ d: dark, tone: 'moon', opacity: SHEET }, { d: lit, tone: 'moon' }];
+  return [{ d: dark, tone: 'shade', opacity: SHEET }, { d: lit, tone: 'moon' }];
 };
 const sparkleLayers = (list) => list.flatMap(flareLayers);
 const nightLayers = (where, phase) => (phase === 'new'
@@ -213,14 +226,16 @@ const icons = {
   }]),
   drizzle: () => compose(cloudAt('raised'), [], [{ d: DRIZZLE(), tone: 'ink' }]),
   rain: () => compose(cloudAt('raised'), [], [{ d: STREAKS(), tone: 'ink' }]),
-  sleet: () => compose(cloudAt('raised'), [], [{
-    d: union(line(6.5, 12.75, 5.5, 18), line(10.25, 12.75, 9.25, 18), flake(14.5, 15.5, 2.75, SMALL_W, false)),
-    tone: 'ink',
-  }]),
-  snow: () => compose(moved(cloudShape(), 0, -3.5), [], [{ d: flake(10.25, 13.75, 4.75, SMALL_W), tone: 'ink' }]),
+  sleet: () => compose(cloudAt('raised'), [], [
+    { d: union(line(6.5, 12.75, 5.5, 18), line(10.25, 12.75, 9.25, 18)), tone: 'ink' },
+    { d: flake(14.5, 15.5, 2.75, SMALL_W, false), tone: 'ink', rim: false },
+  ]),
+  snow: () => compose(moved(cloudShape(), 0, -3.5), [], [{ d: flake(10.25, 13.75, 4.75, SMALL_W), tone: 'ink', rim: false }]),
   snowflake: () => {
     const f = flake(10, 10, 8.75, STREAK_W);
-    return [{ d: minus(hexagon(10, 10, 4), f), tone: 'ink', opacity: SHEET }, { d: f, tone: 'ink' }];
+    return [{
+      d: minus(hexagon(10, 10, 4), f), tone: 'ink', opacity: SHEET, rim: false,
+    }, { d: f, tone: 'ink', rim: false }];
   },
   'cloud-bolt': () => compose(cloudAt('raised'), [], [{
     d: polyline([[11.5, 11.25], [8.25, 15.25], [11.75, 15.25], [9, 19]]),
@@ -235,9 +250,34 @@ const icons = {
   icons[`cloud-${name}-rain`] = () => compose(cloudAt('besideRaised'), nightLayers('besideRaised', phase), [{ d: SHOWER(), tone: 'ink' }]);
 });
 
+// Every icon gets a glassy edge, drawn twice and shown one per theme by CSS:
+// - rim (light theme): the silhouette grown by 0.5 and shifted down 0.75, a
+//   shadow heavier underneath, like the edge of a pane of frosted glass. It
+//   started with the white clouds, which vanish on light cards without it.
+// - gloss (dark theme): the same edge shifted up instead, a highlight heavier on
+//   top, like glass catching light from above. It grows only 0.25 all round.
+// The two overlap, but only one is ever visible. Fine line work (snowflakes,
+// sparkles) has neither: it clogs the gaps between a flake's branches and
+// thickens the needles. A layer opts out with `rim: false`.
+const RIM = 0.5;
+const RIM_DROP = 0.75;
+// The gloss grows less all round, so it reads as light on the top edge, not an outline.
+const GLOSS = 0.25;
+const withRim = (layers) => {
+  const parts = layers.filter((l) => l.d && !l.d.isEmpty());
+  const rimmed = parts.filter((l) => l.rim !== false);
+  if (!rimmed.length) return layers;
+  const body = union(...rimmed.map((l) => l.d));
+  const edge = (grow, dy) => minus(
+    union(PaperOffset.offset(body, grow, { join: 'round', insert: false }), moved(body, 0, dy)),
+    ...parts.map((l) => l.d),
+  );
+  return [{ d: edge(RIM, RIM_DROP), tone: 'rim' }, { d: edge(GLOSS, -RIM_DROP), tone: 'gloss' }, ...layers];
+};
+
 const outDir = process.argv[2];
 fs.mkdirSync(outDir, { recursive: true });
 Object.entries(icons).forEach(([name, draw]) => {
-  fs.writeFileSync(path.join(outDir, `${name}.svg`), toSvg(draw()));
+  fs.writeFileSync(path.join(outDir, `${name}.svg`), toSvg(withRim(draw())));
 });
 console.log(Object.keys(icons).length, 'icons');

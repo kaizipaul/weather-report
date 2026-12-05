@@ -96,8 +96,11 @@ const SNOW_VERTEX = /* glsl */`
     vAlpha *= exp(-z / 28.0);
     vSoft = smoothstep(1.0, 8.0, coc);
 
-    // (the eye follows a flake: never smeared much past its own size)
-    len = min(len, d * 0.3 + 1.0);
+    // (the eye follows a flake: never smeared much past its own size; but
+    // in a gale, as with the rain, the flakes are driven past faster than
+    // the eye can follow, and streak along the wind's slant: a blizzard)
+    float gale = smoothstep(4.0, 16.0, length(vec2(uWindX, uWindZ)));
+    len = min(len, d * mix(0.3, 4.0, gale) + 1.0);
     vLen = len / (len + d);
     s1 = s0 + dir * len;
     vec2 mid = mix(s0, s1, 0.5);

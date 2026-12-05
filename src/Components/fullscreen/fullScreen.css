@@ -27,16 +27,19 @@
 
   /* Liquid Glass (glisse): every panel is the same material as its buttons,
      glisse's control glass, so surfaces and controls read as one piece */
-  --lg-glass: rgb(110 110 110 / 0.35);
+  --lg-glass: rgb(110 110 110 / 0.28);
   --lg-foreground: #fff;
   --lg-rim-shine: 0.3;
 
   /* over the sky (marked as the backdrop) the panels are thick lenses:
-     a deep bevel that bends hard and splits colour at the rim */
-  --lg-glass-depth: 0.3;
-  --lg-glass-bend: 1.4;
-  --lg-glass-dispersion: 1.2;
-  --lg-glass-zoom: 1.04;
+     a deep bevel that bends hard and splits colour at the rim, a little
+     magnification through the middle, and only a breath of frost, so the
+     sky reads through the glass instead of being smudged by it */
+  --lg-glass-depth: 0.45;
+  --lg-glass-bend: 1.7;
+  --lg-glass-dispersion: 1.4;
+  --lg-glass-zoom: 1.12;
+  --lg-blur: 1px;
   --lg-fill: var(--accent);
   --surface: rgb(255 255 255 / 12%);
   --surface-raised: rgb(255 255 255 / 18%);

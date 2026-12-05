@@ -535,12 +535,14 @@ export const LAND_SHADE = /* glsl */`
     // crowns; further off, only the canopy's darker tone
     float wood = 0.0;
     float woodGap = 0.0, woodSharp = 0.0;
+    float layW = 0.0;              // (the woods' lay, for the scrub at their edge)
     if (face && tree < 0.5 && uHills > 0.01) {
       float lay = noise(gp * 1.6 + row * 4.3) * 0.55 + noise(gp * 6.0 + 1.7) * 0.25
                 + gully * 0.45 + smoothstep(0.2, 0.8, down) * 0.15 - dry * 0.2;
       // (and over the hilltops, from the woods on the crest: one forest
       // running from the skyline down into the folds)
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
+      layW = lay;
       wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills;
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
@@ -574,6 +576,96 @@ export const LAND_SHADE = /* glsl */`
         fc = clamp(fc, -1.0, 1.0);
         vec3 cn = normalize(vec3(fc.x, 1.0, fc.y));
         n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4));
+      }
+    }
+    // shrubs and scrub, a metre or two high and a few across: on the
+    // hills a ragged fringe where the woods give out, and patches of gorse
+    // and heather on the dry open slopes, juniper among the rock; on the
+    // open ground, bramble and hawthorn along the field margins (with
+    // gaps) and the odd bush out in the meadow. Each bush a low dome, lit
+    // on the sun's side, its foot in shadow; further off, only their share
+    // of the ground's tone. Evergreen mostly, so in a dry season they stand
+    // dark on the gold; gorse and broom flower yellow in spring, heather
+    // purple at summer's end
+    float shrub = 0.0, shrubDome = 0.0;
+    if (tree < 0.5 && wood < 0.95) {
+      float place = 0.0;
+      float onHill = face ? uHills : 0.0;
+      if (onHill > 0.01) {
+        float fringe = smoothstep(0.36, 0.48, layW) * (1.0 - wood);
+        float heath = smoothstep(0.56, 0.74, noise(gp * 2.2 + 31.0)) * (0.4 + 0.6 * dry);
+        place = max(fringe, heath * 0.85) * (1.0 - 0.6 * rock) * onHill;
+      } else if (!face || uHills < 0.5) {
+        // (the plots' own grid: a margin where two meet, broken by gates
+        // and gaps)
+        vec2 pq = gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2;
+        vec2 fq = fract(pq);
+        float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
+        float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
+                     * smoothstep(0.3, 0.8, length(gp));
+        float lone = smoothstep(0.72, 0.86, noise(gp * 14.0 + 5.0)) * 0.6;
+        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
+      }
+      if (place > 0.01) {
+        float cs = 0.0028;                         // km between bushes
+        vec2 cq = gp / cs;
+        vec2 id0 = floor(cq);
+        float d = 9.0;
+        vec2 fc = vec2(0.0);
+        float tone = 0.5;
+        for (int k = 0; k < 9; k++) {
+          vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
+          // (a bush only where the scrub reaches: patchy at its edges)
+          if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * 1.15) continue;
+          vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
+          float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
+          vec2 o = (cq - id - jit) / rad;
+          float dd = length(o);
+          if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 2.3 + id.y * 9.1 + 0.6); }
+        }
+        // (its outline ragged: a bush is twigs, not a disc)
+        float rag = noise(gp * 2200.0 + tone * 50.0);
+        float dome = smoothstep(1.0, 0.72, d + (rag - 0.5) * 0.35);
+        // (close by each bush; where a pixel spans several, their share)
+        float sharp = 1.0 - smoothstep(0.3, 1.0, fp / cs);
+        shrub = mix(place * 0.5, dome, sharp);
+        shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
+        // the kinds, by patch (a patch is one kind, as scrub grows)
+        float kn = noise(gp * 1.7 + 17.0);
+        vec3 gorse = vec3(0.042, 0.068, 0.028);
+        vec3 broom = vec3(0.068, 0.092, 0.034);
+        vec3 heather = mix(vec3(0.085, 0.066, 0.058), vec3(0.06, 0.07, 0.04), uGreen * 0.6);
+        vec3 bramble = vec3(0.05, 0.06, 0.032);
+        vec3 juniper = vec3(0.038, 0.062, 0.05);
+        vec3 bush = onHill > 0.01
+          ? (rock > 0.2 ? juniper : kn < 0.35 ? gorse : kn < 0.62 ? heather : kn < 0.82 ? broom : juniper)
+          : (kn < 0.55 ? bramble : kn < 0.8 ? gorse : broom);
+        bush *= 0.85 + 0.3 * tone;
+        // (lit on top, dark at the foot and in the gaps between twigs)
+        bush *= mix(0.78, mix(0.5, 1.08, smoothstep(1.0, 0.35, d)) * (0.85 + 0.3 * rag), sharp);
+        // flowers: gorse and broom yellow in spring, heather purple late
+        // in a summer as it turns; specks on the tops close by, a tint
+        // further off
+        bool yellowK = onHill > 0.01 ? (kn < 0.35 || (kn >= 0.62 && kn < 0.82)) : kn >= 0.55;
+        bool heatherK = onHill > 0.01 && rock <= 0.2 && kn >= 0.35 && kn < 0.62;
+        float flower = yellowK ? min(uBloom * 1.6, 1.0)
+                     : heatherK ? clamp(1.0 - abs(uGreen - 0.4) * 3.0, 0.0, 1.0) * 0.8 : 0.0;
+        flower *= 1.0 - uSnowCover;
+        if (flower > 0.001) {
+          vec3 petal = heatherK ? vec3(0.22, 0.08, 0.2) : vec3(0.5, 0.38, 0.03);
+          float specks = smoothstep(0.55, 0.75, noise(gp * 3600.0 + tone * 9.0))
+                       * smoothstep(0.9, 0.4, d);
+          float pk = 1.0 - smoothstep(0.0003, 0.0012, fp);
+          bush = mix(bush, petal, flower * mix(heatherK ? 0.45 : 0.25, specks, pk));
+        }
+        alb = mix(alb, bush, shrub);
+        // (a dome's normal, as the woods' crowns; on a face, about the
+        // face's own)
+        fc = clamp(fc, -1.0, 1.0);
+        vec3 bn = normalize(vec3(fc.x, 1.0, fc.y));
+        n = normalize(mix(n, face ? normalize(n + bn - up) : bn, shrub * sharp * 0.5));
+        gully *= 1.0 - shrub;
+        dry *= 1.0 - 0.7 * shrub;
       }
     }
     // the snow lying on the land, built up over the past days
@@ -618,6 +710,10 @@ export const LAND_SHADE = /* glsl */`
         crown = max(crown, floorSnow);
       }
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
+      // (the scrub: its tops dark through a moderate cover, a little fresh
+      // snow caught on them; under a deep one, buried)
+      float poke = shrub * smoothstep(0.3, 0.9, shrubDome) * (1.0 - max(uSnowDeep, uSnowMost));
+      amt = mix(amt, max(amt * 0.35, uSnowTrees * 0.55), poke);
       // (wet and greyer in a thaw)
       // drifts: where it has built up deep, the wind banks the snow against
       // the hedgerows, burying their foot in a lumpy bank up to ~1.6 m
@@ -702,7 +798,7 @@ export const LAND_SHADE = /* glsl */`
     // light breeze brings only the odd one. Fine waves fade out where a
     // pixel spans them; the broad patches carry on into the distance.
     float bend = 0.0;
-    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnowCover * 0.9) * (1.0 - max(tree, wood));
+    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnowCover * 0.9) * (1.0 - max(max(tree, wood), shrub));
     if (gusty > 0.001) {
       vec2 wd = uGrassDir;
       vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
@@ -760,7 +856,7 @@ export const LAND_SHADE = /* glsl */`
     // grass, even unseen blade by blade: looking toward a low sun the
     // light comes through it, a warm glow; with the sun behind us a bright
     // hot spot, where every blade hides its own shadow
-    float grass = (1.0 - rock) * (1.0 - uSnowCover * 0.8) * (1.0 - 0.6 * max(tree, wood));
+    float grass = (1.0 - rock) * (1.0 - uSnowCover * 0.8) * (1.0 - 0.6 * max(max(tree, wood), shrub));
     float toward = max(dot(dir, L), 0.0);
     float away = max(dot(-dir, L), 0.0);
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);

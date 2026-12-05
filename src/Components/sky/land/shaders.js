@@ -619,7 +619,6 @@ export const LAND_SHADE = /* glsl */`
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
     vec3 albGround = alb;
-    float gapFar = 0.0;
     if (tree > 0.0) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
       float spire = (tr.z > 0.5 && tr.z < 2.5) ? 1.0 : 0.0;
@@ -677,7 +676,6 @@ export const LAND_SHADE = /* glsl */`
           if (j > ri) behind = max(behind, landTop(j, az));
         }
         if (behind > tanEl) {
-          gapFar = seeThru;
           alb = mix(alb, albGround, seeThru);
           tree *= 1.0 - seeThru;
           seeThru = 0.0;
@@ -1315,8 +1313,6 @@ export const LAND_SHADE = /* glsl */`
     inAir = mix(inAir, mix(inAir, shaded, 0.85), hid * forward);
     vec3 T = exp(-t * 0.06 * uHaze * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
     vec3 res = col * T + inAir * (1.0 - T);
-    // (the land past a tree's limbs lies further off: hazier)
-    res = mix(res, inAir, gapFar * 0.4);
     // (the sky between a skyline tree's limbs)
     gSeeThru = seeThru;
     return res;

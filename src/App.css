@@ -43,11 +43,12 @@
 
   /* weather icons: white frosted-glass clouds, a moonlit yellow moon and
      sparkles (the sun already has the orange), the moon's unlit side in grey,
-     and a rim that edges every icon on light surfaces */
+     and a glassy edge on every icon (a shadow rim on light, a highlight on dark) */
   --wx-frost: #fff;
   --wx-moonlight: light-dark(#eab308, #fcd34d);
   --wx-moon-shade: light-dark(#3f3f46, #a1a1aa);
-  --wx-cloud-rim: light-dark(rgb(100 116 139 / 50%), transparent);
+  --wx-rim: light-dark(rgb(100 116 139 / 50%), transparent);
+  --wx-gloss: light-dark(transparent, rgb(255 255 255 / 16%));
   --focus: #868593;
 
   /* rare ui "lift": two soft drops plus a top inner highlight */

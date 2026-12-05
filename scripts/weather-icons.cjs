@@ -151,9 +151,9 @@ const flake = (cx, cy, R, w, branches = true) => {
 const hexagon = (cx, cy, r) => new Path.RegularPolygon(new Point(cx, cy), 6, r);
 
 // ---------- output ----------
-// A layer: { d, tone: 'ink'|'sun'|'moon'|'shade'|'cloud'|'rim', opacity }. Layers never overlap.
+// A layer: { d, tone: 'ink'|'sun'|'moon'|'shade'|'cloud'|'rim'|'gloss', opacity }. Layers never overlap.
 const CLASS = {
-  sun: 'wx-sun-part', moon: 'wx-moon-part', shade: 'wx-moon-shade', cloud: 'wx-cloud-part', rim: 'wx-cloud-rim',
+  sun: 'wx-sun-part', moon: 'wx-moon-part', shade: 'wx-moon-shade', cloud: 'wx-cloud-part', rim: 'wx-rim', gloss: 'wx-gloss',
 };
 const toSvg = (layers) => {
   const els = layers.filter((l) => l.d && !l.d.isEmpty()).map(({ d, tone, opacity = 1 }) => {
@@ -250,22 +250,29 @@ const icons = {
   icons[`cloud-${name}-rain`] = () => compose(cloudAt('besideRaised'), nightLayers('besideRaised', phase), [{ d: SHOWER(), tone: 'ink' }]);
 });
 
-// Every icon gets an edge where it meets a light surface: a rim around its
-// whole silhouette, 0.5 wide and heavier underneath (shifted down 0.75), like
-// the edge of a pane of frosted glass. It started with the white clouds, which
-// vanish on light cards without it. CSS shows it only in the light theme.
+// Every icon gets a glassy edge, drawn twice and shown one per theme by CSS:
+// - rim (light theme): the silhouette grown by 0.5 and shifted down 0.75, a
+//   shadow heavier underneath, like the edge of a pane of frosted glass. It
+//   started with the white clouds, which vanish on light cards without it.
+// - gloss (dark theme): the same edge shifted up instead, a highlight heavier on
+//   top, like glass catching light from above. It grows only 0.25 all round.
+// The two overlap, but only one is ever visible. Fine line work (snowflakes,
+// sparkles) has neither: it clogs the gaps between a flake's branches and
+// thickens the needles. A layer opts out with `rim: false`.
 const RIM = 0.5;
 const RIM_DROP = 0.75;
-// Fine line work (snowflakes, sparkles) has none: the rim clogs the gaps between
-// its branches and thickens its needles. A layer opts out with `rim: false`.
+// The gloss grows less all round, so it reads as light on the top edge, not an outline.
+const GLOSS = 0.25;
 const withRim = (layers) => {
   const parts = layers.filter((l) => l.d && !l.d.isEmpty());
   const rimmed = parts.filter((l) => l.rim !== false);
   if (!rimmed.length) return layers;
   const body = union(...rimmed.map((l) => l.d));
-  const grown = PaperOffset.offset(body, RIM, { join: 'round', insert: false });
-  const rim = minus(union(grown, moved(body, 0, RIM_DROP)), ...parts.map((l) => l.d));
-  return [{ d: rim, tone: 'rim' }, ...layers];
+  const edge = (grow, dy) => minus(
+    union(PaperOffset.offset(body, grow, { join: 'round', insert: false }), moved(body, 0, dy)),
+    ...parts.map((l) => l.d),
+  );
+  return [{ d: edge(RIM, RIM_DROP), tone: 'rim' }, { d: edge(GLOSS, -RIM_DROP), tone: 'gloss' }, ...layers];
 };
 
 const outDir = process.argv[2];

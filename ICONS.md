@@ -23,11 +23,13 @@ sun or moon peeking out at the top right. Circles are true circles, to match Gei
   Parts with their own color carry a class: `wx-sun-part` (orange), `wx-moon-part`
   (moonlight yellow: the lit moon and sparkles), `wx-moon-shade` (the moon's unlit
   side, near-black on light, grey on dark), `wx-cloud-part` (white frost) and
-  `wx-cloud-rim` (the icons' light-theme edge). The CSS in `weatherIcon.css` sets them.
+  `wx-rim` / `wx-gloss` (the icons' edge on light / dark themes). The CSS in `weatherIcon.css` sets them.
 - **Rim:** every icon's silhouette has a rim 0.5 wide, heavier underneath (shifted
   down 0.75), like the edge of a pane of frosted glass, cut wherever any part of the
   icon is. It's a cool grey at 50% in the light theme and transparent on dark.
-  Snowflakes and sparkles have none (`rim: false` on the layer).
+- **Gloss:** the dark theme's edge instead: the silhouette grown 0.25 and shifted
+  **up** 0.75, white at 16%, so light catches the top edges. Transparent on light.
+  Snowflakes and sparkles have neither rim nor gloss (`rim: false` on the layer).
 - **Weights:** 1.5 for rain, bolt and the big flake; 1.25 for rays beside a cloud;
   1 for small flake arms. Minimum gap 1 (it holds at 18 px).
 - **Moon:** the lit part is full tone; the unlit rest of the disc is a sheet in the shade color. Waxing is lit on
@@ -70,7 +72,10 @@ placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
   diagonals were dropped at the owner's request: all limbs equal, no glow.
 - **Light-theme rim on every icon:** it began on the clouds, because the owner asked
   for white clouds and white vanishes on the light cards (#f2f2f5). The owner liked it
-  and asked for it everywhere. Dark needs none. The earlier grey-frost set had no rim.
+  and asked for it everywhere. The earlier grey-frost set had no rim.
+- **Dark gloss lit from above, thin:** the owner wanted the icons glossy on dark too.
+  A dark shadow rim vanishes on dark cards, so dark flips it to a highlight. Tried 0.5
+  growth at 22%: it read as a grey sticker outline. 0.25 at 16% reads as a glint.
 - **No rim on snowflakes or sparkles:** tried it; it clogs the gaps between a flake's
   branches and thickens the sparkles' needles into fuzzy stars.
 - **Clouds are denser than other sheets (0.85, both themes):** at 0.4–0.58, white

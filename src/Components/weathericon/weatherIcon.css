@@ -45,9 +45,14 @@
   fill: var(--wx-frost);
 }
 
-/* the icons' glassy edge, for light surfaces only (see ICONS.md) */
-.wx-icon .wx-cloud-rim {
-  fill: var(--wx-cloud-rim);
+/* the icons' glassy edge (see ICONS.md): a shadow rim heavier underneath
+   on light surfaces, a highlight heavier on top on dark ones */
+.wx-icon .wx-rim {
+  fill: var(--wx-rim);
+}
+
+.wx-icon .wx-gloss {
+  fill: var(--wx-gloss);
 }
 
 /* white frost reads as white only when it's dense enough: denser than

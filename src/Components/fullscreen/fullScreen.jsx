@@ -198,10 +198,15 @@ const FullScreen = ({
     dispatch(getWeatherDetails(city.id));
   }, [dispatch, city.id]);
 
-  // the rest of the app steps aside while this is up
+  // the rest of the app steps aside while this is up, and the sky becomes
+  // the glass's backdrop: glisse then bends it under panels of any size
+  // (over the live page it only bends glass up to about 280 px square)
   useEffect(() => {
     document.documentElement.dataset.fullView = '';
+    const sky = document.querySelector('.sky');
+    sky?.setAttribute('data-glisse-backdrop', '');
     return () => {
+      sky?.removeAttribute('data-glisse-backdrop');
       delete document.documentElement.dataset.fullView;
       exitFullscreen();
     };

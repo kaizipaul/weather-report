@@ -25,11 +25,18 @@
   --fs-panel-pad: calc(var(--fs-radius) * 0.8);
   --fs-panel-pad-x: calc(var(--fs-radius) * 1.1);
 
-  /* Liquid Glass (glisse): a light tint over the sky, a little colour split at the rim */
-  --lg-glass: rgb(255 255 255 / 0.14);
+  /* Liquid Glass (glisse): every panel is the same material as its buttons,
+     glisse's control glass, so surfaces and controls read as one piece */
+  --lg-glass: rgb(110 110 110 / 0.35);
   --lg-foreground: #fff;
-  --lg-glass-dispersion: 0.6;
-  --lg-rim-shine: 0.8;
+  --lg-rim-shine: 0.3;
+
+  /* over the sky (marked as the backdrop) the panels are thick lenses:
+     a deep bevel that bends hard and splits colour at the rim */
+  --lg-glass-depth: 0.3;
+  --lg-glass-bend: 1.4;
+  --lg-glass-dispersion: 1.2;
+  --lg-glass-zoom: 1.04;
   --lg-fill: var(--accent);
   --surface: rgb(255 255 255 / 12%);
   --surface-raised: rgb(255 255 255 / 18%);
@@ -140,8 +147,15 @@
   gap: 0.75rem;
 }
 
-.fs-glass {
+.fs-glass,
+.fs-tile {
   border-radius: var(--fs-radius);
+
+  /* the controls' hairline outside the rim and faint shade at its sides */
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 20%),
+    1.5px 0 0 -0.5px rgb(0 0 0 / 20%),
+    -1.5px 0 0 -0.5px rgb(0 0 0 / 20%);
 }
 
 .fs-icon {
@@ -280,6 +294,8 @@
 
 /* the details tiles, each on its own glass */
 .fs-tile {
+  --text-muted: rgb(255 255 255 / 86%);
+
   display: flex;
   min-height: 0;
   border-radius: var(--fs-radius);
@@ -442,13 +458,22 @@
   padding: 0.5rem clamp(0.75rem, 1.5vmin, 1.25rem) 0.25rem;
 }
 
-/* Studio's tiles carry small text: the same clear glass as every panel,
-   frosted a little more so the sun behind them softens into a glow */
-.fs-tile,
-.fs-band {
-  --lg-blur: 14px;
-  --lg-glass: rgb(255 255 255 / 0.16);
-  --text-muted: rgb(255 255 255 / 86%);
+/* Studio's tiles: titles sized for a room, and every figure lines up on
+   the same left edge as the text around it */
+.fs-tile .stat-card-title {
+  gap: 0.5em;
+  margin-bottom: 0.6em;
+  font-size: clamp(0.875rem, 1.6vmin, 1.5rem);
+  letter-spacing: 0.08em;
+}
+
+.fs-tile .stat-card-title svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.fs-tile .wind-card :is(.tile-figure, .compass-wrap) {
+  place-items: center start;
 }
 
 /* the wind compass fits the tile's height rather than its own fixed size */

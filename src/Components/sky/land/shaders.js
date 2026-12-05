@@ -418,6 +418,32 @@ export const LAND_SHADE = /* glsl */`
       rock = 0.0;
       dry = 0.0;
     }
+    // woods down the hills' faces: they follow the water, so they gather
+    // in the gullies and on the lower slopes and thin out on the dry ground
+    // above, ragged at their edges, none on the bare rock. Close by, every
+    // crown is a small dome lit on the sun's side with shadow between the
+    // crowns; further off, only the canopy's darker tone
+    float wood = 0.0;
+    if (face && tree < 0.5 && uHills > 0.01) {
+      float lay = noise(gp * 1.6 + row * 4.3) * 0.55 + noise(gp * 6.0 + 1.7) * 0.25
+                + gully * 0.45 + smoothstep(0.2, 0.8, down) * 0.15 - dry * 0.2;
+      wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills;
+      if (wood > 0.001) {
+        float cs0 = 0.011;                          // a crown, km
+        vec2 cq = gp / cs0;
+        vec2 id = floor(cq);
+        vec2 jit = vec2(landHash(id.x * 4.1 + id.y * 17.3), landHash(id.y * 6.7 - id.x * 3.3)) - 0.5;
+        vec2 fc = fract(cq) - 0.5 - jit * 0.35;
+        float d = length(fc) * 2.0;
+        float sharp = 1.0 - smoothstep(0.3, 1.0, fp / cs0);
+        vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.8 + 0.4 * landHash(id.x * 9.7 + id.y * 2.3));
+        // (the gaps between crowns in shadow; at a distance, their share)
+        leaf *= mix(0.8, mix(0.45, 1.0, smoothstep(1.0, 0.6, d)), sharp);
+        alb = mix(alb, leaf, wood);
+        vec3 cn = normalize(vec3(fc.x * 1.6, 1.0, fc.y * 1.6));
+        n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.7));
+      }
+    }
     // snow lies on the gentler ground and fills the gullies, the steep
     // crests stay dark
     float lie = smoothstep(0.35, 0.8, n.y) * 0.7 + gully * 0.5 + 0.2;
@@ -436,7 +462,7 @@ export const LAND_SHADE = /* glsl */`
     // light breeze brings only the odd one. Fine waves fade out where a
     // pixel spans them; the broad patches carry on into the distance.
     float bend = 0.0;
-    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9) * (1.0 - tree);
+    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9) * (1.0 - max(tree, wood));
     if (gusty > 0.001) {
       vec2 wd = uGrassDir;
       vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
@@ -489,7 +515,7 @@ export const LAND_SHADE = /* glsl */`
     // grass, even unseen blade by blade: looking toward a low sun the
     // light comes through it, a warm glow; with the sun behind us a bright
     // hot spot, where every blade hides its own shadow
-    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8) * (1.0 - 0.6 * tree);
+    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8) * (1.0 - 0.6 * max(tree, wood));
     float toward = max(dot(dir, L), 0.0);
     float away = max(dot(-dir, L), 0.0);
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);

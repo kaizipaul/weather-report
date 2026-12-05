@@ -82,7 +82,7 @@ export const LAND_COMMON = /* glsl */`
       if (abs(u) >= 1.0) continue;
       // a round crown on a short trunk; a cypress, a narrow flame
       // (a crown is a dome, its edge lumpy with boughs)
-      float h = cypress > 0.5 ? tall * pow(1.0 - abs(u), 0.55)
+      float h = cypress > 0.5 ? tall * pow(1.0 - abs(u), 0.8)
                               : tall * pow(1.0 - u * u, 0.6)
                                 * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
       if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
@@ -412,7 +412,7 @@ export const LAND_SHADE = /* glsl */`
     // and rounded: lit on the sun's side, shaded below and on the other
     if (tree > 0.5) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
-      vec3 leaf = mix(vec3(0.07, 0.10, 0.035), vec3(0.04, 0.06, 0.03), tr.z);
+      vec3 leaf = mix(vec3(0.07, 0.10, 0.035), vec3(0.05, 0.075, 0.035), tr.z);
       leaf *= 0.8 + 0.4 * fract(tr.w * 7.3);
       float leafPx = Ly.x * pix * 900.0;
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
@@ -439,19 +439,30 @@ export const LAND_SHADE = /* glsl */`
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills;
       if (wood > 0.001) {
-        float cs0 = 0.011;                          // a crown, km
+        // (crowns scattered as a canopy grows, not on a grid: the nearest
+        // of the neighbouring crowns, each its own size, packed close)
+        float cs0 = 0.008;                          // km between crowns
         vec2 cq = gp / cs0;
-        vec2 id = floor(cq);
-        vec2 jit = vec2(landHash(id.x * 4.1 + id.y * 17.3), landHash(id.y * 6.7 - id.x * 3.3)) - 0.5;
-        vec2 fc = fract(cq) - 0.5 - jit * 0.35;
-        float d = length(fc) * 2.0;
+        vec2 id0 = floor(cq);
+        float d = 9.0;
+        vec2 fc = vec2(0.0);
+        float tone = 0.5;
+        for (int k = 0; k < 9; k++) {
+          vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
+          vec2 jit = vec2(landHash(id.x * 4.1 + id.y * 17.3), landHash(id.y * 6.7 - id.x * 3.3));
+          float rad = 0.55 + 0.5 * landHash(id.x * 2.9 + id.y * 8.3);
+          vec2 o = (cq - id - jit) / rad;
+          float dd = length(o);
+          if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 9.7 + id.y * 2.3); }
+        }
         float sharp = 1.0 - smoothstep(0.3, 1.0, fp / cs0);
-        vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.8 + 0.4 * landHash(id.x * 9.7 + id.y * 2.3));
+        vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.85 + 0.3 * tone);
         // (the gaps between crowns in shadow; at a distance, their share)
-        leaf *= mix(0.8, mix(0.45, 1.0, smoothstep(1.0, 0.6, d)), sharp);
+        leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);
         alb = mix(alb, leaf, wood);
-        vec3 cn = normalize(vec3(fc.x * 1.6, 1.0, fc.y * 1.6));
-        n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.7));
+        fc = clamp(fc, -1.0, 1.0);
+        vec3 cn = normalize(vec3(fc.x, 1.0, fc.y));
+        n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4));
       }
     }
     // snow lies on the gentler ground and fills the gullies, the steep

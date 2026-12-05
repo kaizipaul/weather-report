@@ -281,11 +281,17 @@
   border-radius: var(--fs-radius);
 }
 
-.fs-tile > .card {
+.fs-tile > .card,
+.has-sky .fs-tile > .card {
   flex: 1;
   min-height: 0;
+  border-radius: inherit;
   background: transparent;
   box-shadow: none;
+
+  /* the glass already frosts: a second blur from the app's sky mode would
+     show as a tighter rounded square inside each corner */
+  backdrop-filter: none;
 }
 
 .fs-band {

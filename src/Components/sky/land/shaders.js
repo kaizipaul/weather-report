@@ -331,6 +331,32 @@ export const LAND_SHADE = /* glsl */`
     alb = mix(alb, vec3(0.72, 0.75, 0.8), clamp(uSnow * 0.95 * lie, 0.0, 0.92));
     // wet ground is darker and greener-grey
     alb *= 1.0 - uRain * 0.3;
+    // the wind in the grass: gusts run across it in waves, the way the
+    // clouds drift (windOffset). Where a gust presses the grass over, the
+    // blades lean and show their pale sides: a lighter, silvery band that
+    // travels downwind, sharp at its front, trailing off behind, in
+    // patches that come and go with the gusts. Fine waves fade out where a
+    // pixel spans them; the broad gusts carry on into the distance.
+    float bend = 0.0;
+    float gusty = smoothstep(0.1, 0.55, uWind) * (1.0 - rock) * (1.0 - uSnow * 0.9);
+    if (gusty > 0.0) {
+      vec2 wd = normalize(vec2(1.0, 0.35));
+      vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
+      float run = (0.003 + 0.012 * uWind) * uTime;     // km travelled by the gusts
+      // the gusts: broad patches that swell and fade as they go
+      float gust = smoothstep(0.35, 0.75, noise(vec2(wq.x - run * 0.8, wq.y * 1.6) * 4.0
+                                              + vec2(0.0, uTime * 0.02)));
+      // the waves inside them: crests across the wind, a ramp (steep front,
+      // long back) so the bands lean the way they go
+      float ph = (wq.x - run) * 28.0 + noise(wq * vec2(6.0, 14.0)) * 3.0;
+      float wave = pow(fract(ph), 2.2) * smoothstep(0.0, 0.08, 1.0 - fract(ph));
+      float wave2 = noise(vec2((wq.x - run * 1.15) * 70.0, wq.y * 30.0));
+      float fineOk = 1.0 - smoothstep(0.004, 0.03, fp);
+      float broadOk = 1.0 - smoothstep(0.03, 0.25, fp);
+      bend = gust * (broadOk * 0.5 + fineOk * (wave * 0.5 + wave2 * 0.3)) * gusty;
+      // (pale, a little silvery: the blades' undersides catch the sky)
+      alb = mix(alb, alb * 1.45 + vec3(0.012, 0.013, 0.01), bend);
+    }
 
     // ---- the light ----
     vec3 L = uSunDir.y > -0.06 ? uSunDir : uMoonDir;
@@ -359,6 +385,8 @@ export const LAND_SHADE = /* glsl */`
     float toward = max(dot(dir, L), 0.0);
     float away = max(dot(-dir, L), 0.0);
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);
+    // (bent over, the grass also shines more where the sun is behind it)
+    sheen *= 1.0 + bend * 0.8;
     float sun = lambert * shadow * (1.0 - cs * 0.88) * (1.0 + sheen);
     // skylight from the open sky above: less of it in the gullies and on
     // faces turned down toward the valley

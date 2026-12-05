@@ -417,3 +417,12 @@ The page's glass now carries the weather, as the sky behind it does.
 - **Low-power devices.** On the `low` and `lite` tiers (`data-sky-tier`), and with reduced motion, the sheen stays still and costs nothing. Beads and band are static by nature. Forced colours hides the layer.
 
 Properties are set by `skyWeatherUi.js`, styled in `skyWeather.css`, and cleared when the sky stops.
+
+## 22. Wind in the grass
+
+Gusts run across the fields and the lower slopes as waves, shading only (no blades), in `landColor` (land/shaders.js).
+
+- **What it is.** Where a gust presses the grass over, the blades lean and show their paler sides, so a lighter, silvery band runs downwind. Such bands are sharp at the front and trail off behind. The leaning grass also catches more of the sun behind it (the sheen rises with `bend`).
+- **How it moves.** Gusts travel the way the clouds drift (`windOffset`'s direction), at 3 m/s plus up to 12 m/s more with the wind. They come in broad patches that swell and fade, and within each patch are crests across the wind, a ramp in phase, with a finer ripple on top.
+- **How far.** The fine waves fade out where a pixel spans them (`fp` over 4–30 m), and the broad gusts carry on to about 250 m a pixel. Beyond that, a field averages out to its own colour.
+- **When.** It starts with a light breeze (`uWind` 0.1) and is full by a strong one (0.55). It is never on rock, and fades under snow. On the static tiers the sky holds still, so the grass does too.

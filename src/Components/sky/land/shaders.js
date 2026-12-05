@@ -734,8 +734,14 @@ export const LAND_SHADE = /* glsl */`
     // snow in shadow is lit by the sky alone and takes its blue; in a hard,
     // dry cold, a deeper, crisper blue (the light scattered inside the snow
     // comes out bluer too)
-    amb *= mix(vec3(1.0), vec3(0.8, 0.93, 1.22), snowAmt * (0.3 + 0.7 * uSnowCold));
+    // (by day: under the moon the eye sees no colour in it, see below)
+    float moonlit = 1.0 - smoothstep(-0.12, -0.04, uSunDir.y);
+    amb *= mix(vec3(1.0), vec3(0.8, 0.93, 1.22), snowAmt * (0.3 + 0.7 * uSnowCold) * (1.0 - moonlit));
     vec3 col = alb * (E * sun / PI + amb);
+    // snow by moonlight: silver-grey, as the eye sees it at night (too dim
+    // for colour), not the blue a long exposure would show
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    col = mix(col, vec3(lum) * vec3(0.98, 0.99, 1.01), snowAmt * moonlit * 0.85);
     // a low sun behind a ridge: the light scatters through the grass and
     // the thin air along its crest, a bright rim a few pixels deep, widest
     // and hottest nearest the sun

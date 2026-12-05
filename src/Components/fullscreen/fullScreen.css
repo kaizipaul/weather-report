@@ -494,15 +494,13 @@
   stroke: color-mix(in srgb, var(--text-strong) 28%, transparent);
 }
 
-.fs-tile .arrow-tail {
-  fill: transparent;
-}
-
 /* the dial's middle says where the wind comes from; the text is sized to
    the dial (cqi) and to how many characters the bearing has, so 292°WNW
-   still fits between the arrow's shafts */
+   still fits on the frosted disc */
 /* stylelint-disable unit-no-unknown -- cqi: container query units */
 .fs-tile .compass {
+  --compass-disc: 58%;
+
   container-type: inline-size;
 }
 

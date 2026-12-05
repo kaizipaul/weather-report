@@ -311,17 +311,30 @@
   stroke-linejoin: round;
 }
 
+/* hollow, so the tail never reads as a second head */
 .arrow-tail {
-  fill: var(--surface-raised);
+  fill: none;
   stroke: var(--accent);
   stroke-width: 2;
+  stroke-linejoin: round;
 }
 
+/* The reading sits on a frosted disc in the middle of the dial. The arrow
+   runs on under it, so through the frost it shows as a soft orange blur. */
 .compass-label {
   grid-area: 1 / 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  width: var(--compass-disc, 46%);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--hairline),
+    inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+  backdrop-filter: blur(5px) saturate(1.4);
   font-family: var(--font-mono);
   font-size: 0.625rem;
   line-height: 1.15;

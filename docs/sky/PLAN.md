@@ -270,3 +270,24 @@ Its two inks follow the weather (`post/inkPalette.js`, eased with the
 sky): navy on cream on a clear day, sepia on warm paper at sunrise and
 sunset, graphite under a storm, slate in rain, steel blue on white in
 snow, soft grey in fog, indigo on silver at night.
+
+## 14. The moon through air and cloud
+
+On top of the moon's phase-true light and eye glare (`skyScene.js`, after
+the clouds), what lies in front of it shapes its light, by how much of the
+moon gets through (the cloud texture's transmittance at the moon) and what
+the cloud is made of (`uMoonIce`, `uMoonWater` from the genera):
+
+- **Aureole**: a soft glow a few moon-widths wide, from haze and from thin
+  cloud of any kind (strongest at about half the light through).
+- **Corona**: water droplets (altocumulus, altostratus, thin cumulus
+  edges) diffract an Airy pattern per colour: a bluish-white core, a
+  red-brown ring, two or three rings at most; pale, as colour fades in
+  moonlight. Drawn to the moon's (enlarged) size.
+- **22° halo**: ice (cirrostratus) refracts a ring at its true 22°, nearly
+  white with a faint warm inner edge, and a glow inside it.
+- **Bright patch**: behind a thick deck the moon is gone but its light,
+  diffused, glows broad, soft and colourless through the cloud.
+
+All scale with the phase (a quarter moon's halo is faint, as it is).
+Matrix: `moon-halo`, `moon-corona`, `moon-behind`.

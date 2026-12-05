@@ -67,6 +67,11 @@ const CASES = {
   'moon-crescent-dar': 'lat=-6.8&weather=1000&time=19:30&moon=0.15',
   'moon-full-dar': 'lat=-6.8&weather=1000&time=22:00&moon=0.5',
   'moon-cloud': 'lat=-6.8&weather=1003&time=22:00&moon=0.5',
+  // the moon through ice (a 22° halo), through droplets (a corona), and
+  // behind a thick deck (a bright patch)
+  'moon-halo': 'lat=-6.8&weather=1000&time=22:00&moon=0.5&clouds=cs',
+  'moon-corona': 'lat=-6.8&weather=1000&time=22:00&moon=0.5&clouds=as',
+  'moon-behind': 'lat=-6.8&weather=1006&time=22:00&moon=0.5&clouds=sc',
   // each kind of cloud, at a moment it is seen (clouds/genus.js)
   'genus-cu': 'lat=-6.8&weather=1003&time=14:00&clouds=cu',
   'genus-sc': 'lat=50&weather=1006&time=15:00&clouds=sc',

@@ -49,6 +49,10 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uFogOd;
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
+  // what the moon shines through (clouds/genus.js): ice (cirrostratus and
+  // kin: the 22° halo) and water droplets (altocumulus, thin cloud edges:
+  // the corona)
+  uniform float uMoonIce, uMoonWater;
   uniform vec3 uBg;
   uniform float uGradeAmt;
   // This shader writes HDR radiance (relative to sunlight = 1) on the
@@ -583,13 +587,68 @@ const SKY_FRAGMENT = /* glsl */`
       psf *= mix(0.7, 1.0, smoothstep(0.97, 1.06, rm));
     #ifdef PHYSICAL
       vec2 moonUv = vec2(sp.x / aspect, sp.y);
-      float seen = texture2D(tClouds, moonUv).a;
-      seen = seen * seen;
+      // how much of the moon gets through the clouds in front of it
+      float through = texture2D(tClouds, moonUv).a;
+      float haze = clamp((uHaze - 1.0) / 3.0, 0.0, 1.0);
     #else
-      float seen = veiled;
+      float through = veiled;
+      float haze = clamp(uFog + uCover * 0.5, 0.0, 1.0);
     #endif
-      col += moonTint * psf * moonFlux * seen * moonUp * toHdr
-           * (1.0 - 0.7 * clamp(glow + uDay, 0.0, 1.0));
+      float seen = through * through;
+      float adapted = (1.0 - 0.7 * clamp(glow + uDay, 0.0, 1.0)) * moonUp;
+      vec3 moonlight = moonTint * moonFlux * toHdr * adapted;
+      col += moonlight * psf * seen;
+
+      // ---- what the air and the clouds do to its light. Drawn to the
+      // moon's own (enlarged) size, as a painter would, except the halo,
+      // which keeps its true 22°:
+      // a thin cloud (about half the light through) scatters the most; a
+      // thick one hides the moon but glows where it is behind it
+      float thin = 4.0 * through * (1.0 - through);
+      // the aureole: a soft glow a few moon-widths wide, forward-scattered
+      // by haze and by thin cloud of any kind
+      float aureole = exp(-(r - 1.0) / 2.6) * 0.45 + 0.5 / (r * r);
+      col += moonlight * aureole * (0.12 * haze + 0.5 * thin) * mix(0.4, 1.0, through);
+      // the bright patch: the moon behind a thick cloud, its light diffused
+      // through, broad and soft (and colourless: it has bounced many times)
+      float behind = (1.0 - smoothstep(0.05, 0.35, through)) * smoothstep(0.0, 0.02, 1.0 - through);
+      vec3 grey = vec3(dot(moonTint, vec3(0.333)));
+      col += grey * moonFlux * toHdr * adapted * exp(-(r - 1.0) / 4.0) * 0.14 * behind;
+      // the corona: light diffracted round water droplets of about one
+      // size, an Airy pattern per colour (the ring's radius goes with the
+      // wavelength): a bluish-white aureole, then a red-brown ring, faint
+      // greens and blues beyond. Two droplet sizes, so the outer rings blur.
+      if (uMoonWater > 0.01 && thin > 0.01) {
+        vec3 k = vec3(1.0, 0.84, 0.7);
+        vec3 ring = vec3(0.0);
+        for (int s = 0; s < 2; s++) {
+          vec3 x = 3.14159 * r / (1.55 * k * (s == 0 ? 1.0 : 1.18));
+          vec3 sinc = sin(x) / max(x, vec3(1e-3));
+          ring += sinc * sinc * (1.0 + 0.4 * x * x) * 0.5;
+        }
+        // (two or three rings at most before they blur away; and pale: by
+        // moonlight the eye sees little colour)
+        ring *= exp(-(r - 1.0) / 2.0);
+        ring = mix(vec3(dot(ring, vec3(0.333))), ring, 0.6);
+        col += moonlight * ring * 0.7 * uMoonWater * thin;
+      }
+    #ifdef PHYSICAL
+      // the 22° halo: moonlight refracted through the ice prisms of a
+      // cirrostratus veil, red on the inside edge, whiter and wider outside
+      if (uMoonIce > 0.01) {
+        float ang = acos(clamp(dot(dir, uMoonDir), -1.0, 1.0));
+        float x = (ang - 0.384) / 0.016;
+        vec3 halo = vec3(exp(-x * x * 1.4), exp(-(x - 0.5) * (x - 0.5) * 0.9),
+                         exp(-(x - 1.0) * (x - 1.0) * 0.7) * 0.9);
+        // (and a faint glow inside it: the inside of a halo is darker
+        // than outside, but the veil itself still glows)
+        // (nearly white: by moonlight the eye's colour vision fades, and a
+        // moon halo looks a pale ring with a faint warm inner edge)
+        halo = mix(vec3(dot(halo, vec3(0.333))), halo, 0.3);
+        col += moonlight * (halo * 0.05 + 0.012 * smoothstep(0.42, 0.3, ang))
+             * uMoonIce * smoothstep(0.2, 0.6, through);
+      }
+    #endif
     }
 
     // rain and snow haze the sky a little
@@ -814,6 +873,8 @@ export default function createSky(canvas, {
       // how far auto-exposure may brighten a dark sky (keeps night night)
       uExpoMax: { value: 60 },
       uHaze: { value: 1 },
+      uMoonIce: { value: 0 },
+      uMoonWater: { value: 0 },
       uGradeAmt: { value: 1 },
       uRes: { value: new Vector2(1, 1) },
       uTime: { value: 0 },
@@ -935,6 +996,9 @@ export default function createSky(canvas, {
     u.uTime.value = clock;
     u.uLand.value = land.land;
     u.uHills.value = land.hills;
+    // ice in front of the moon (a halo) or water droplets (a corona)
+    u.uMoonIce.value = Math.min(1, now.cs + now.ci * 0.4 + now.cc * 0.3);
+    u.uMoonWater.value = Math.min(1, now.ac + now.as * 0.6 + now.cover * (1 - now.dark) * 0.7);
     // the halftone's inks follow the weather (eased with it)
     const fu = filmUniforms();
     if (fu.uHalftone.value > 0) {

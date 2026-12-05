@@ -307,7 +307,10 @@ const FRAGMENT = /* glsl */`
   vec3 frostAt(vec2 p, vec2 uv) {
     float e = frame(uv).z;
     float toSun = length((uv - uSunUv) * vec2(uAspect, 1.0));
-    float reach = mix(0.03, 0.42, uFrost) * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
+    // (in parts of the screen's shorter side: on a phone held upright the
+    // frost from either edge must still leave the middle clear)
+    float reach = mix(0.03, 0.42, uFrost) * min(uAspect, 1.0)
+                * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
     reach = max(reach, 1e-3);
     // (its edge ragged at its own scale: a thin first rim breaks into
     // patches along the frame, not a smooth line; a deep frost in broad
@@ -507,7 +510,13 @@ const FRAGMENT = /* glsl */`
         ice += lit * crisp * mix(0.8, 0.35, dense);
         float toSun = length((vUv - uSunUv) * vec2(uAspect, 1.0));
         ice += vec3(1.0, 0.82, 0.6) * uSunGlow * exp(-toSun * 3.0) * (0.3 * dense + 0.6 * crisp) * 0.6;
-        if (uNight > 0.01) ice += cityLights(vUv, 1.0) * uNight * (0.25 * dense + 0.35 * crisp);
+        if (uNight > 0.01) {
+          ice += cityLights(vUv, 1.0) * uNight * (0.25 * dense + 0.35 * crisp);
+          // the room's own light on it: frost on a window at night is lit
+          // from indoors, a pale glow against the dark outside, its
+          // feathers catching it most
+          ice += vec3(0.075, 0.072, 0.068) * uNight * (dense * 0.9 + crisp * 1.4);
+        }
         // (the odd facet catching the light: a glint, on the crisp ice)
         vec3 h = hash32(floor(p * REF_PX / 3.0));
         ice += step(0.993, h.x) * crisp * (0.3 + 0.4 * h.y) * (0.4 + uSunGlow);

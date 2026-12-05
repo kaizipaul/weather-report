@@ -666,7 +666,7 @@ export const LAND_SHADE = /* glsl */`
         // flowers: gorse and broom yellow in spring, heather purple late
         // in a summer as it turns; specks on the tops close by, a tint
         // further off
-        bool yellowK = onHill > 0.01 ? (kn < 0.35 || (kn >= 0.62 && kn < 0.82)) : kn >= 0.55;
+        bool yellowK = onHill > 0.01 ? (kn < 0.35 || (kn >= 0.62 && kn < 0.82)) : kn >= 0.8;
         bool heatherK = onHill > 0.01 && rock <= 0.2 && kn >= 0.35 && kn < 0.62;
         float flower = yellowK ? min(uBloom * 1.6, 1.0)
                      : heatherK ? clamp(1.0 - abs(uGreen - 0.4) * 3.0, 0.0, 1.0) * 0.8 : 0.0;
@@ -676,7 +676,8 @@ export const LAND_SHADE = /* glsl */`
           float specks = smoothstep(0.55, 0.75, noise(gp * 3600.0 + tone * 9.0))
                        * smoothstep(0.9, 0.4, d);
           float pk = 1.0 - smoothstep(0.0003, 0.0012, fp);
-          bush = mix(bush, petal, flower * mix(heatherK ? 0.45 : 0.25, specks, pk));
+          // (far off, the flowers only tint the bush: the green still under it)
+          bush = mix(bush, petal, flower * mix(heatherK ? 0.35 : 0.14, specks, pk));
         }
         alb = mix(alb, bush, shrub);
         // (a dome's normal, as the woods' crowns; on a face, about the

@@ -618,6 +618,7 @@ export const LAND_SHADE = /* glsl */`
     // the trees: dark foliage, cypress darker and bluer, each crown in
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
+    vec3 albGround = alb;
     if (tree > 0.0) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
       float spire = (tr.z > 0.5 && tr.z < 2.5) ? 1.0 : 0.0;
@@ -664,6 +665,21 @@ export const LAND_SHADE = /* glsl */`
         float canopy = smoothstep(under - 0.03, under + 0.03, tv);
         seeThru = tree * (1.0 - max(canopy, limb));
         alb = mix(alb, vec3(0.05, 0.04, 0.035), tree * limb * (1.0 - canopy));
+      }
+      // (what shows between the limbs: land, if any lies behind, the plain
+      // running on to the horizon or a row of hills; drawn as the ground at
+      // the tree's foot, which is near enough the same. Else the sky, which
+      // the caller has)
+      if (seeThru > 0.0) {
+        float behind = -0.0028;                      // the plain's horizon
+        for (int j = 0; j < 4; j++) {
+          if (j > ri) behind = max(behind, landTop(j, az));
+        }
+        if (behind > tanEl) {
+          alb = mix(alb, albGround, seeThru);
+          tree *= 1.0 - seeThru;
+          seeThru = 0.0;
+        }
       }
       crownTop = mix(tv, 1.0 - abs(tr.y), 0.35);
       float side = tr.y;
@@ -1280,18 +1296,8 @@ export const LAND_SHADE = /* glsl */`
     inAir = mix(inAir, mix(inAir, shaded, 0.85), hid * forward);
     vec3 T = exp(-t * 0.06 * uHaze * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
     vec3 res = col * T + inAir * (1.0 - T);
-    if (seeThru > 0.001) {
-      // (the land behind, if any rises above this point: the far land's
-      // hazy tone; else the sky, which the caller has)
-      float behind = -1e3;
-      for (int j = 0; j < 4; j++) {
-        if (j > ri) behind = max(behind, landTop(j, az));
-      }
-      // (no land behind: the plain runs on past it to the horizon, its
-      // haze a shade off the far air's; the sky composite showed white)
-      if (behind > tanEl) res = mix(res, inAir, seeThru);
-      else res = mix(res, inAir * 1.04 + col * T * 0.15, seeThru);
-    }
+    // (the sky between a skyline tree's limbs)
+    gSeeThru = seeThru;
     return res;
   }
   `;

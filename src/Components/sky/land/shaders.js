@@ -644,7 +644,7 @@ export const LAND_SHADE = /* glsl */`
       float mott = noise(gp * 22.0 + 7.7);
       // (the most packed: carved by the wind into ridges, sastrugi)
       snowCol *= 0.9 + 0.08 * (1.0 + 2.0 * uSnowMost) * (ripple - 0.5 * uSnowMost)
-                 * (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0) + 0.07 * mott;
+                 * (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0) + 0.07 * mott * (face ? 0.3 : 1.0);
       alb = mix(alb, snowCol, amt);
       snowAmt = amt;
       // relief: snow is white, so it is drawn by its light and shade, not
@@ -669,7 +669,9 @@ export const LAND_SHADE = /* glsl */`
         vec2 slope = dg * 0.25 * (1.0 - 0.5 * smoothstep(0.02, 0.1, fp))
                    + rg * 0.0012 * nearS * (0.4 + 0.6 * uSnowMost);
         vec3 sn = normalize(n - vec3(slope.x, 0.0, slope.y) * deepS);
-        n = normalize(mix(n, sn, face ? 0.5 : 1.0));
+        // (not on the hills' faces: their ground coordinates stretch up the
+        // slope, and the drifts would lie round it as contour lines)
+        if (!face) n = sn;
         // (old wind-packed snow is the whitest thing in the land)
         alb = mix(alb, alb * 1.08, deepS * (1.0 - uThaw));
       }

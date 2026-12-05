@@ -15,6 +15,9 @@ export const LAND_COMMON = /* glsl */`
   // in the woods; uMed a Mediterranean land (stone pines and cypress,
   // maquis); uSavanna open grass with flat-topped acacias, few woods
   uniform float uConifer, uMed, uSavanna;
+  // how wet the land's climate is (0 arid, 0.5 as drawn, 1 wet): a dry
+  // land trades its woods for scrub and bare ground, a wet one grows more
+  uniform float uWet;
   const float EYE_KM = 0.025;   // the eye above the water or the fields
 
   float landHash(float p) {
@@ -55,7 +58,8 @@ export const LAND_COMMON = /* glsl */`
   // more of the crests are wooded, the woods on the faces below join them
   float landGrove(int i, float az) {
     float x = az * landLayer(i).x;
-    return smoothstep(mix(0.62, 0.48, uHills), mix(0.8, 0.62, uHills),
+    float w = (0.5 - uWet) * 0.22;
+    return smoothstep(mix(0.62, 0.48, uHills) + w, mix(0.8, 0.62, uHills) + w,
                       landNoise(x * 1.3 + float(i) * 9.1 + uLandSeed));
   }
   vec4 landTree(int i, float az) {
@@ -489,6 +493,9 @@ export const LAND_SHADE = /* glsl */`
     // in the hollows; a Mediterranean summer or a savanna dry season goes
     // all the way to straw)
     dry = min(dry, mix(0.82, 1.0, max(uMed, uSavanna)) - 0.2 * gully);
+    // (the climate's own wetness: a dry land's grass thinner and paler all
+    // year, a wet land's lusher)
+    dry = clamp(dry + (0.5 - uWet) * 0.55, 0.0, 1.0);
     gold = mix(gold, vec3(0.31, 0.2, 0.07), (1.0 - max(uMed, uSavanna)) * 0.6);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);
@@ -525,6 +532,12 @@ export const LAND_SHADE = /* glsl */`
       float earth = smoothstep(0.55, 0.8, noise(gp * 5.0 + 2.2) * 0.6 + noise(gp * 40.0) * 0.4)
                   * uSavanna * mix(0.7, 0.25, uGreen);
       alb = mix(alb, vec3(0.22, 0.12, 0.065), earth);
+    }
+    // a dry land's bare ground: dusty brown earth between the grass
+    if (uWet < 0.4) {
+      float bare = smoothstep(0.5, 0.75, noise(gp * 6.0 + 9.9) * 0.6 + noise(gp * 45.0 + 2.0) * 0.4)
+                 * smoothstep(0.4, 0.05, uWet) * (1.0 - plots * 0.5);
+      alb = mix(alb, mix(vec3(0.2, 0.16, 0.11), vec3(0.22, 0.12, 0.065), uSavanna), bare * 0.8);
     }
     // tussocks in the grass at our feet: clumps half a metre across, each
     // a little mound (lit on the sun's side, its foot in shadow among its
@@ -664,7 +677,7 @@ export const LAND_SHADE = /* glsl */`
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       layW = lay;
       // (the boreal forest covers the hills but for bogs and bare tops)
-      float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer));
+      float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer)) + (0.5 - uWet) * 0.3;
       wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * uHills
            * (1.0 - 0.85 * uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
@@ -728,8 +741,9 @@ export const LAND_SHADE = /* glsl */`
       float place = 0.0;
       float onHill = face ? uHills : 0.0;
       if (onHill > 0.01) {
-        float fringe = smoothstep(0.36, 0.48, layW) * (1.0 - wood);
-        float heath = smoothstep(0.46, 0.68, noise(gp * 2.2 + 31.0)) * (0.55 + 0.45 * dry);
+        float fringe = smoothstep(0.36 - max(0.5 - uWet, 0.0) * 0.4, 0.48, layW) * (1.0 - wood);
+        float dryC = (0.5 - uWet) * 0.3;     // (a drier land: more scrub, less wood)
+        float heath = smoothstep(0.46 - dryC, 0.68 - dryC, noise(gp * 2.2 + 31.0)) * (0.55 + 0.45 * dry);
         // (scrub grows in clumps, a few tens of metres across, with open
         // grass between: not an even scatter)
         float clump = smoothstep(0.34, 0.56, noise(gp * 11.0 + 3.7));
@@ -746,7 +760,7 @@ export const LAND_SHADE = /* glsl */`
         float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
-        float lone = smoothstep(0.66, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills);
+        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills);
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
       }
       if (place > 0.01) {

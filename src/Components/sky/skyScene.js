@@ -1028,6 +1028,7 @@ export default function createSky(canvas, {
       uConifer: { value: 0.15 },
       uMed: { value: 0 },
       uSavanna: { value: 0 },
+      uWet: { value: 0.5 },
       uTurn: { value: 0 },
       uBare: { value: 0 },
       uGrassGust: { value: 0 },
@@ -1213,6 +1214,7 @@ export default function createSky(canvas, {
       c.uConifer.value = u.uConifer.value;
       c.uMed.value = u.uMed.value;
       c.uSavanna.value = u.uSavanna.value;
+      c.uWet.value = u.uWet.value;
       // the fog layer's optical depth toward the sun (see fogMarch in
       // clouds/shaders.js: 3/km × fog at the ground, 300 m deep, the eye
       // 200 m up), for the sun's disk seen through it
@@ -1663,12 +1665,13 @@ export default function createSky(canvas, {
     },
     // the plants (land/flora.js): { conifer, med, savanna, turn, bare }, 0–1
     setFlora({
-      conifer = 0.15, med = 0, savanna = 0, turn = 0, bare = 0,
+      conifer = 0.15, med = 0, savanna = 0, turn = 0, bare = 0, wet = 0.5,
     } = {}) {
       const u = sky.uniforms;
       u.uConifer.value = conifer;
       u.uMed.value = med;
       u.uSavanna.value = savanna;
+      u.uWet.value = wet;
       u.uTurn.value = turn;
       u.uBare.value = bare;
       if (!frame) render();

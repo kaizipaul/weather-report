@@ -63,5 +63,8 @@ export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
     savanna: r2(climate.savanna),
     turn: r2(turn * decid),
     bare: r2(bare * decid),
+    // (the climate's wetness: as drawn until the city's weather record
+    // gives it)
+    wet: 0.5,
   };
 }

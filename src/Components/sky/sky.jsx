@@ -45,7 +45,8 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //                 last day (cm), with ?temp= for a thaw (land/snowCover.js)
 //   ?moonsnow=silver   moonlit snow silver-grey, not the faint cold blue
 //   ?flora=boreal|temperate|med|savanna   the plants, whatever the latitude;
-//                 ?turn=0.8&bare=0.3 the broadleaves' leaves (land/flora.js)
+//                 ?turn=0.8&bare=0.3 the broadleaves' leaves (land/flora.js);
+//                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -72,6 +73,7 @@ const debug = (() => {
     flora: q.get('flora'),
     turn: num('turn'),
     bare: num('bare'),
+    wet: num('wet'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
@@ -390,12 +392,13 @@ const Sky = () => {
   });
   if (debug.turn !== null) flora.turn = debug.turn;
   if (debug.bare !== null) flora.bare = debug.bare;
-  const floraKey = [flora.conifer, flora.med, flora.savanna, flora.turn, flora.bare].join();
+  if (debug.wet !== null) flora.wet = debug.wet;
+  const floraKey = [flora.conifer, flora.med, flora.savanna, flora.turn, flora.bare, flora.wet].join();
   useEffect(() => {
     if (!ready) return;
-    const [conifer, med, savanna, turn, bare] = floraKey.split(',').map(Number);
+    const [conifer, med, savanna, turn, bare, wet] = floraKey.split(',').map(Number);
     skyRef.current?.setFlora({
-      conifer, med, savanna, turn, bare,
+      conifer, med, savanna, turn, bare, wet,
     });
   }, [ready, floraKey]);
 

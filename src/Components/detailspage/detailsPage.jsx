@@ -50,7 +50,12 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
           <Odometer value={current.temperature} suffix="°" />
         </p>
         <p className="conditions">
-          <WeatherIcon code={current.code} isDay={current.isDay} size={22} />
+          <WeatherIcon
+            code={current.code}
+            isDay={current.isDay}
+            moonPhase={current.moonPhase}
+            size={22}
+          />
           {current.conditions}
         </p>
         <p className="hi-lo">

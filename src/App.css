@@ -33,11 +33,16 @@
   --accent-soft: light-dark(#ffe9df, #3a1a0c);
   --danger: light-dark(#d92d20, #ff6b5e);
   --fair: light-dark(#16a34a, #4ade80);
-  --wx-sun: light-dark(#e8890c, #fbbf24);
+
+  /* the brand orange, a touch brighter on dark */
+  --wx-sun: light-dark(#fc4c01, #ff6a2b);
   --wx-moon: light-dark(#6366f1, #a5b4fc);
   --wx-rain: light-dark(#2563eb, #60a5fa);
   --wx-snow: light-dark(#0891b2, #67e8f9);
   --wx-storm: light-dark(#7c3aed, #c4b5fd);
+
+  /* frosted-glass clouds in the weather icons */
+  --wx-frost: light-dark(#7f8ca6, #c9d3e3);
   --focus: #868593;
 
   /* rare ui "lift": two soft drops plus a top inner highlight */

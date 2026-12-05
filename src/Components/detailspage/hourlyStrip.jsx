@@ -97,7 +97,12 @@ const HourlyStrip = ({ hours, events = [] }) => {
                 return (
                   <li key={col.epoch} className={classes.join(' ')} style={point}>
                     <span className="hour-time">{col.day || col.time}</span>
-                    <WeatherIcon code={col.code} isDay={col.isDay} size={20} />
+                    <WeatherIcon
+                      code={col.code}
+                      isDay={col.isDay}
+                      moonPhase={col.moonPhase}
+                      size={20}
+                    />
                     <span className="hour-rain" aria-label={`${col.rain}% chance of precipitation`}>
                       {col.rain >= 20 ? `${col.rain}%` : ''}
                     </span>

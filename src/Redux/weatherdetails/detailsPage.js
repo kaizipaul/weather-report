@@ -7,7 +7,9 @@ import { getOpenMeteoDaily, mergeDaily } from '../../api/openMeteo';
 export const nextHours = (forecastdays, nowEpoch, count = 24) => {
   const hourStart = nowEpoch - (nowEpoch % 3600);
   return forecastdays
-    .flatMap((day) => day.hour)
+    .flatMap((day) => day.hour.map((hour) => ({
+      ...hour, moonPhase: day.astro?.moon_phase ?? null,
+    })))
     .filter((hour) => hour.time_epoch >= hourStart)
     .slice(0, count)
     .map((hour, index) => {
@@ -21,6 +23,7 @@ export const nextHours = (forecastdays, nowEpoch, count = 24) => {
         temp: hour.temp_c,
         code: hour.condition.code,
         isDay: hour.is_day === 1,
+        moonPhase: hour.moonPhase,
         rain: Math.max(hour.chance_of_rain || 0, hour.chance_of_snow || 0),
       };
     });
@@ -117,6 +120,7 @@ export const dailyForecast = (forecastdays) => forecastdays.map((day) => ({
       temp: hour.temp_c,
       code: hour.condition.code,
       isDay: hour.is_day === 1,
+      moonPhase: day.astro?.moon_phase ?? null,
     })),
   },
 }));
@@ -163,6 +167,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       uvPeak: uvAhead(today, data.location.localtime_epoch),
       pressureTrend: pressureTrend(data.forecast.forecastday, data.location.localtime_epoch),
       is_sun_up: today.astro.is_sun_up,
+      moonPhase: today.astro.moon_phase ?? null,
       localTime: data.location.localtime,
       sunrise: today.astro.sunrise,
       sunset: today.astro.sunset,

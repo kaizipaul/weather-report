@@ -495,3 +495,17 @@
 .fs-tile .arrow-tail {
   fill: transparent;
 }
+
+/* the dial's middle says where the wind comes from */
+.fs-tile .compass-label.is-direction {
+  gap: 0.1em;
+  font-size: clamp(0.625rem, 1.1vmin, 0.875rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fs-tile .compass-label.is-direction strong {
+  font-family: var(--font-mono);
+  font-size: clamp(1.125rem, 2.4vmin, 2rem);
+  letter-spacing: 0;
+}

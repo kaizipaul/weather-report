@@ -13,7 +13,7 @@ const CARDINALS = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
 // through the middle the way the wind blows, its tail on the side the wind
 // comes from (WeatherAPI's degree), its head downwind.
 const Compass = ({
-  degree, speed, calm, labelled,
+  degree, speed, calm, direction, reading,
 }) => (
   <div className="compass">
     <svg viewBox="-60 -60 120 120" aria-hidden="true">
@@ -49,7 +49,18 @@ const Compass = ({
         </g>
       )}
     </svg>
-    {labelled && (
+    {/* the middle names the speed, or, when the tile already leads with
+        the speed, where the wind comes from */}
+    {reading ? (
+      <span className="compass-label is-direction">
+        {calm ? <strong>Calm</strong> : (
+          <>
+            <span>from</span>
+            <strong>{direction}</strong>
+          </>
+        )}
+      </span>
+    ) : (
       <span className="compass-label">
         <strong>{Math.round(speed)}</strong>
         <span>km/h</span>
@@ -62,7 +73,8 @@ Compass.propTypes = {
   degree: PropTypes.number.isRequired,
   speed: PropTypes.number.isRequired,
   calm: PropTypes.bool.isRequired,
-  labelled: PropTypes.bool.isRequired,
+  direction: PropTypes.string.isRequired,
+  reading: PropTypes.bool.isRequired,
 };
 
 // `reading` lays the tile out like its neighbours on a big screen: the speed
@@ -85,7 +97,7 @@ const WindSpeedCard = ({
           <span className="stat-suffix">km/h</span>
         </>
       ) : null}
-      sub={reading ? breeze : null}
+      sub={reading ? name : null}
       aside={reading}
       note={reading
         ? `Gusts up to ${Math.round(gusts)} km/h`
@@ -96,7 +108,13 @@ const WindSpeedCard = ({
         role="img"
         aria-label={calm ? 'Calm, no wind direction' : `Wind ${Math.round(speed)} km/h from the ${from}, ${degree} degrees, force ${force}`}
       >
-        <Compass degree={degree} speed={speed} calm={calm} labelled={!reading} />
+        <Compass
+          degree={degree}
+          speed={speed}
+          calm={calm}
+          direction={direction}
+          reading={reading}
+        />
       </div>
     </StatCard>
   );

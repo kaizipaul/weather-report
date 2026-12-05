@@ -391,7 +391,7 @@ export const LAND_SHADE = /* glsl */`
     dry *= mix(0.55, 1.0, smoothstep(0.15, 0.9, length(gp)));
     // (the season: lush in a green one, the gold spreading over all but
     // the wettest hollows in a dry one)
-    dry = clamp(dry * mix(1.5, 0.4, uGreen) + mix(0.3, -0.15, uGreen), 0.0, 1.0);
+    dry = clamp(dry * mix(1.8, 0.4, uGreen) + mix(0.45, -0.15, uGreen), 0.0, 1.0);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
@@ -410,11 +410,15 @@ export const LAND_SHADE = /* glsl */`
                 : k < 0.55 ? vec3(0.10, 0.15, 0.05)       // green crop
                 : k < 0.85 ? vec3(0.15, 0.16, 0.07)       // pasture
                 : vec3(0.14, 0.10, 0.07);                 // turned earth
+      // (and with the season: in a dry one the crops are harvested to
+      // stubble and the pasture burnt gold; only the odd plot stays green)
+      float sere = (1.0 - uGreen) * step(0.3, k) * step(k, 0.85) * step(0.2, fract(k * 13.7));
+      crop = mix(crop, vec3(0.27, 0.205, 0.095), sere * 0.85);
       // (a darker margin where plots meet)
       float edge = smoothstep(0.0, 0.06, min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y)));
       crop *= mix(0.75, 1.0, edge);
       float sharp = 1.0 - smoothstep(0.2, 0.7, fp * 2.4);
-      vec3 avg = vec3(0.17, 0.155, 0.075);
+      vec3 avg = mix(vec3(0.17, 0.155, 0.075), vec3(0.24, 0.185, 0.09), (1.0 - uGreen) * 0.75);
       alb = mix(alb, mix(avg, crop, sharp), plots);
     }
     // tussocks in the grass at our feet: clumps half a metre across, each

@@ -34,6 +34,7 @@ import { LAND_COMMON, LAND_SHADE } from './land/shaders';
 import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
+import grassWindFor from './land/grassWind';
 
 // how often the sky behind the text is measured, for its tone (seconds)
 const TONE_EVERY = 1.5;
@@ -963,6 +964,11 @@ export default function createSky(canvas, {
       uFogOd: { value: 0 },
       uDay: { value: 1 },
       uWind: { value: 0 },
+      // the wind in the grass (land/grassWind.js)
+      uGrassWind: { value: 0 },
+      uGrassGust: { value: 0 },
+      uGrassRun: { value: 0 },
+      uGrassDir: { value: new Vector2(-1, 0) },
       uFlash: { value: 0 },
       uRain: { value: 0 },
       uSnow: { value: 0 },
@@ -1058,6 +1064,8 @@ export default function createSky(canvas, {
     onFlash(v);
   };
   let strikeAt = -10;
+  let grassRun = 0;
+  let grassAt = 0;
 
   const apply = () => {
     const u = sky.uniforms;
@@ -1154,6 +1162,22 @@ export default function createSky(canvas, {
       r.uWindZ.value = speed * w.along;
       // (a still frame: as if this wind had always blown)
       r.uDrift.value = still ? speed * w.side * clock : drift;
+      // the grass: pushed over as hard as it blows, gust patches as the
+      // gusts come, carried the way the wind blows over the ground (the
+      // screen's right and away from us, laid flat)
+      const u = sky.uniforms;
+      const gw = grassWindFor(w, g);
+      u.uGrassWind.value = gw.strength;
+      u.uGrassGust.value = gw.gust;
+      const dx = view.right.x * w.side + view.fwd.x * w.along;
+      const dz = view.right.z * w.side + view.fwd.z * w.along;
+      const dl = Math.hypot(dx, dz);
+      if (dl > 1e-3) u.uGrassDir.value.set(dx / dl, dz / dl);
+      // (km the air has carried the pattern; a still frame, as if this
+      // wind had always blown)
+      grassRun += (speed / 1000) * Math.max(0, clock - grassAt);
+      grassAt = clock;
+      u.uGrassRun.value = still ? (speed / 1000) * clock : grassRun;
     }
     r.tSky.value = post ? post.display.texture : skyTarget.texture;
     glass.uniforms.tSky.value = r.tSky.value;

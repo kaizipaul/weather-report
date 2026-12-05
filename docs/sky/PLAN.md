@@ -423,6 +423,11 @@ Properties are set by `skyWeatherUi.js`, styled in `skyWeather.css`, and cleared
 Gusts run across the fields and the lower slopes as waves, shading only (no blades), in `landColor` (land/shaders.js).
 
 - **What it is.** Where a gust presses the grass over, the blades lean and show their paler sides, so a lighter, silvery band runs downwind. Such bands are sharp at the front and trail off behind. The leaning grass also catches more of the sun behind it (the sheen rises with `bend`).
-- **How it moves.** Gusts travel the way the clouds drift (`windOffset`'s direction), at 3 m/s plus up to 12 m/s more with the wind. They come in broad patches that swell and fade, and within each patch are crests across the wind, a ramp in phase, with a finer ripple on top.
-- **How far.** The fine waves fade out where a pixel spans them (`fp` over 4–30 m), and the broad gusts carry on to about 250 m a pixel. Beyond that, a field averages out to its own colour.
-- **When.** It starts with a light breeze (`uWind` 0.1) and is full by a strong one (0.55). It is never on rock, and fades under snow. On the static tiers the sky holds still, so the grass does too.
+- **From the weather data** (`land/grassWind.js`, fed in `skyScene.js` each frame):
+  - *how hard:* the city's mean wind (m/s) on a gentle curve. Calm leaves the field still, a 2–3 m/s breeze stirs it faintly, and 12 m/s and up is full.
+  - *how often:* gust patches cross the field as each gust comes through (`gustAt`, the same swell that drives the rain). How many cross depends on how gusty the day is (gusts over the mean wind): a gusty day sends patch after patch, a steady one fewer, and a lull leaves only the odd one.
+  - *which way:* the wind's real direction over the ground (its share across the screen and away from us), at the wind's own speed.
+  - *with no wind data:* a guess from the weather (about 2–3 m/s), so the default is subtle, occasional gusts.
+- **How it moves.** A steady wind ripples the whole field faintly. Gust patches are broad and wider across the wind than along it, with crests across the wind inside them: a ramp in phase, plus a finer ripple.
+- **How far.** The fine waves fade out where a pixel spans them (`fp` over 4–30 m), and the broad patches carry on to about 250 m a pixel. Beyond that, a field averages out to its own colour, and the darker grass between the gusts keeps its average brightness.
+- **Where.** Never on rock; it fades under snow. On the static tiers the sky holds still, so the grass does too.

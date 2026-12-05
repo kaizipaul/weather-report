@@ -86,6 +86,9 @@ export const LAND_COMMON = /* glsl */`
 // uSnow, uFog, uCover, uDark, uHaze, toHdr, and the clouds' weather map
 // (clouds/weatherMap.js: weatherAt, uFlat).
 export const LAND_SHADE = /* glsl */`
+  // the wind in the grass (skyScene.js: grassWindFor)
+  uniform float uGrassWind, uGrassGust, uGrassRun;
+  uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
   // the shore, long swells to short chop. A wave too fine for a pixel to
@@ -331,33 +334,44 @@ export const LAND_SHADE = /* glsl */`
     alb = mix(alb, vec3(0.72, 0.75, 0.8), clamp(uSnow * 0.95 * lie, 0.0, 0.92));
     // wet ground is darker and greener-grey
     alb *= 1.0 - uRain * 0.3;
-    // the wind in the grass: gusts run across it in waves, the way the
-    // clouds drift (windOffset). Where a gust presses the grass over, the
-    // blades lean and show their pale sides: a lighter, silvery band that
-    // travels downwind, sharp at its front, trailing off behind, in
-    // patches that come and go with the gusts. Fine waves fade out where a
-    // pixel spans them; the broad gusts carry on into the distance.
+    // the wind in the grass, from the city's own wind (skyScene.js:
+    // grassWindFor): uGrassWind how hard it blows, uGrassGust how much of a
+    // gust is passing now, uGrassRun how far the air has carried the
+    // pattern (km), uGrassDir the way it blows over the ground.
+    // Where a gust presses the grass over, the blades lean and show their
+    // pale sides: a lighter, silvery patch that travels downwind, its
+    // waves sharp at the front and trailing off behind. A steady wind
+    // ripples the whole field faintly; a gust is a patch that comes, runs
+    // across and goes, more of them and brighter the gustier the day; a
+    // light breeze brings only the odd one. Fine waves fade out where a
+    // pixel spans them; the broad patches carry on into the distance.
     float bend = 0.0;
-    float gusty = smoothstep(0.1, 0.55, uWind) * (1.0 - rock) * (1.0 - uSnow * 0.9);
-    if (gusty > 0.0) {
-      vec2 wd = normalize(vec2(1.0, 0.35));
+    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9);
+    if (gusty > 0.001) {
+      vec2 wd = uGrassDir;
       vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
-      float run = (0.003 + 0.012 * uWind) * uTime;     // km travelled by the gusts
-      // the gusts: broad patches that swell and fade as they go
-      float gust = smoothstep(0.35, 0.75, noise(vec2(wq.x - run * 0.8, wq.y * 1.6) * 4.0
-                                              + vec2(0.0, uTime * 0.02)));
-      // the waves inside them: crests across the wind, a ramp (steep front,
-      // long back) so the bands lean the way they go
+      float run = uGrassRun;
+      // the gust patches, broad and longer across the wind than along it;
+      // how many cross the field follows the gust passing now (a lull
+      // leaves only the odd one)
+      float field = noise(vec2(wq.x - run * 0.85, wq.y * 1.6) * 4.0 + vec2(0.0, uTime * 0.015));
+      float thr = mix(0.86, 0.42, uGrassGust);
+      float gust = smoothstep(thr, thr + 0.22, field);
+      // the waves: crests across the wind, a ramp (steep front, long back)
+      // so the bands lean the way they go, and a finer ripple
       float ph = (wq.x - run) * 28.0 + noise(wq * vec2(6.0, 14.0)) * 3.0;
       float wave = pow(fract(ph), 2.2) * smoothstep(0.0, 0.08, 1.0 - fract(ph));
       float wave2 = noise(vec2((wq.x - run * 1.15) * 70.0, wq.y * 30.0));
       float fineOk = 1.0 - smoothstep(0.004, 0.03, fp);
       float broadOk = 1.0 - smoothstep(0.03, 0.25, fp);
-      bend = gust * (broadOk * 0.5 + fineOk * (wave * 0.5 + wave2 * 0.3)) * gusty;
+      float waves = wave * 0.5 + wave2 * 0.3;
+      // (a steady wind: a faint ripple everywhere; a gust: the patch)
+      bend = gusty * (fineOk * waves * 0.3 + gust * (broadOk * 0.55 + fineOk * waves));
       // (pale, a little silvery: the blades' undersides catch the sky;
-      // measured from the gusts' average, so a gusty field is no lighter
-      // overall, only moving: between the gusts the grass stands up)
-      float mean = gusty * 0.3 * (broadOk * 0.5 + fineOk * 0.28);
+      // measured from the average, so a windy field is no lighter overall,
+      // only moving: between the gusts the grass stands up)
+      float share = 0.9 * (1.0 - thr);
+      float mean = gusty * (fineOk * 0.28 * 0.3 + share * (broadOk * 0.55 + fineOk * 0.28));
       alb *= 1.0 + 0.45 * (bend - mean);
       alb += vec3(0.012, 0.013, 0.01) * max(bend - mean, 0.0);
     }

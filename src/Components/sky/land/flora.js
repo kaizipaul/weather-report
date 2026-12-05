@@ -22,7 +22,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 // the debug looks (?flora=): the climates, whatever the latitude
 export const FLORA_LOOKS = {
-  boreal: { conifer: 0.9, med: 0, savanna: 0 },
+  // (Canadian: black spruce, with aspen and birch through it)
+  boreal: { conifer: 0.75, med: 0, savanna: 0 },
   temperate: { conifer: 0.15, med: 0, savanna: 0 },
   med: { conifer: 0.1, med: 1, savanna: 0 },
   savanna: { conifer: 0, med: 0, savanna: 1 },
@@ -47,7 +48,7 @@ export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
   const tm = smooth(44, 50, a); // Mediterranean → temperate
   const tr = smooth(28, 20, a); // → tropics
   const climate = FLORA_LOOKS[look] || {
-    conifer: (1 - tr) * tm * (0.15 + 0.75 * smooth(52, 62, a)),
+    conifer: (1 - tr) * tm * (0.15 + 0.6 * smooth(52, 62, a)),
     med: (1 - tr) * (1 - tm) * smooth(26, 32, a),
     savanna: tr,
   };

@@ -93,7 +93,7 @@ export const LAND_COMMON = /* glsl */`
       // (broadleaf crowns wide enough to run together into a hedgerow;
       // a spruce narrow, a flat-top broad)
       float r = kind == 1.0 ? mix(0.0022, 0.003, h3)
-              : kind == 2.0 ? mix(0.0032, 0.0045, h3)
+              : kind == 2.0 ? mix(0.0022, 0.0032, h3)          // (black spruce: a pencil)
               : kind == 3.0 ? mix(0.009, 0.016, h2)
               : mix(0.008, 0.014, h2);
       float tall = (kind == 1.0 ? mix(0.014, 0.024, h2)
@@ -120,7 +120,7 @@ export const LAND_COMMON = /* glsl */`
       float roof = g * 0.0058 * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
                  * (0.9 + 0.1 * landNoise(x * 160.0)) * uHills;
       // (a conifer forest's roof is a saw of spires, one every few metres)
-      float saw = 1.0 - abs(fract(x / 0.005 + landNoise(x * 30.0)) * 2.0 - 1.0);
+      float saw = 1.0 - abs(fract(x / 0.004 + landNoise(x * 30.0)) * 2.0 - 1.0);
       roof *= mix(1.0, 0.55 + 0.9 * saw * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
       // (the crowns above it only show their tops, softened)
       float lump = best.x > roof ? roof + (best.x - roof) * 0.45 : roof;
@@ -230,6 +230,8 @@ export const LAND_SHADE = /* glsl */`
               : t < 0.72 ? vec3(0.20, 0.10, 0.045)       // rust (oak)
               : t < 0.86 ? vec3(0.26, 0.05, 0.03)        // red (cherry, rowan)
               : green * 1.05;                            // late to turn
+    // (in the boreal forest the broadleaves are aspen and birch: all gold)
+    fall = mix(fall, vec3(0.33, 0.25, 0.03), smoothstep(0.4, 0.7, uConifer) * step(t, 0.86));
     float turned = smoothstep(t * 0.55, t * 0.55 + 0.45, uTurn) * (1.0 - ev);
     vec3 c = mix(green, fall, turned);
     float bare = smoothstep(t * 0.5, t * 0.5 + 0.5, uBare) * (1.0 - ev);

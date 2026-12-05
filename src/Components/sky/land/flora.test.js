@@ -2,7 +2,7 @@ import floraFor, { leafYear } from './flora';
 
 describe('floraFor', () => {
   it('dresses the north in conifers, the Mediterranean in maquis, the tropics in savanna', () => {
-    expect(floraFor({ lat: 64, day: 180 }).conifer).toBeGreaterThan(0.8);
+    expect(floraFor({ lat: 64, day: 180 }).conifer).toBeGreaterThan(0.7);
     expect(floraFor({ lat: 52, day: 180 }).conifer).toBeLessThan(0.3);
     expect(floraFor({ lat: 40, day: 180 }).med).toBeGreaterThan(0.9);
     expect(floraFor({ lat: -2, day: 180 }).savanna).toBe(1);
@@ -28,7 +28,7 @@ describe('floraFor', () => {
 
   it('follows a debug look whatever the latitude', () => {
     const f = floraFor({ lat: 5, day: 180, look: 'boreal' });
-    expect(f.conifer).toBe(0.9);
+    expect(f.conifer).toBe(0.75);
     expect(f.savanna).toBe(0);
   });
 });

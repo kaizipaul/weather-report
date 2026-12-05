@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none">
-  <path class="wx-moon-part wx-sheet" fill="currentColor" fill-opacity="0.4" d="M10,3c3.87,0 7,3.13 7,7c0,3.87 -3.13,7 -7,7c1.93,0 3.5,-3.13 3.5,-7c0,-3.87 -1.57,-7 -3.5,-7z"/>
+  <path class="wx-cloud-rim" fill="currentColor" d="M2.5,10c0,-4.14 3.36,-7.5 7.5,-7.5c4.14,0 7.5,3.36 7.5,7.5c0,2.02 -0.8,3.86 -2.1,5.21c-1.28,1.55 -3.23,2.54 -5.4,2.54c-2.17,0 -4.11,-0.99 -5.4,-2.54c-1.3,-1.35 -2.1,-3.18 -2.1,-5.21zM17,10c0,-3.87 -3.13,-7 -7,-7c-3.87,0 -7,3.13 -7,7c0,3.87 3.13,7 7,7c3.87,0 7,-3.13 7,-7z"/>
+  <path class="wx-moon-shade wx-sheet" fill="currentColor" fill-opacity="0.4" d="M10,3c3.87,0 7,3.13 7,7c0,3.87 -3.13,7 -7,7c1.93,0 3.5,-3.13 3.5,-7c0,-3.87 -1.57,-7 -3.5,-7z"/>
   <path class="wx-moon-part" fill="currentColor" d="M3,10c0,-3.87 3.13,-7 7,-7c1.93,0 3.5,3.13 3.5,7c0,3.87 -1.57,7 -3.5,7c-3.87,0 -7,-3.13 -7,-7z"/>
 </svg>

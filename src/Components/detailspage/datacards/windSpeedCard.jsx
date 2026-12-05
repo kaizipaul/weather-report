@@ -44,9 +44,10 @@ const Compass = ({
         <g className="compass-arrow" style={{ transform: `rotate(${degree}deg)` }}>
           {/* one shaft right through the middle, under the frosted disc;
               a triangle at the tail, pointing the way the wind blows */}
-          <line className="arrow-shaft" y1={-37} y2={31} />
-          <path className="arrow-tail" d="M -5 -45 L 5 -45 L 0 -36.5 Z" />
-          <path className="arrow-head" d="M -6 31 L 0 42 L 6 31 Z" />
+          {/* mirror images about the centre: same size, same distance out */}
+          <line className="arrow-shaft" y1={-33} y2={33} />
+          <path className="arrow-tail" d="M -6 -45 L 6 -45 L 0 -33 Z" />
+          <path className="arrow-head" d="M -6 33 L 0 45 L 6 33 Z" />
         </g>
       )}
     </svg>

@@ -4,6 +4,7 @@ import { matchPath, useLocation } from 'react-router-dom';
 import useNow from '../../hooks/useNow';
 import { ambientWeather, sceneCity } from './sceneCity';
 import { useLand } from './land/landKind';
+import { useSnowCover } from './land/snowCover';
 
 // Which weather the sky shows: the city open in the details page, else the
 // saved city the sky follows (sceneCity.js), else, with nothing saved, the
@@ -43,6 +44,8 @@ export default function useSkyWeather() {
     }
   }
   const land = useLand(place?.lat, place?.lon);
+  // (the snow lying round it, built up over the past days: land/snowCover.js)
+  const snowGround = useSnowCover(place?.lat, place?.lon);
   if (pick) {
     const {
       code, isDay, lat, localTime, sunrise, sunset, wind, gusts, temperature, humidity, dewpoint,
@@ -64,6 +67,8 @@ export default function useSkyWeather() {
       dewpoint,
       // the land around the city (land/landKind.js); null until known
       land: place ? land : null,
+      // the snow on the ground ({ depth, fresh, tempC }); null if unknown
+      snowGround: place ? snowGround : null,
     };
   }
   return last.current;

@@ -174,6 +174,9 @@ export const LAND_SHADE = /* glsl */`
   uniform float uGrassWind, uGrassGust, uGrassRun;
   // the season (land/season.js): how green the grass is, how much in flower
   uniform float uGreen, uBloom;
+  // the snow lying on the land (land/snowCover.js): cover, fresh snow on
+  // the trees, a thaw
+  uniform float uSnowCover, uSnowTrees, uThaw;
   uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -328,6 +331,8 @@ export const LAND_SHADE = /* glsl */`
     // (blended over a pixel where the trees meet the slope below: that
     // edge is land against land, which the skyline's smoothing never sees)
     float tree = 0.0;
+    // (how near the top of a crown, for the snow it holds)
+    float crownTop = 0.0;
     if (face && tr.x > 0.0) {
       float dBare = (landBare(ri, az + pix) - landBare(ri, az - pix)) / (2.0 * pix);
       tree = smoothstep(-0.5, 0.5, (tanEl - bareTan) / pix / sqrt(1.0 + dBare * dBare));
@@ -426,7 +431,7 @@ export const LAND_SHADE = /* glsl */`
     // neighbours), some yellowing, some blue-green; in a dry season their
     // tops pale with seed heads. Where a pixel spans several, only their
     // average (the mottle below carries on further out)
-    float tuft = face ? 0.0 : (1.0 - smoothstep(0.0004, 0.0016, fp)) * (1.0 - uSnow * 0.8);
+    float tuft = face ? 0.0 : (1.0 - smoothstep(0.0004, 0.0016, fp)) * (1.0 - uSnowCover * 0.8);
     if (tuft > 0.001) {
       float ts = 0.0005;                          // km between tussocks
       vec2 cq = gp / ts;
@@ -457,7 +462,7 @@ export const LAND_SHADE = /* glsl */`
     // wildflowers in the meadow at our feet: drifts of red poppies, white
     // daisies, a little pink and yellow, in the greener grass; each flower
     // a speck where a pixel can hold it, further off only their tint
-    float bloom = face ? 0.0 : min(uBloom * 1.4, 1.0) * (1.0 - 0.5 * dry) * (1.0 - uSnow) * (1.0 - plots)
+    float bloom = face ? 0.0 : min(uBloom * 1.4, 1.0) * (1.0 - 0.5 * dry) * (1.0 - uSnowCover) * (1.0 - plots)
                 * smoothstep(0.35, 0.65, noise(gp * 55.0 + 3.3))
                 * (1.0 - smoothstep(0.004, 0.02, fp));
     if (bloom > 0.001) {
@@ -500,6 +505,7 @@ export const LAND_SHADE = /* glsl */`
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
       leaf *= 1.0 + (clump - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 1.5, leafPx));
       alb = mix(alb, leaf * mix(0.75, 1.0, tv), tree);
+      crownTop = mix(tv, 1.0 - abs(tr.y), 0.35);
       float side = tr.y;
       float lean = mix(tv - 0.45, 0.25, tr.z);
       vec3 tn = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
@@ -543,15 +549,36 @@ export const LAND_SHADE = /* glsl */`
         // (the gaps between crowns in shadow; at a distance, their share)
         leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);
         alb = mix(alb, leaf, wood);
+        crownTop = mix(0.45, smoothstep(1.0, 0.2, d), sharp);
         fc = clamp(fc, -1.0, 1.0);
         vec3 cn = normalize(vec3(fc.x, 1.0, fc.y));
         n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4));
       }
     }
-    // snow lies on the gentler ground and fills the gullies, the steep
-    // crests stay dark
-    float lie = smoothstep(0.35, 0.8, n.y) * 0.7 + gully * 0.5 + 0.2;
-    alb = mix(alb, vec3(0.72, 0.75, 0.8), clamp(uSnow * 0.95 * lie, 0.0, 0.92));
+    // the snow lying on the land, built up over the past days
+    // (land/snowCover.js). On the ground: a dusting first whitens it
+    // evenly with the grass showing through, then drifts fill the gullies
+    // and the gentle ground, and at ten centimetres it is white over, only
+    // the steepest crests and bare rock dark. A thaw breaks it into
+    // patches, the slopes facing the sun bare first. On the trees only
+    // fresh snow lies, on the tops of the crowns: older snow has slid off
+    // or melted from them, and the woods stand dark on the white hills
+    float onTree = max(tree, wood);
+    if (uSnowCover > 0.001 || uSnowTrees > 0.001) {
+      float patchy = noise(gp * 9.0 + 4.1) * 0.6 + noise(gp * 40.0 + 1.3) * 0.4;
+      float lie = smoothstep(0.3, 0.8, n.y) * 0.55 + gully * 0.3 + patchy * 0.35;
+      vec2 sunAz2 = normalize(uSunDir.xz + 1e-5);
+      float sunny = max(dot(n.xz, sunAz2), 0.0) * step(0.0, uSunDir.y);
+      lie -= uThaw * (sunny * 0.6 + (0.5 - patchy) * 0.6);
+      float thr = 1.0 - uSnowCover * 1.25;
+      float ground = max(smoothstep(thr, thr + 0.22, lie), uSnowCover * 0.4)
+                   * (1.0 - 0.6 * rock * smoothstep(0.6, 0.3, n.y));
+      float crown = uSnowTrees * (0.15 + 0.85 * smoothstep(0.35, 0.85, crownTop));
+      float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
+      // (wet and greyer in a thaw)
+      vec3 snowCol = mix(vec3(0.78, 0.8, 0.84), vec3(0.6, 0.62, 0.64), uThaw * 0.6);
+      alb = mix(alb, snowCol, amt);
+    }
     // wet ground is darker and greener-grey
     alb *= 1.0 - uRain * 0.3;
     // the wind in the grass, from the city's own wind (skyScene.js:
@@ -566,7 +593,7 @@ export const LAND_SHADE = /* glsl */`
     // light breeze brings only the odd one. Fine waves fade out where a
     // pixel spans them; the broad patches carry on into the distance.
     float bend = 0.0;
-    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9) * (1.0 - max(tree, wood));
+    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnowCover * 0.9) * (1.0 - max(tree, wood));
     if (gusty > 0.001) {
       vec2 wd = uGrassDir;
       vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
@@ -619,7 +646,7 @@ export const LAND_SHADE = /* glsl */`
     // grass, even unseen blade by blade: looking toward a low sun the
     // light comes through it, a warm glow; with the sun behind us a bright
     // hot spot, where every blade hides its own shadow
-    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8) * (1.0 - 0.6 * max(tree, wood));
+    float grass = (1.0 - rock) * (1.0 - uSnowCover * 0.8) * (1.0 - 0.6 * max(tree, wood));
     float toward = max(dot(dir, L), 0.0);
     float away = max(dot(-dir, L), 0.0);
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);

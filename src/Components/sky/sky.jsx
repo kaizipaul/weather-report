@@ -5,6 +5,7 @@ import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { dayOfYear, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
+import { snowLook } from './land/snowCover';
 import {
   applyFrost, applyTint, applyTone, clearTint,
 } from './textTone';
@@ -39,6 +40,8 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
 //   ?style=film|halftone|clean   a print style (skyStyle.js), whatever is chosen
+//   ?snowdepth=0.1&snowfresh=4   snow on the ground (m) and fallen in the
+//                 last day (cm), with ?temp= for a thaw (land/snowCover.js)
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -59,6 +62,8 @@ const debug = (() => {
     temp: num('temp'),
     humidity: num('humidity'),
     dew: num('dew'),
+    snowDepth: num('snowdepth'),
+    snowFresh: num('snowfresh'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
@@ -82,6 +87,11 @@ const withDebug = (w) => {
   if (debug.temp !== null) out.temperature = debug.temp;
   if (debug.humidity !== null) out.humidity = debug.humidity;
   if (debug.dew !== null) out.dewpoint = debug.dew;
+  if (debug.snowDepth !== null) {
+    out.snowGround = {
+      depth: debug.snowDepth, fresh: debug.snowFresh ?? 0, tempC: out.temperature ?? -2,
+    };
+  }
   // (a debug temperature or humidity without a dew point: work it out)
   const airSet = debug.temp !== null || debug.humidity !== null;
   if (airSet && debug.dew === null) out.dewpoint = undefined;
@@ -363,6 +373,18 @@ const Sky = () => {
     const [green, bloom] = seasonKey.split(',').map(Number);
     skyRef.current?.setSeason({ green, bloom });
   }, [ready, seasonKey]);
+
+  // the snow lying on the land, built up from the weather of the past days
+  // (land/snowCover.js); unknown, the land takes today's snowfall alone
+  const snowGround = weather?.snowGround ?? null;
+  const snowKey = snowGround
+    ? (({ cover, trees, thaw }) => `${cover},${trees},${thaw}`)(snowLook(snowGround))
+    : '';
+  useEffect(() => {
+    if (!ready) return;
+    const [cover, trees, thaw] = snowKey ? snowKey.split(',').map(Number) : [];
+    skyRef.current?.setSnowGround(snowKey ? { cover, trees, thaw } : null);
+  }, [ready, snowKey]);
 
   // where the page's text is, for the drops on the glass to keep clear:
   // looked at twice a second (cheap: a few rectangles), sent on change

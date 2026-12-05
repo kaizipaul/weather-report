@@ -1011,6 +1011,11 @@ export default function createSky(canvas, {
       // the wind in the grass (land/grassWind.js)
       uGrassWind: { value: 0 },
       uGreen: { value: 0.4 },
+      // the snow lying on the land (land/snowCover.js): how much of it is
+      // covered, how much fresh snow is on the trees, how much it is thawing
+      uSnowCover: { value: 0 },
+      uSnowTrees: { value: 0 },
+      uThaw: { value: 0 },
       uBloom: { value: 0.2 },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
@@ -1099,6 +1104,7 @@ export default function createSky(canvas, {
   const target = { ...EMPTY_SKY };
   let themeDark = 0;
   let frame = 0;
+  let snowGround = null;
   let last = 0;
   let skyAge = Infinity;
   let clock = seed ?? Math.random() * 100;
@@ -1127,6 +1133,11 @@ export default function createSky(canvas, {
     u.uWind.value = now.wind;
     u.uRain.value = now.rain;
     u.uSnow.value = now.snow;
+    // (without the data, what today's snowfall alone would leave)
+    const lying = snowGround || { cover: now.snow * 0.95, trees: now.snow * 0.6, thaw: 0 };
+    u.uSnowCover.value = lying.cover;
+    u.uSnowTrees.value = lying.trees;
+    u.uThaw.value = lying.thaw;
     u.uGlow.value = now.glow;
     u.uHeight.value = now.height;
     u.uRising.value = now.rising;
@@ -1603,6 +1614,15 @@ export default function createSky(canvas, {
       f.uPaper.value.set(...paper);
       // (grain a little over a CSS pixel, at any screen sharpness)
       f.uFilmPx.value = 1.25 * Math.min(window.devicePixelRatio || 1, 2);
+    },
+    // the snow on the land (land/snowCover.js: snowLook): { cover, trees,
+    // thaw }, 0–1, or null for none known (today's snowfall then)
+    setSnowGround(next) {
+      snowGround = next;
+      if (!frame) {
+        apply();
+        render();
+      }
     },
     // the grass's season (land/season.js): { green, bloom }, 0–1
     setSeason({ green = 0.4, bloom = 0.2 } = {}) {

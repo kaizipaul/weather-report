@@ -756,11 +756,14 @@ export const LAND_SHADE = /* glsl */`
       vec3 rv = reflect(dir, n);
       float rl = max(dot(rv, L), 0.0);
       float gloss = pow(rl, 28.0) * 0.8 + pow(rl, 5.0) * 0.12;
-      float gOk = 1.0 - smoothstep(0.0003, 0.0025, fp);
-      vec2 gc = floor(gp * 4000.0);
-      float gh = landHash(gc.x * 12.9898 + gc.y * 78.233);
-      float tw = landHash(gc.y * 3.7 - gc.x * 9.1 + floor(uTime * 1.5));
-      float glint = step(0.986, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.993, gh)) * gOk
+      // (each glint a point of light about a pixel across, wherever it is:
+      // a crystal is far smaller than a pixel, but it is its flash that is
+      // seen. Thinning out into the shimmer with distance)
+      float gOk = 1.0 - smoothstep(0.004, 0.03, fp);
+      vec2 gc = floor(gp / max(fp * 1.3, 0.00025));
+      float gh = fract(sin(dot(gc, vec2(12.9898, 78.233))) * 43758.5453);
+      float tw = fract(sin(dot(gc + floor(uTime * 1.5), vec2(39.35, 11.13))) * 24634.63);
+      float glint = step(0.982, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.991, gh)) * gOk
                   + 0.02 * (1.0 - gOk);
       float facing = clamp(dot(n, L) + 0.35, 0.0, 1.0);
       col += E * vec3(0.9, 0.96, 1.08) * (gloss * 0.3 + glint * 2.2 * facing)

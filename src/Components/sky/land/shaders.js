@@ -763,7 +763,7 @@ export const LAND_SHADE = /* glsl */`
       vec2 gc = floor(gp / max(fp * 1.3, 0.00025));
       float gh = fract(sin(dot(gc, vec2(12.9898, 78.233))) * 43758.5453);
       float tw = fract(sin(dot(gc + floor(uTime * 1.5), vec2(39.35, 11.13))) * 24634.63);
-      float glint = step(0.982, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.991, gh)) * gOk
+      float glint = step(0.992, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.996, gh)) * gOk
                   + 0.02 * (1.0 - gOk);
       float facing = clamp(dot(n, L) + 0.35, 0.0, 1.0);
       col += E * vec3(0.9, 0.96, 1.08) * (gloss * 0.3 + glint * 2.2 * facing)

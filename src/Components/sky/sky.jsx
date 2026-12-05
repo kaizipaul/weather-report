@@ -378,12 +378,16 @@ const Sky = () => {
   // (land/snowCover.js); unknown, the land takes today's snowfall alone
   const snowGround = weather?.snowGround ?? null;
   const snowKey = snowGround
-    ? (({ cover, trees, thaw }) => `${cover},${trees},${thaw}`)(snowLook(snowGround))
+    ? (({
+      cover, trees, thaw, deep,
+    }) => `${cover},${trees},${thaw},${deep}`)(snowLook(snowGround))
     : '';
   useEffect(() => {
     if (!ready) return;
-    const [cover, trees, thaw] = snowKey ? snowKey.split(',').map(Number) : [];
-    skyRef.current?.setSnowGround(snowKey ? { cover, trees, thaw } : null);
+    const [cover, trees, thaw, deep] = snowKey ? snowKey.split(',').map(Number) : [];
+    skyRef.current?.setSnowGround(snowKey ? {
+      cover, trees, thaw, deep,
+    } : null);
   }, [ready, snowKey]);
 
   // where the page's text is, for the drops on the glass to keep clear:

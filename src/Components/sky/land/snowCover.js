@@ -39,10 +39,14 @@ export const snowStateFrom = (json) => {
 
 // how the land looks under it, 0–1: cover (a dusting at a centimetre, the
 // grass's tips showing through; white over at ten), trees (fresh snow on
-// the crowns, but none under a deep build-up), thaw (warm air: it lies in patches, the sunny slopes bare
-// first)
+// the crowns, but none under a deep build-up), thaw (warm air: it lies in
+// patches, the sunny slopes bare first), deep (drifts by the hedgerows)
 export const snowLook = (state) => {
-  if (!state) return { cover: 0, trees: 0, thaw: 0 };
+  if (!state) {
+    return {
+      cover: 0, trees: 0, thaw: 0, deep: 0,
+    };
+  }
   const cm = state.depth * 100;
   const thaw = state.tempC === null ? 0 : smooth(0, 4, state.tempC);
   const cover = cm <= 0 ? 0 : clamp01(0.15 + 0.85 * smooth(0, 10, cm) ** 0.7);
@@ -53,6 +57,9 @@ export const snowLook = (state) => {
     trees: Math.round(smooth(0, 3, state.fresh) * (1 - thaw) * Math.min(1, cover * 2)
       * (1 - smooth(20, 40, cm)) * 100) / 100,
     thaw: Math.round(thaw * 100) / 100,
+    // how deep it has built up (15–50 cm): the drifts banked against the
+    // hedgerows
+    deep: Math.round(smooth(15, 50, cm) * (1 - 0.5 * thaw) * 100) / 100,
   };
 };
 

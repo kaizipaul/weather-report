@@ -1016,6 +1016,7 @@ export default function createSky(canvas, {
       uSnowCover: { value: 0 },
       uSnowTrees: { value: 0 },
       uThaw: { value: 0 },
+      uSnowDeep: { value: 0 },
       uBloom: { value: 0.2 },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
@@ -1134,10 +1135,13 @@ export default function createSky(canvas, {
     u.uRain.value = now.rain;
     u.uSnow.value = now.snow;
     // (without the data, what today's snowfall alone would leave)
-    const lying = snowGround || { cover: now.snow * 0.95, trees: now.snow * 0.6, thaw: 0 };
+    const lying = snowGround || {
+      cover: now.snow * 0.95, trees: now.snow * 0.6, thaw: 0, deep: 0,
+    };
     u.uSnowCover.value = lying.cover;
     u.uSnowTrees.value = lying.trees;
     u.uThaw.value = lying.thaw;
+    u.uSnowDeep.value = lying.deep;
     u.uGlow.value = now.glow;
     u.uHeight.value = now.height;
     u.uRising.value = now.rising;

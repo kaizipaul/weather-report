@@ -479,3 +479,4 @@ Started from the same meadow photographs: cypresses on the crest, hedgerows, wil
 - **On the ground.** A dusting whitens it evenly with the grass showing through; drifts then fill the gullies and gentle ground; at ten centimetres it is white over, only steep crests and bare rock dark.
 - **A thaw.** Above freezing it breaks into grey, wet patches, the slopes facing the sun bare first.
 - **On the trees.** Only fresh snow (the last day's) sits on the tops of the crowns; older snow has slid off or melted. Where it has built up deep (past ~30 cm) the trees and hedgerows stay dark even after fresh snow: lines and blocks drawn across the white.
+- **Drifts.** Where it has built up deep (15–50 cm), the wind banks the snow against the hedgerows: their foot buried in a lumpy bank up to ~1.6 m high, wavy along the hedge.

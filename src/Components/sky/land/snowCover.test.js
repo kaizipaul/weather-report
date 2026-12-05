@@ -19,7 +19,9 @@ test('reads depth, the last 24 hours of snowfall and the temperature', () => {
 
 test('no data, no snow', () => {
   expect(snowStateFrom(null)).toBeNull();
-  expect(snowLook(null)).toEqual({ cover: 0, trees: 0, thaw: 0 });
+  expect(snowLook(null)).toEqual({
+    cover: 0, trees: 0, thaw: 0, deep: 0,
+  });
 });
 
 test('a dusting, then white over', () => {
@@ -44,4 +46,9 @@ test('fresh snow on the trees; a thaw takes it and breaks the cover', () => {
 test('under a deep build-up the trees and hedgerows stay dark', () => {
   expect(snowLook({ depth: 0.1, fresh: 6, tempC: -5 }).trees).toBeGreaterThan(0.9);
   expect(snowLook({ depth: 0.5, fresh: 6, tempC: -5 }).trees).toBe(0);
+});
+
+test('drifts only where it has built up deep', () => {
+  expect(snowLook({ depth: 0.08, fresh: 0, tempC: -5 }).deep).toBe(0);
+  expect(snowLook({ depth: 0.6, fresh: 0, tempC: -5 }).deep).toBe(1);
 });

@@ -118,7 +118,8 @@ export const LAND_COMMON = /* glsl */`
       // (bush by bush: lumpy, now and then a taller one)
       float hh = hedge * (0.003 + 0.003 * landNoise(x * 140.0 + float(i) * 3.0))
                * (0.7 + 0.3 * landNoise(x * 300.0));
-      if (hh > best.x) best = vec4(hh, (landNoise(x * 260.0) - 0.5) * 1.4, 0.0, landNoise(x * 37.0));
+      // (w past 10 marks a hedge)
+      if (hh > best.x) best = vec4(hh, (landNoise(x * 260.0) - 0.5) * 1.4, 0.0, 10.0 + landNoise(x * 37.0));
     }
     return best;
   }
@@ -176,7 +177,7 @@ export const LAND_SHADE = /* glsl */`
   uniform float uGreen, uBloom;
   // the snow lying on the land (land/snowCover.js): cover, fresh snow on
   // the trees, a thaw
-  uniform float uSnowCover, uSnowTrees, uThaw;
+  uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep;
   uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -576,6 +577,17 @@ export const LAND_SHADE = /* glsl */`
       float crown = uSnowTrees * (0.15 + 0.85 * smoothstep(0.35, 0.85, crownTop));
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
       // (wet and greyer in a thaw)
+      // drifts: where it has built up deep, the wind banks the snow against
+      // the hedgerows, burying their foot in a lumpy bank up to ~1.6 m
+      // high, wavy along the hedge
+      if (face && uSnowDeep > 0.001 && tr.w >= 10.0) {
+        float hx = az * Ly.x;
+        float dh = uSnowDeep * (0.0007 + 0.0009 * landNoise(hx * 90.0 + row * 3.0))
+                 * (0.75 + 0.25 * landNoise(hx * 400.0));
+        float above = (tanEl - bareTan) * Ly.x;          // km over the bare crest
+        float bank = 1.0 - smoothstep(dh * 0.8, dh, above);
+        amt = max(amt, 0.96 * bank * step(above, dh));
+      }
       vec3 snowCol = mix(vec3(0.78, 0.8, 0.84), vec3(0.6, 0.62, 0.64), uThaw * 0.6);
       alb = mix(alb, snowCol, amt);
     }

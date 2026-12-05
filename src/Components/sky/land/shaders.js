@@ -92,6 +92,13 @@ export const LAND_COMMON = /* glsl */`
     // standing out of it
     float hedge = smoothstep(0.56, 0.6, landNoise(x * 3.1 + float(i) * 5.7 + uLandSeed * 2.0))
                 * (1.0 - uHills);
+    // (broken by gaps, gates between the fields: one every 150 m or so,
+    // 6-10 m wide, now and then left out)
+    float gc = x / 0.15;
+    float gid = floor(gc);
+    float gk = landHash(gid * 3.7 + float(i) * 19.1 + uLandSeed);
+    float gate = abs(gc - gid - 0.25 - 0.5 * gk) * 0.15;
+    hedge *= gk < 0.75 ? smoothstep(0.003, 0.0045, gate) : 1.0;
     if (hedge > 0.0) {
       float hh = hedge * (0.0035 + 0.0025 * landNoise(x * 140.0 + float(i) * 3.0))
                * (0.85 + 0.15 * landNoise(x * 600.0));

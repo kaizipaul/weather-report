@@ -90,7 +90,7 @@ export const LAND_COMMON = /* glsl */`
     // hedgerows on a plain's farmland: a low, lumpy line of bushes 3-6 m
     // tall running along the rise for a few hundred metres, the trees
     // standing out of it
-    float hedge = smoothstep(0.56, 0.6, landNoise(x * 3.1 + float(i) * 5.7 + uLandSeed * 2.0))
+    float hedge = smoothstep(0.64, 0.68, landNoise(x * 4.3 + float(i) * 5.7 + uLandSeed * 2.0))
                 * (1.0 - uHills);
     // (broken by gaps, gates between the fields: one every 150 m or so,
     // 6-10 m wide, now and then left out)
@@ -115,8 +115,9 @@ export const LAND_COMMON = /* glsl */`
       }
     }
     if (hedge > 0.0) {
-      float hh = hedge * (0.0035 + 0.0025 * landNoise(x * 140.0 + float(i) * 3.0))
-               * (0.85 + 0.15 * landNoise(x * 600.0));
+      // (bush by bush: lumpy, now and then a taller one)
+      float hh = hedge * (0.003 + 0.003 * landNoise(x * 140.0 + float(i) * 3.0))
+               * (0.7 + 0.3 * landNoise(x * 300.0));
       if (hh > best.x) best = vec4(hh, (landNoise(x * 260.0) - 0.5) * 1.4, 0.0, landNoise(x * 37.0));
     }
     return best;
@@ -324,7 +325,13 @@ export const LAND_SHADE = /* glsl */`
     float down = face ? clamp((bareTan - tanEl) * Ly.x / max(topH, 0.004), 0.0, 1.0) : 1.0;
     // a tree on the skyline: this pixel is above the bare crest
     vec4 tr = face ? landTree(ri, az) : vec4(0.0);
-    float tree = face && tr.x > 0.0 && tanEl > bareTan ? 1.0 : 0.0;
+    // (blended over a pixel where the trees meet the slope below: that
+    // edge is land against land, which the skyline's smoothing never sees)
+    float tree = 0.0;
+    if (face && tr.x > 0.0) {
+      float dBare = (landBare(ri, az + pix) - landBare(ri, az - pix)) / (2.0 * pix);
+      tree = smoothstep(-0.5, 0.5, (tanEl - bareTan) / pix / sqrt(1.0 + dBare * dBare));
+    }
     // (on a face, the ground climbs away from us up to the crest: its
     // patterns must vary up the slope too, not only along it, or they run
     // in vertical stripes; at the foot it is the ground in front)
@@ -448,20 +455,21 @@ export const LAND_SHADE = /* glsl */`
     // the trees: dark foliage, cypress darker and bluer, each crown in
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
-    if (tree > 0.5) {
+    if (tree > 0.0) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
       vec3 leaf = mix(vec3(0.07, 0.10, 0.035), vec3(0.05, 0.075, 0.035), tr.z);
       leaf *= 0.8 + 0.4 * fract(tr.w * 7.3);
       float leafPx = Ly.x * pix * 900.0;
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
       leaf *= 1.0 + (clump - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 1.5, leafPx));
-      alb = leaf * mix(0.75, 1.0, tv);
+      alb = mix(alb, leaf * mix(0.75, 1.0, tv), tree);
       float side = tr.y;
       float lean = mix(tv - 0.45, 0.25, tr.z);
-      n = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
-      gully = 0.0;
-      rock = 0.0;
-      dry = 0.0;
+      vec3 tn = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
+      n = normalize(mix(n, tn, tree));
+      gully *= 1.0 - tree;
+      rock *= 1.0 - tree;
+      dry *= 1.0 - tree;
     }
     // woods down the hills' faces: they follow the water, so they gather
     // in the gullies and on the lower slopes and thin out on the dry ground

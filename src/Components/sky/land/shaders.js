@@ -372,7 +372,9 @@ export const LAND_SHADE = /* glsl */`
       // benches and shoulders across the slope, so the folds don't run
       // down it in even stripes
       float bench = noise(vec2(u * 0.45 + row * 3.0, down * 5.0));
-      rise *= 0.7 + 0.6 * bench;
+      // (deep snow drifts the benches in: on white they read as
+      // contour lines round the hill)
+      rise *= mix(0.7 + 0.6 * bench, 1.0, 0.8 * max(uSnowDeep, uSnowMost) * uSnowCover);
       n = normalize(up - across * lat - flatDir * rise);
       gully = smoothstep(0.55, 0.25, s0) * smoothstep(0.05, 0.3, down);
       // the foot of a hill runs out into the open ground in front of it,
@@ -560,7 +562,7 @@ export const LAND_SHADE = /* glsl */`
         // (under fresh snow the crowns' own pattern is lost in it: white
         // on the boughs against dark gaps would draw every crown as a
         // cobble)
-        float sharp = (1.0 - smoothstep(0.3, 1.0, fp / cs0)) * (1.0 - 0.85 * uSnowTrees);
+        float sharp = (1.0 - smoothstep(0.3, 1.0, fp / cs0)) * (1.0 - 0.85 * max(uSnowTrees, uSnowMost));
         woodGap = smoothstep(0.7, 1.0, d);
         woodSharp = sharp;
         vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.85 + 0.3 * tone);

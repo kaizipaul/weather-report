@@ -594,6 +594,14 @@ export const LAND_SHADE = /* glsl */`
     rock *= uHills;
     vec3 stone = mix(vec3(0.17, 0.155, 0.14), vec3(0.24, 0.22, 0.2), gully);
     alb = mix(alb, stone, rock);
+    // (a Mediterranean hillside: pale limestone breaking through the thin
+    // soil on the upper slopes and crests, garrigue between)
+    if (face && uMed > 0.01) {
+      float lime = smoothstep(0.55, 0.8, noise(gp * 7.0 + 4.4) * 0.65 + noise(gp * 30.0) * 0.35)
+                 * (1.0 - smoothstep(0.2, 0.7, down)) * uMed * uHills;
+      alb = mix(alb, vec3(0.3, 0.28, 0.24), lime * 0.8);
+      rock = max(rock, lime * 0.6);
+    }
     // the trees: dark foliage, cypress darker and bluer, each crown in
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
@@ -728,7 +736,7 @@ export const LAND_SHADE = /* glsl */`
         place = max(fringe * mix(0.55, 1.0, clump), heath * 0.95 * clump) * (1.0 - 0.6 * rock) * onHill;
         // (a Mediterranean hillside is maquis: dense evergreen scrub over
         // most of it; the savanna's, thorn bushes scattered thin)
-        place = mix(place, max(place, smoothstep(0.3, 0.6, noise(gp * 4.0 + 8.0)) * 0.9), uMed * (1.0 - rock));
+        place = mix(place, max(place, smoothstep(0.42, 0.68, noise(gp * 4.0 + 8.0)) * 0.9), uMed * (1.0 - rock));
         place = mix(place, smoothstep(0.35, 0.7, noise(gp * 6.0 + 1.0)) * 0.45, uSavanna);
       } else if (!face || uHills < 0.5) {
         // (the plots' own grid: a margin where two meet, broken by gates

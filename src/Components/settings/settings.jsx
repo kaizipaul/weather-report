@@ -46,6 +46,10 @@ const TINTS = [
   { value: 'glass', label: 'Glass' },
   { value: 'theme', label: 'Follow theme' },
 ];
+const ENGINES = [
+  { value: 'sky', label: 'Sky' },
+  { value: 'browser', label: 'Browser' },
+];
 
 const GLASS_ROWS = [
   { key: 'glassBend', title: 'Bend', detail: 'How hard the edges bend the sky. Off is easiest on slow computers.' },
@@ -126,6 +130,7 @@ const GlassSettings = () => {
     glassZoom: useSetting(settings.glassZoom),
   };
   const tint = useSetting(settings.glassTint);
+  const engine = useSetting(settings.glassEngine);
   const preset = GLASS_PRESETS.find((p) => (
     Object.entries(p.values).every(([key, v]) => values[key] === v)
   ));
@@ -162,6 +167,16 @@ const GlassSettings = () => {
         value={tint}
         options={TINTS}
         onChange={(next) => settings.glassTint.set(next)}
+      />
+      <Choice
+        id="glass-engine"
+        title="Drawn by"
+        detail={engine === 'sky'
+          ? 'Sky: bent in the same pass that paints the sky. Smoothest.'
+          : 'Browser: backdrop filters. Can stutter on some graphics chips.'}
+        value={engine}
+        options={ENGINES}
+        onChange={(next) => settings.glassEngine.set(next)}
       />
     </ul>
   );

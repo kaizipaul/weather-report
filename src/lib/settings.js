@@ -35,6 +35,9 @@ const settings = {
   glassZoom: pref('glass-zoom', LEVELS, 'medium'),
   // clear grey glass in either theme, or white on light and smoke on dark
   glassTint: pref('glass-tint', ['glass', 'theme'], 'glass'),
+  // who draws the bent glass: the sky's own WebGL pass (smooth on GPUs
+  // that stutter under backdrop filters), or the browser through glisse
+  glassEngine: pref('glass-engine', ['sky', 'browser'], 'sky'),
 };
 
 // One tap sets the four lens settings; tint is a matter of taste, not speed

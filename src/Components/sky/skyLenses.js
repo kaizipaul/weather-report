@@ -1,0 +1,227 @@
+import {
+  FramebufferTexture, LinearFilter, Mesh, NoBlending, NormalBlending, OrthographicCamera,
+  PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget,
+} from 'three';
+
+// The sky's glass lenses (see lenses.js for why they are drawn here).
+// Once a frame is finished (sky, rain, the drops on the window) it is
+// copied to a texture in one GPU blit, and a small, blurred copy is made
+// of that for frost. Each panel then gets one quad over its box, which
+// samples the copy: magnified a little toward its centre (zoom), bent
+// outward near its rounded edge so the world beyond the rim is pulled in
+// (bend), the three colours bent by slightly different amounts at the rim
+// (dispersion), softened (frost), and lit by a hairline rim, brighter
+// along the top left. No copy of the page per panel and no SVG filter.
+
+// how each setting's levels read, in CSS pixels or plain factors
+const LEVEL = {
+  bend: {
+    off: 0, min: 0.35, medium: 0.6, max: 0.9,
+  },
+  zoom: {
+    off: 1, min: 1.02, medium: 1.05, max: 1.1,
+  },
+  dispersion: {
+    off: 0, min: 1, medium: 2, max: 3.5,
+  },
+  frost: {
+    off: 0, min: 0.3, medium: 0.65, max: 1,
+  },
+};
+// the width of the curved rim, CSS pixels
+const BEVEL = 26;
+// the frost copy's size, as a share of the screen's
+const SOFT_SCALE = 0.25;
+
+const VERTEX = /* glsl */`
+  uniform vec4 uRect;  // x, y (from the bottom), w, h in buffer pixels
+  uniform vec2 uRes;
+  void main() {
+    vec2 px = uRect.xy + (position.xy * 0.5 + 0.5) * uRect.zw;
+    gl_Position = vec4(px / uRes * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
+
+const LENS_FRAGMENT = /* glsl */`
+  precision highp float;
+  uniform sampler2D tFrame, tSoft;
+  uniform vec4 uRect;
+  uniform vec2 uRes;
+  uniform float uRadius, uBevel, uBend, uZoom, uDisp, uFrost, uDpr;
+
+  vec3 look(vec2 px) {
+    vec2 uv = clamp(px / uRes, vec2(0.0), vec2(1.0));
+    vec3 sharp = texture2D(tFrame, uv).rgb;
+    vec3 soft = texture2D(tSoft, uv).rgb;
+    return mix(sharp, soft, uFrost);
+  }
+
+  void main() {
+    vec2 p = gl_FragCoord.xy;
+    vec2 hb = uRect.zw * 0.5;
+    vec2 c = uRect.xy + hb;
+    vec2 s = sign(p - c);
+    // the rounded box: signed distance (negative inside) and its normal
+    vec2 q = abs(p - c) - (hb - uRadius);
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
+    vec2 n = (q.x > 0.0 || q.y > 0.0)
+      ? normalize(max(q, 0.0)) * s
+      : (q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y));
+    float depth = max(0.0, -sd);
+    float bevel = min(uBevel, min(hb.x, hb.y));
+    // 1 at the rim, easing to 0 a bevel's width in
+    float rim = clamp(1.0 - depth / bevel, 0.0, 1.0);
+    float curve = rim * rim;
+
+    // zoom toward the centre, then pull in the world beyond the rim
+    vec2 at = c + (p - c) / uZoom + n * curve * bevel * uBend;
+    vec2 split = n * curve * uDisp;
+    vec3 col = vec3(
+      look(at + split).r,
+      look(at).g,
+      look(at - split).b
+    );
+
+    // glass lifts the colour a little (as glisse's saturate(1.5) does)
+    col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.5);
+
+    // a hairline of light round the rim, brighter where it faces the top left
+    float line = smoothstep(1.4 * uDpr, 0.0, depth);
+    float facing = 0.5 + 0.5 * dot(n, normalize(vec2(-0.6, 0.8)));
+    col += line * mix(0.04, 0.16, facing);
+
+    // antialiased edge
+    float cover = clamp(0.5 - sd, 0.0, 1.0);
+    gl_FragColor = vec4(col, cover);
+  }
+`;
+
+const BLUR_VERTEX = /* glsl */`
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+const BLUR_FRAGMENT = /* glsl */`
+  precision highp float;
+  uniform sampler2D tFrame;
+  uniform vec2 uTexel;
+  varying vec2 vUv;
+  void main() {
+    vec3 c = vec3(0.0);
+    float w = 0.0;
+    for (int y = -2; y <= 2; y++)
+    for (int x = -2; x <= 2; x++) {
+      float k = exp(-float(x * x + y * y) / 4.0);
+      c += texture2D(tFrame, vUv + vec2(x, y) * uTexel).rgb * k;
+      w += k;
+    }
+    gl_FragColor = vec4(c / w, 1.0);
+  }
+`;
+
+export default function createSkyLenses(renderer) {
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const size = new Vector2();
+  let frame = null;
+  const soft = new WebGLRenderTarget(1, 1, {
+    minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
+  });
+
+  const lens = new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: LENS_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    blending: NormalBlending,
+    uniforms: {
+      tFrame: { value: null },
+      tSoft: { value: soft.texture },
+      uRect: { value: new Vector4() },
+      uRes: { value: new Vector2(1, 1) },
+      uRadius: { value: 0 },
+      uBevel: { value: BEVEL },
+      uBend: { value: 0 },
+      uZoom: { value: 1 },
+      uDisp: { value: 0 },
+      uFrost: { value: 0 },
+      uDpr: { value: 1 },
+    },
+  });
+  const lensScene = new Scene();
+  const quad = new Mesh(new PlaneGeometry(2, 2), lens);
+  quad.frustumCulled = false;
+  lensScene.add(quad);
+
+  const blur = new ShaderMaterial({
+    vertexShader: BLUR_VERTEX,
+    fragmentShader: BLUR_FRAGMENT,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: { tFrame: { value: null }, uTexel: { value: new Vector2() } },
+  });
+  const blurScene = new Scene();
+  const blurQuad = new Mesh(new PlaneGeometry(2, 2), blur);
+  blurQuad.frustumCulled = false;
+  blurScene.add(blurQuad);
+
+  const fit = () => {
+    renderer.getDrawingBufferSize(size);
+    const w = Math.max(1, Math.floor(size.x));
+    const h = Math.max(1, Math.floor(size.y));
+    if (frame && frame.image.width === w && frame.image.height === h) return;
+    frame?.dispose();
+    frame = new FramebufferTexture(w, h);
+    frame.minFilter = LinearFilter;
+    frame.magFilter = LinearFilter;
+    const sw = Math.max(1, Math.round(w * SOFT_SCALE));
+    const sh = Math.max(1, Math.round(h * SOFT_SCALE));
+    soft.setSize(sw, sh);
+    lens.uniforms.tFrame.value = frame;
+    lens.uniforms.uRes.value.set(w, h);
+    blur.uniforms.tFrame.value = frame;
+    blur.uniforms.uTexel.value.set(1 / sw, 1 / sh);
+  };
+
+  return {
+    // `list` from readLenses (CSS pixels from the canvas's top left),
+    // `look` the levels, `cssHeight` the canvas's height in CSS pixels.
+    // Draws over what is on screen now.
+    draw(list, look, cssHeight) {
+      if (!list.length) return;
+      fit();
+      const dpr = renderer.getPixelRatio();
+      const u = lens.uniforms;
+      u.uBend.value = LEVEL.bend[look.bend] ?? LEVEL.bend.medium;
+      u.uZoom.value = LEVEL.zoom[look.zoom] ?? LEVEL.zoom.medium;
+      u.uDisp.value = (LEVEL.dispersion[look.dispersion] ?? LEVEL.dispersion.medium) * dpr;
+      u.uFrost.value = LEVEL.frost[look.frost] ?? LEVEL.frost.min;
+      u.uBevel.value = BEVEL * dpr;
+      u.uDpr.value = dpr;
+
+      renderer.setRenderTarget(null);
+      renderer.copyFramebufferToTexture(frame);
+      if (u.uFrost.value > 0) {
+        renderer.setRenderTarget(soft);
+        renderer.render(blurScene, camera);
+        renderer.setRenderTarget(null);
+      }
+      list.forEach(({
+        x, y, w, h, r,
+      }) => {
+        u.uRect.value.set(x * dpr, (cssHeight - y - h) * dpr, w * dpr, h * dpr);
+        u.uRadius.value = r * dpr;
+        renderer.render(lensScene, camera);
+      });
+    },
+    dispose() {
+      frame?.dispose();
+      soft.dispose();
+      lens.dispose();
+      blur.dispose();
+      quad.geometry.dispose();
+      blurQuad.geometry.dispose();
+    },
+  };
+}

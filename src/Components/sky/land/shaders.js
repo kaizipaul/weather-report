@@ -664,8 +664,8 @@ export const LAND_SHADE = /* glsl */`
         // (not on the hills' faces: seen end-on there, the ridges would
         // draw contour lines round the hill)
         float nearS = (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0);
-        vec2 slope = dg * 0.08 * (1.0 - 0.5 * smoothstep(0.02, 0.1, fp))
-                   + rg * 0.0005 * nearS * (0.4 + 0.6 * uSnowMost);
+        vec2 slope = dg * 0.25 * (1.0 - 0.5 * smoothstep(0.02, 0.1, fp))
+                   + rg * 0.0012 * nearS * (0.4 + 0.6 * uSnowMost);
         vec3 sn = normalize(n - vec3(slope.x, 0.0, slope.y) * deepS);
         n = normalize(mix(n, sn, face ? 0.5 : 1.0));
         // (old wind-packed snow is the whitest thing in the land)

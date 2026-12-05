@@ -100,12 +100,13 @@ export const LAND_COMMON = /* glsl */`
       // a spruce narrow, a flat-top broad)
       float r = kind == 1.0 ? mix(0.0022, 0.003, h3)
               : kind == 2.0 ? mix(0.0022, 0.0032, h3)          // (black spruce: a pencil)
-              : kind == 3.0 ? mix(0.009, 0.016, h2)
+              // (an acacia the size of those out on the grass)
+              : kind == 3.0 ? mix(0.009, 0.016, h2) * mix(1.0, 0.45, uSavanna)
               : kind == 4.0 ? mix(0.011, 0.015, h2)
               : mix(0.008, 0.014, h2);
       float tall = (kind == 1.0 ? mix(0.014, 0.024, h2)
                   : kind == 2.0 ? mix(0.016, 0.026, h2)
-                  : kind == 3.0 ? mix(0.008, 0.013, h3)
+                  : kind == 3.0 ? mix(0.008, 0.013, h3) * mix(1.0, 0.5, uSavanna)
                   : kind == 4.0 ? mix(0.016, 0.022, h3)
                   : mix(0.008, 0.016, h3 * h3)) * mix(1.0, 0.55, uHills);
       float u = (x - cx) / r;
@@ -496,6 +497,8 @@ export const LAND_SHADE = /* glsl */`
     // (the climate's own wetness: a dry land's grass thinner and paler all
     // year, a wet land's lusher)
     dry = clamp(dry + (0.5 - uWet) * 0.55, 0.0, 1.0);
+    // (the savanna's low rises as golden as the plain round them)
+    if (face) dry = mix(dry, max(dry, 0.8 - 0.3 * gully), uSavanna * (1.0 - uHills));
     gold = mix(gold, vec3(0.31, 0.2, 0.07), (1.0 - max(uMed, uSavanna)) * 0.6);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);
@@ -653,7 +656,7 @@ export const LAND_SHADE = /* glsl */`
         // (an umbrella thorn: its canopy a thin, flat layer, thinnest at
         // its drooping rim; under it a short trunk forking into a fan of
         // three or four thin branches, the sky between them)
-        float under = 0.6 + 0.28 * tr.y * tr.y;          // the canopy's underside
+        float under = 0.72 - 0.1 * tr.y * tr.y + 0.06;   // the canopy's underside
         float fan = 9.0;
         float bh = clamp((tv - 0.18) / max(under - 0.18, 0.05), 0.0, 1.0);
         for (int b = 0; b < 4; b++) {
@@ -665,6 +668,10 @@ export const LAND_SHADE = /* glsl */`
         float canopy = smoothstep(under - 0.03, under + 0.03, tv);
         seeThru = tree * (1.0 - max(canopy, limb));
         alb = mix(alb, vec3(0.05, 0.04, 0.035), tree * limb * (1.0 - canopy));
+        // (the canopy as the acacias' out on the grass: dark below, olive
+        // on top where the sun is on it)
+        vec3 cc = mix(vec3(0.03, 0.034, 0.018), vec3(0.075, 0.08, 0.035), smoothstep(under, 1.0, tv));
+        alb = mix(alb, cc, tree * canopy * uSavanna);
       }
       // (what shows between the limbs: land, if any lies behind, the plain
       // running on to the horizon or a row of hills; drawn as the ground at
@@ -685,6 +692,9 @@ export const LAND_SHADE = /* glsl */`
       float side = tr.y;
       float lean = mix(tv - 0.45, 0.25, spire);
       vec3 tn = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
+      // (an acacia's flat canopy faces the sky, as the ground does: lit
+      // as those out on the grass are)
+      if (tr.z > 2.5 && tr.z < 3.5) tn = normalize(mix(tn, up, 0.8 * uSavanna));
       n = normalize(mix(n, tn, tree));
       gully *= 1.0 - tree;
       rock *= 1.0 - tree;
@@ -925,13 +935,15 @@ export const LAND_SHADE = /* glsl */`
       float row0 = floor(yq);
       float fpw = fp * max(-dir.y, 0.002) / level;       // km across a pixel
       // (loose over the plain, thick along the watercourses)
-      float creek = smoothstep(0.56, 0.76, noise(vec2(dot(gp, fw) * 3.0, dot(gp, vec2(-fw.y, fw.x)) * 0.4) + 6.6));
-      float dens = (0.14 + 0.8 * creek) * uSavanna;
+      float creek = smoothstep(0.52, 0.7, noise(vec2(dot(gp, fw) * 2.2, dot(gp, vec2(-fw.y, fw.x)) * 0.35) + 6.6));
+      // (in loose groups with open grass between, not evenly spread)
+      float grp = smoothstep(0.35, 0.75, noise(gp * 9.0 + 2.2));
+      float dens = (0.04 + 0.3 * grp + 0.9 * creek) * uSavanna;
       // (the grass greener along them, the water nearer)
-      alb = mix(alb, vec3(0.1, 0.11, 0.045), creek * 0.4 * uSavanna * (1.0 - uSnowCover));
+      alb = mix(alb, vec3(0.08, 0.095, 0.04), creek * 0.55 * uSavanna * (1.0 - uSnowCover));
       float cover = 0.0;
       vec3 tcol = vec3(0.0);
-      for (int ky = -1; ky <= 1; ky++) {
+      for (int ky = -2; ky <= 1; ky++) {
         float rowi = row0 + float(ky);
         float rr = exp((rowi + 0.5) / sr);
         float xq = phi * rr / cs;
@@ -942,8 +954,8 @@ export const LAND_SHADE = /* glsl */`
           if (hp > dens) continue;
           vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
-          float sz = 0.85 + 0.65 * landHash(id.x * 9.1 + id.y * 4.3);
-          vec2 q = vec2(xq, yq) - id - jit * vec2(0.6, 0.6);
+          float sz = 0.6 + 1.0 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
+          vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.9, 0.8);
           float Ht = 0.85 * sz;
           float h = (q.y + 0.4) / Ht;
           if (h < 0.0 || h > 1.05) continue;

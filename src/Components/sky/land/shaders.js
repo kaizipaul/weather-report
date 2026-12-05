@@ -471,6 +471,11 @@ export const LAND_SHADE = /* glsl */`
     // (the season: lush in a green one, the gold spreading over all but
     // the wettest hollows in a dry one)
     dry = clamp(dry * mix(1.8, 0.4, uGreen) + mix(0.45, -0.15, uGreen), 0.0, 1.0);
+    // (a continental autumn: gold, ochre rather than sand, with olive left
+    // in the hollows; a Mediterranean summer or a savanna dry season goes
+    // all the way to straw)
+    dry = min(dry, mix(0.82, 1.0, max(uMed, uSavanna)) - 0.2 * gully);
+    gold = mix(gold, vec3(0.31, 0.2, 0.07), (1.0 - max(uMed, uSavanna)) * 0.6);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
@@ -705,31 +710,58 @@ export const LAND_SHADE = /* glsl */`
         float cs = face ? 0.0028 : 0.007;
         // (on open ground the bushes are seen side-on: a bush shows about
         // as tall as it is wide, while the ground it stands on is squashed
-        // to a sliver. So lay them out across and along the view, the
-        // along-the-view axis shrunk as the ground flattens out, and each
-        // reads upright, not as a brick on the ground)
+        // to a sliver. So they are laid out in rings round the eye, each
+        // ring as deep as a bush there shows tall (deeper the further off),
+        // and across each ring a bush's width apart: every bush reads
+        // upright, not as a brick on the ground. The camera never moves, so
+        // the rings stay put; their seam is behind us)
         float sinT = max(-dir.y, 0.002) / level;
-        float k = face ? 1.0 : clamp(sinT * 1.6, 0.02, 1.0);
-        vec2 gv = face ? gp : vec2(dot(gp, across.xz), dot(gp, flatDir.xz) * k);
-        vec2 cq = gv / cs;
-        vec2 id0 = floor(cq);
         float d = 9.0;
         vec2 fc = vec2(0.0);
         float tone = 0.5;
-        for (int k = 0; k < 9; k++) {
-          vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
-          // (a bush only where the scrub reaches: patchy at its edges)
-          // (on open ground, even at the heart of a patch, bushes with
-          // grass between them, not a mat)
-          if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * (face ? 1.15 : 0.42)) continue;
-          vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
-          float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
-          vec2 o = (cq - id - jit) / rad;
-          float dd = length(o);
-          if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 2.3 + id.y * 9.1 + 0.6); }
+        if (face) {
+          vec2 cq = gp / cs;
+          vec2 id0 = floor(cq);
+          for (int k = 0; k < 9; k++) {
+            vec2 id = id0 + vec2(float(k - (k / 3) * 3) - 1.0, float(k / 3) - 1.0);
+            // (a bush only where the scrub reaches: patchy at its edges)
+            if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * 1.15) continue;
+            vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
+            float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
+            vec2 o = (cq - id - jit) / rad;
+            float dd = length(o);
+            if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 2.3 + id.y * 9.1 + 0.6); }
+          }
+        } else {
+          vec2 fw = normalize(uCamFwd.xz + 1e-6);
+          float r = max(length(gp), 0.01);
+          float phi = atan(dot(gp, vec2(-fw.y, fw.x)), dot(gp, fw));
+          // (rings per unit of log distance: a ring at r is r * 0.6 cs / eye
+          // deep, which the eye sees about 0.6 of a spacing tall)
+          float sr = EYE_KM / (cs * 0.6);
+          float yq = log(r) * sr;
+          float row0 = floor(yq);
+          for (int ky = -1; ky <= 1; ky++) {
+            float rowi = row0 + float(ky);
+            float rr = exp((rowi + 0.5) / sr);
+            float xq = phi * rr / cs;
+            float col0 = floor(xq);
+            for (int kx = -1; kx <= 1; kx++) {
+              vec2 id = vec2(col0 + float(kx), rowi);
+              // (even at the heart of a patch, bushes with grass between)
+              if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * 0.42) continue;
+              vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
+              float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
+              vec2 o = (vec2(xq, yq) - id - jit) / rad;
+              float dd = length(o);
+              if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 2.3 + id.y * 9.1 + 0.6); }
+            }
+          }
         }
         // (its outline ragged: a bush is twigs, not a disc)
-        float rag = noise(gp * 2200.0 + tone * 50.0);
+        // (in the bush's own frame, so it holds its shape however the
+        // ground is squashed)
+        float rag = noise(fc * 2.5 + tone * 50.0);
         float dome = smoothstep(1.0, 0.72, d + (rag - 0.5) * 0.35);
         // (close by each bush; where a pixel spans several, their share)
         // (a bush stands up off the ground: seen across flat ground it

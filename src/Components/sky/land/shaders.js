@@ -611,7 +611,7 @@ export const LAND_SHADE = /* glsl */`
         // (and the forest floor: deep snow lies white between the trunks,
         // in the gaps close by, a share of the canopy's tone far off. The
         // crowns stay dark, but a wooded hill still reads as snowbound)
-        float floorSnow = mix(0.6, woodGap * 0.95, woodSharp)
+        float floorSnow = mix(0.6, 0.4 + 0.45 * woodGap, woodSharp)
                         * smoothstep(0.3, 0.8, uSnowCover) * (0.5 + 0.5 * max(uSnowDeep, uSnowMost));
         crown = max(crown, floorSnow);
       }
@@ -642,9 +642,35 @@ export const LAND_SHADE = /* glsl */`
       float mott = noise(gp * 22.0 + 7.7);
       // (the most packed: carved by the wind into ridges, sastrugi)
       snowCol *= 0.9 + 0.08 * (1.0 + 2.0 * uSnowMost) * (ripple - 0.5 * uSnowMost)
-                 * (1.0 - smoothstep(0.002, 0.012, fp)) + 0.07 * mott;
+                 * (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0) + 0.07 * mott;
       alb = mix(alb, snowCol, amt);
       snowAmt = amt;
+      // relief: snow is white, so it is drawn by its light and shade, not
+      // its colour. Under a low winter sun every drift and wind-ridge has
+      // a bright side and a blue one: the broad drifts (tens of metres)
+      // everywhere snow lies deep, the sastrugi close by. Tilting the
+      // surface, not painting it, so the shade follows the sun
+      float deepS = max(uSnowDeep, uSnowMost) * amt * (1.0 - onTree);
+      if (deepS > 0.001) {
+        vec2 e = vec2(0.0006, 0.0);
+        vec2 dg = vec2(noise(gp * 26.0 + e.xy * 26.0) - noise(gp * 26.0 - e.xy * 26.0),
+                       noise(gp * 26.0 + e.yx * 26.0) - noise(gp * 26.0 - e.yx * 26.0)) / (2.0 * e.x * 26.0);
+        vec2 sa = vec2(0.8, 0.6), sb = vec2(-0.6, 0.8);
+        vec2 sq = vec2(dot(gp, sa) * 160.0, dot(gp, sb) * 35.0);
+        float h = 0.0015;
+        float sx = (noise(sq + vec2(h * 160.0, 0.0)) - noise(sq - vec2(h * 160.0, 0.0))) / (2.0 * h);
+        float sy = (noise(sq + vec2(0.0, h * 35.0)) - noise(sq - vec2(0.0, h * 35.0))) / (2.0 * h);
+        vec2 rg = sa * sx + sb * sy;
+        // (not on the hills' faces: seen end-on there, the ridges would
+        // draw contour lines round the hill)
+        float nearS = (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0);
+        vec2 slope = dg * 0.08 * (1.0 - 0.5 * smoothstep(0.02, 0.1, fp))
+                   + rg * 0.0005 * nearS * (0.4 + 0.6 * uSnowMost);
+        vec3 sn = normalize(n - vec3(slope.x, 0.0, slope.y) * deepS);
+        n = normalize(mix(n, sn, face ? 0.5 : 1.0));
+        // (old wind-packed snow is the whitest thing in the land)
+        alb = mix(alb, alb * 1.08, deepS * (1.0 - uThaw));
+      }
       // cornices: on the hills' crests the wind builds a lip of snow out
       // over the lee side; under it, a thin band of shadow. Along most of
       // the crests, a few metres deep

@@ -315,7 +315,7 @@ const FullScreen = ({
             <Reading weather={weather} feels={details?.heatindex} compact />
             {details && (
               <div className="fs-tiles">
-                <Glass variant="regular" className="fs-tile">
+                <Glass className="fs-tile">
                   <WindSpeedCard
                     speed={details.wind}
                     gusts={details.gusts}
@@ -323,7 +323,7 @@ const FullScreen = ({
                     direction={details.wind_dir}
                   />
                 </Glass>
-                <Glass variant="regular" className="fs-tile">
+                <Glass className="fs-tile">
                   <SunCard
                     sunrise={details.sunrise}
                     sunset={details.sunset}
@@ -331,7 +331,7 @@ const FullScreen = ({
                     sunUp={details.is_sun_up === 1}
                   />
                 </Glass>
-                <Glass variant="regular" className="fs-tile">
+                <Glass className="fs-tile">
                   <HumidityCard
                     humidity={details.humidity}
                     temperature={details.temperature}
@@ -339,14 +339,14 @@ const FullScreen = ({
                   />
                 </Glass>
                 {Number.isFinite(details.uv) && (
-                  <Glass variant="regular" className="fs-tile">
+                  <Glass className="fs-tile">
                     <UvCard uv={details.uv} peak={details.uvPeak} />
                   </Glass>
                 )}
               </div>
             )}
             {details && (
-              <Glass variant="regular" className="fs-glass fs-band" role="region" aria-label="Forecast">
+              <Glass className="fs-glass fs-band" role="region" aria-label="Forecast">
                 <div>
                   <h2 className="fs-label">Next 12 hours</h2>
                   <HourColumns hours={(details.hourly || []).slice(0, 12)} />

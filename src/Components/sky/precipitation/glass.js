@@ -238,7 +238,9 @@ const FRAGMENT = /* glsl */`
   // y: the frost round them (a soft halo along the spine and the barbed
   // fuzz either side; what the mist gathers into), z: how far along the
   // feather (0 its root, 1 its tip) at the crispest hit.
-  vec3 feathers(vec2 p, float cell, float seed) {
+  // (reach: how far in the frost has grown, reference units; a feather
+  // grows out from its root as the frost passes it, to its full length)
+  vec3 feathers(vec2 p, float cell, float seed, float reach) {
     vec2 g = p / cell;
     vec2 id = floor(g);
     vec3 best = vec3(0.0, 0.0, 1.0);
@@ -257,7 +259,12 @@ const FRAGMENT = /* glsl */`
       float len = cell * mix(0.7, 1.7, h.x * h.x);
       float t = along / len;
       if (t < -0.08 || t > 1.1) continue;
-      float inSpan = smoothstep(-0.08, 0.02, t) * under(0.95, 1.1, t);
+      // grown as far as the frost has passed its root (each at its own
+      // rate), the tip tapering off where it is growing
+      float grownTo = (reach * (1.0 + 0.35 * h.y) - frame(uvc).z * uScale) / len;
+      if (grownTo <= 0.0) continue;
+      float inSpan = smoothstep(-0.08, 0.02, t) * under(0.95, 1.1, t)
+                   * under(grownTo - 0.12, grownTo, t);
       float ab = abs(across);
       // (thick at the root, tapering to a hair at the tip, and fainter)
       float sw = w * mix(0.8 + cell * 14.0, 0.6, clamp(t, 0.0, 1.0));
@@ -302,12 +309,17 @@ const FRAGMENT = /* glsl */`
     float toSun = length((uv - uSunUv) * vec2(uAspect, 1.0));
     float reach = mix(0.03, 0.42, uFrost) * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
     reach = max(reach, 1e-3);
-    float rough = (noise(p * 2.2) - 0.5) * 0.8 + (noise(p * 9.0) - 0.5) * 0.25;
+    // (its edge ragged at its own scale: a thin first rim breaks into
+    // patches along the frame, not a smooth line; a deep frost in broad
+    // lobes)
+    float fq = clamp(0.9 / (reach * uScale), 2.2, 30.0);
+    float rough = (noise(p * fq) - 0.5) * 0.9 + (noise(p * fq * 4.1) - 0.5) * 0.3;
     float front0 = (e - reach) / reach + rough;     // in reaches: < 0 inside
     if (front0 > 0.9) return vec3(0.0);
-    vec3 big = feathers(p, 0.11, 3.0);
-    vec3 small = feathers(p + 0.37, 0.045, 17.0);
-    vec3 tiny = feathers(p + 0.71, 0.02, 29.0);
+    float rr = reach * uScale * (1.0 + rough * 0.5);
+    vec3 big = feathers(p, 0.11, 3.0, rr);
+    vec3 small = feathers(p + 0.37, 0.045, 17.0, rr);
+    vec3 tiny = feathers(p + 0.71, 0.02, 29.0, rr);
     // (the frost's own field: the feathers' halos, big ones dominant)
     float halo = clamp(max(big.y, small.y * 0.8) + tiny.y * 0.25, 0.0, 1.0);
     // the edge, pushed out along the feathers: the glaze ends in them

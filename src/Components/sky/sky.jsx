@@ -9,7 +9,7 @@ import {
 } from './textTone';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
-import glassFrost from './glassFrost';
+import glassFrost, { frostPace } from './glassFrost';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
 import { autoTier, useAutoTier } from './quality';
 import { useSkyScrub } from './skyScrub';
@@ -293,18 +293,21 @@ const Sky = () => {
   }, [ready, fogKey]);
 
   // frost on the glass, from the cold, the damp, and a clear, still sky
-  const frost = glassFrost({
+  // (and how fast it creeps in: faster the colder and damper)
+  const air = {
     tempC: weather?.temperature,
     humidity: weather?.humidity,
     dewC: weather?.dewpoint,
     windKph: weather?.wind,
     cover: code === undefined ? 0.5 : skyFor(code, isDay).cover,
     isDay,
-  });
-  const frostKey = frost === null ? '' : frost.toFixed(2);
+  };
+  const frost = glassFrost(air);
+  const frostKey = frost === null ? '' : `${frost.toFixed(2)},${frostPace(air)}`;
   useEffect(() => {
     if (!ready) return;
-    skyRef.current?.setGlassFrost(frostKey === '' ? 0 : Number(frostKey));
+    const [amount, pace] = frostKey === '' ? [0, 30] : frostKey.split(',').map(Number);
+    skyRef.current?.setGlassFrost(amount, pace);
   }, [ready, frostKey]);
 
   // the weather on the page's glass: the sheen on the wind, condensation

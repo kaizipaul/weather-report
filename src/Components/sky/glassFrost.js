@@ -48,4 +48,25 @@ const glassFrost = ({
   return Math.round(Math.min(1, freeze * (0.3 + 0.7 * humid) + deep * 0.6) * 100) / 100;
 };
 
+// How fast it grows (seconds to grow about two thirds of the way): ice
+// grows faster the further the glass is below freezing and the more
+// moisture there is to feed it. A damp hard frost creeps in over a
+// quarter of a minute; a dry or marginal one takes a minute and more.
+export const frostPace = ({
+  tempC, humidity, dewC, windKph, cover, isDay,
+} = {}) => {
+  if (!Number.isFinite(tempC)) return 30;
+  let dew = dewC;
+  if (!Number.isFinite(dew)) {
+    dew = Number.isFinite(humidity) ? dewPoint(tempC, humidity) : tempC - 5;
+  }
+  const glass = glassTemp({
+    tempC, windKph, cover, isDay,
+  });
+  const below = Math.min(1, Math.max(0, -glass / 8));
+  const humid = smooth(8, 1, Math.max(0, tempC - dew));
+  const drive = below * (0.35 + 0.65 * humid);
+  return Math.round(75 - 63 * drive);
+};
+
 export default glassFrost;

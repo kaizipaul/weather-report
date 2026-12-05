@@ -1,4 +1,4 @@
-import glassFrost, { glassTemp } from './glassFrost';
+import glassFrost, { frostPace, glassTemp } from './glassFrost';
 
 describe('glassTemp', () => {
   it('runs colder than the air under a clear, still night sky', () => {
@@ -41,5 +41,15 @@ describe('glassFrost', () => {
   it('gives nothing without data', () => {
     expect(glassFrost({})).toBeNull();
     expect(glassFrost({ tempC: -3 })).toBeNull();
+  });
+});
+
+describe('frostPace', () => {
+  it('creeps in faster in a damp hard frost than a dry, marginal one', () => {
+    const hard = frostPace({ tempC: -8, dewC: -9 });
+    const marginal = frostPace({ tempC: 0.5, humidity: 60 });
+    expect(hard).toBeLessThan(marginal);
+    expect(hard).toBeGreaterThanOrEqual(12);
+    expect(marginal).toBeLessThanOrEqual(75);
   });
 });

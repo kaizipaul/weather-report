@@ -1040,6 +1040,7 @@ export default function createSky(canvas, {
   let fogOnGlass = null;
   // how far frost has grown on it (glassFrost.js), eased; and its target
   let frostOnGlass = 0;
+  let frostPace = 30;
   let frostNow = 0;
   let frostAt = -1;
   // the land under the sky (land/landKind.js): the sea (land 0), or land
@@ -1205,7 +1206,12 @@ export default function createSky(canvas, {
       const target = frostOnGlass * (1 - 0.55 * sunOn * clamp01(now.elev * 2.5));
       const dt = frostAt < 0 ? 0 : Math.max(0, clock - frostAt);
       frostAt = clock;
-      const grow = still || dt === 0 ? 1 : 1 - Math.exp(-dt / 6);
+      // it creeps in from a clear pane, at the pace the air sets, and
+      // melts back steadily when the sun or a warmer spell gets at it (a
+      // still frame, or reduced motion: as it stands, grown)
+      const settled = still || (calm && calm.matches);
+      const tau = target < frostNow ? 25 : frostPace;
+      const grow = settled ? 1 : 1 - Math.exp(-dt / tau);
       frostNow += (target - frostNow) * grow;
       g.uFrost.value = frostNow;
       g.uSunGlow.value = sunOn;
@@ -1574,8 +1580,10 @@ export default function createSky(canvas, {
     },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess
     // how frosted the window is, 0–1 (glassFrost.js)
-    setGlassFrost(next) {
+    // and how fast it grows (seconds, glassFrost.js frostPace)
+    setGlassFrost(next, pace = 30) {
       frostOnGlass = Number.isFinite(next) ? next : 0;
+      frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
       if (!frame) {
         apply();
         render();

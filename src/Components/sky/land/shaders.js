@@ -354,8 +354,12 @@ export const LAND_SHADE = /* glsl */`
       float fineOk = 1.0 - smoothstep(0.004, 0.03, fp);
       float broadOk = 1.0 - smoothstep(0.03, 0.25, fp);
       bend = gust * (broadOk * 0.5 + fineOk * (wave * 0.5 + wave2 * 0.3)) * gusty;
-      // (pale, a little silvery: the blades' undersides catch the sky)
-      alb = mix(alb, alb * 1.45 + vec3(0.012, 0.013, 0.01), bend);
+      // (pale, a little silvery: the blades' undersides catch the sky;
+      // measured from the gusts' average, so a gusty field is no lighter
+      // overall, only moving: between the gusts the grass stands up)
+      float mean = gusty * 0.3 * (broadOk * 0.5 + fineOk * 0.28);
+      alb *= 1.0 + 0.45 * (bend - mean);
+      alb += vec3(0.012, 0.013, 0.01) * max(bend - mean, 0.0);
     }
 
     // ---- the light ----

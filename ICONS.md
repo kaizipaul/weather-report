@@ -81,8 +81,8 @@ placements, `STREAKS`/`SHOWER`/`DRIZZLE`, and `flake()`.
 - **Clouds are denser than other sheets (0.85, both themes):** at 0.4–0.58, white
   frost reads as grey; at 0.85 it reads white and the sun or moon still glows through.
 - **Moon and sparkles are yellow, not indigo:** the sun already has the orange.
-  `--wx-moon` (indigo) still tints clear-night city cards; the icons use
-  `--wx-moonlight`.
+  Clear-night icons take the same `--wx-moonlight` as their tint; the old indigo
+  `--wx-moon` is gone.
 - **Sheet opacity is themed:** 0.4 in the files and light theme, 0.58 on dark
   (`--wx-sheet` in `weatherIcon.css`), or clouds go muddy against black.
 - **`--wx-sun` is the brand orange** (`#fc4c01`, `#ff6a2b` on dark), which also tints

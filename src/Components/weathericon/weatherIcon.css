@@ -11,7 +11,7 @@
 }
 
 .wx-icon[data-tone='moon'] {
-  color: var(--wx-moon);
+  color: var(--wx-moonlight);
 }
 
 .wx-icon[data-tone='rain'] {

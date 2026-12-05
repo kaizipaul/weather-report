@@ -933,34 +933,44 @@
   vector-effect: non-scaling-stroke;
 }
 
+/* the sun on its path: the app's sun icon (sunCard.jsx) */
 .sun-dot .sun-core {
   fill: var(--wx-sun);
-  stroke: var(--surface);
-  stroke-width: 2;
 }
 
-.sun-dot .sun-halo {
-  fill: var(--wx-sun);
-  opacity: 0.22;
-  animation: sun-pulse 3s var(--ease-out) infinite;
+.sun-dot .sun-rays {
+  stroke: var(--wx-sun);
+  stroke-opacity: var(--wx-sheet, 0.4);
+  stroke-linecap: round;
   transform-box: fill-box;
   transform-origin: center;
+  animation: sun-breathe 4s var(--ease-out) infinite;
 }
 
+.sun-dot .sun-rim {
+  fill: var(--wx-rim);
+}
+
+.sun-dot .sun-gloss {
+  fill: var(--wx-gloss);
+}
+
+/* below the horizon: no rays, a grey disc in the sheet tone */
 .sun-dot.is-down .sun-core {
-  fill: var(--surface);
-  stroke: var(--glyph);
-  stroke-width: 1.5;
+  fill: var(--glyph);
+  fill-opacity: 0.45;
 }
 
-.sun-dot.is-down .sun-halo {
-  display: none;
-}
-
-@keyframes sun-pulse {
+/* the rays breathe out a little, then back */
+@keyframes sun-breathe {
   50% {
-    scale: 1.35;
-    opacity: 0.1;
+    scale: 1.12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sun-dot .sun-rays {
+    animation: none;
   }
 }
 

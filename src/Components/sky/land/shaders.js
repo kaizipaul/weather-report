@@ -61,12 +61,16 @@ export const LAND_COMMON = /* glsl */`
       // groves and hedgerows where this slow noise is high; a lone tree
       // anywhere, rarely
       float grove = smoothstep(0.62, 0.8, landNoise(x * 1.3 + float(i) * 9.1 + uLandSeed));
-      if (h1 > max(grove * 0.85, 0.06)) continue;
-      float cypress = step(mix(0.55, 0.85, grove), h2);
+      if (h1 > max(grove * mix(0.85, 0.97, uHills), mix(0.06, 0.015, uHills))) continue;
+      // (cypresses are farmland's, on a plain; on hills, woods: a low,
+      // lumpy canopy along the crest, trees a fraction of the hill, never
+      // spires that would make the ridge look like a toy)
+      float cypress = step(mix(0.55, 0.85, grove), h2) * step(uHills, 0.5);
       float cx = (id + 0.2 + 0.6 * h3) * cw;
       // (broadleaf crowns wide enough to run together into a hedgerow)
       float r = mix(mix(0.008, 0.014, h2), mix(0.0022, 0.003, h3), cypress);
-      float tall = mix(mix(0.008, 0.016, h3 * h3), mix(0.014, 0.024, h2), cypress);
+      float tall = mix(mix(0.008, 0.016, h3 * h3), mix(0.014, 0.024, h2), cypress)
+                 * mix(1.0, 0.55, uHills);
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
       // a round crown on a short trunk; a cypress, a narrow flame

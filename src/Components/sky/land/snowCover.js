@@ -44,7 +44,7 @@ export const snowStateFrom = (json) => {
 export const snowLook = (state) => {
   if (!state) {
     return {
-      cover: 0, trees: 0, thaw: 0, deep: 0, most: 0,
+      cover: 0, trees: 0, thaw: 0, deep: 0, most: 0, cold: 0,
     };
   }
   const cm = state.depth * 100;
@@ -64,6 +64,9 @@ export const snowLook = (state) => {
     // and reshaped, gullies filled, hedges to their tops, cornices on the
     // crests, the open snow carved by the wind
     most: Math.round(smooth(60, 200, cm) * 100) / 100,
+    // how hard the cold (-5 to -25 °C): dry, crisp air, the shadows on the
+    // snow a deeper blue
+    cold: state.tempC === null ? 0 : Math.round(smooth(-5, -25, state.tempC) * 100) / 100,
   };
 };
 

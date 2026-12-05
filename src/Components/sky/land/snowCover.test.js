@@ -20,7 +20,7 @@ test('reads depth, the last 24 hours of snowfall and the temperature', () => {
 test('no data, no snow', () => {
   expect(snowStateFrom(null)).toBeNull();
   expect(snowLook(null)).toEqual({
-    cover: 0, trees: 0, thaw: 0, deep: 0, most: 0,
+    cover: 0, trees: 0, thaw: 0, deep: 0, most: 0, cold: 0,
   });
 });
 
@@ -56,4 +56,9 @@ test('drifts only where it has built up deep', () => {
 test('the most packed: only past ~60 cm, full by 2 m', () => {
   expect(snowLook({ depth: 0.4, fresh: 0, tempC: -10 }).most).toBe(0);
   expect(snowLook({ depth: 2.5, fresh: 0, tempC: -10 }).most).toBe(1);
+});
+
+test('the deeper the cold, the bluer its shadows', () => {
+  expect(snowLook({ depth: 0.3, fresh: 0, tempC: -2 }).cold).toBe(0);
+  expect(snowLook({ depth: 0.3, fresh: 0, tempC: -30 }).cold).toBe(1);
 });

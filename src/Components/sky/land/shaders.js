@@ -177,7 +177,7 @@ export const LAND_SHADE = /* glsl */`
   uniform float uGreen, uBloom;
   // the snow lying on the land (land/snowCover.js): cover, fresh snow on
   // the trees, a thaw
-  uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep;
+  uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep, uSnowMost, uSnowCold;
   uniform vec2 uGrassDir;
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -577,6 +577,7 @@ export const LAND_SHADE = /* glsl */`
     // fresh snow lies, on the tops of the crowns: older snow has slid off
     // or melted from them, and the woods stand dark on the white hills
     float onTree = max(tree, wood);
+    float snowAmt = 0.0;     // (how much of this pixel is snow, for its light)
     if (uSnowCover > 0.001 || uSnowTrees > 0.001) {
       float patchy = noise(gp * 9.0 + 4.1) * 0.6 + noise(gp * 40.0 + 1.3) * 0.4;
       float lie = smoothstep(0.3, 0.8, n.y) * 0.55 + gully * 0.3 + patchy * 0.35;
@@ -629,6 +630,7 @@ export const LAND_SHADE = /* glsl */`
       snowCol *= 0.9 + 0.08 * (1.0 + 2.0 * uSnowMost) * (ripple - 0.5 * uSnowMost)
                  * (1.0 - smoothstep(0.002, 0.012, fp)) + 0.07 * mott;
       alb = mix(alb, snowCol, amt);
+      snowAmt = amt;
       // cornices: on the hills' crests the wind builds a lip of snow out
       // over the lee side; under it, a thin band of shadow. Along most of
       // the crests, a few metres deep
@@ -729,6 +731,10 @@ export const LAND_SHADE = /* glsl */`
                    smoothstep(0.25, 0.9, uCover));
     float open = (0.55 + 0.45 * n.y) * (1.0 - 0.35 * gully);
     vec3 amb = sky * open;
+    // snow in shadow is lit by the sky alone and takes its blue; in a hard,
+    // dry cold, a deeper, crisper blue (the light scattered inside the snow
+    // comes out bluer too)
+    amb *= mix(vec3(1.0), vec3(0.8, 0.93, 1.22), snowAmt * (0.3 + 0.7 * uSnowCold));
     vec3 col = alb * (E * sun / PI + amb);
     // a low sun behind a ridge: the light scatters through the grass and
     // the thin air along its crest, a bright rim a few pixels deep, widest

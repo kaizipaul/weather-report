@@ -73,7 +73,8 @@
   transition: opacity 0.35s var(--ease-out);
 }
 
-.has-sky .sheet {
+/* (:root raises this above the shared glass rule for .sheet above) */
+:root.has-sky .sheet {
   background: color-mix(in srgb, var(--glass) calc((1 - var(--expand)) * 100%), transparent);
   backdrop-filter: blur(calc((1 - var(--expand)) * 12px));
   box-shadow: none;
@@ -115,12 +116,17 @@
    Titles, the hero and the bare header sit on the sky itself, not on
    glass, so they follow the sky's own tone (measured by the sky, see
    textTone.js), not the page theme: light text over a dark sky, dark text
-   over a bright one. Glass cards and buttons keep the theme's colours
-   (the desktop panel is glass, so its hero is left out). */
+   over a bright one. Glass cards and buttons keep the theme's colours:
+   the desktop panel and the phone sheet are glass, so their hero only
+   follows the sky once the sheet fills the screen and its glass clears;
+   in the empty state only the copy is on the sky, not the preview cards
+   or the starter chips. */
 /* stylelint-disable no-descending-specificity */
-:root.has-sky[data-sky-tone='dark'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='dark'] :is(.page-title, .refresh-status),
+:root.has-sky[data-sky-tone='dark'] .empty-cities > :is(.empty-title, .empty-copy),
+:root.has-sky[data-sky-tone='dark'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
-:root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details, .sheet .details) > .hero,
 :root.has-sky[data-sky-tone='dark'] .sheet[data-expanded] .hero {
   --text: #ebebeb;
   --text-strong: #fff;
@@ -129,14 +135,22 @@
   color: var(--text);
 }
 
-:root.has-sky[data-sky-tone='light'] :is(.page-title, .refresh-status, .empty-cities),
+:root.has-sky[data-sky-tone='light'] :is(.page-title, .refresh-status),
+:root.has-sky[data-sky-tone='light'] .empty-cities > :is(.empty-title, .empty-copy),
+:root.has-sky[data-sky-tone='light'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
-:root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details) > .hero,
+:root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details, .sheet .details) > .hero,
 :root.has-sky[data-sky-tone='light'] .sheet[data-expanded] .hero {
   --text: #2a2a2a;
   --text-strong: #0a0a0a;
   --text-muted: rgb(10 10 10 / 62%);
 
   color: var(--text);
+}
+
+/* the empty state's copy and label stay muted, in either tone */
+:root.has-sky[data-sky-tone] .empty-cities > .empty-copy,
+:root.has-sky[data-sky-tone] .starter-row > .eyebrow {
+  color: var(--text-muted);
 }
 /* stylelint-enable no-descending-specificity */

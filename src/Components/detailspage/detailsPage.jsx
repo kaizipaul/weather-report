@@ -59,7 +59,7 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
           {current.conditions}
         </p>
         <p className="hi-lo">
-          {`H ${Math.round(current.temp_high)}°  ·  L ${Math.round(current.temp_low)}°`}
+          {`H:${Math.round(current.temp_high)}°  L:${Math.round(current.temp_low)}°`}
         </p>
       </section>
 

@@ -690,7 +690,9 @@ export const LAND_SHADE = /* glsl */`
           vec3 petal = heatherK ? vec3(0.22, 0.08, 0.2) : vec3(0.5, 0.38, 0.03);
           float specks = smoothstep(0.55, 0.75, noise(gp * 3600.0 + tone * 9.0))
                        * smoothstep(0.9, 0.4, d);
-          float pk = 1.0 - smoothstep(0.0003, 0.0012, fp);
+          // (each flower a speck only where a pixel is a hand's width; any
+          // coarser and the specks would be noise)
+          float pk = 1.0 - smoothstep(0.00012, 0.0004, fpB);
           // (far off, the flowers only tint the bush: the green still under it)
           bush = mix(bush, petal, flower * mix(heatherK ? 0.35 : 0.14, specks, pk));
         }

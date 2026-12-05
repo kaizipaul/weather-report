@@ -768,7 +768,11 @@ export const LAND_SHADE = /* glsl */`
       // (each glint a point of light about a pixel across, wherever it is:
       // a crystal is far smaller than a pixel, but it is its flash that is
       // seen. Thinning out into the shimmer with distance)
-      float gOk = 1.0 - smoothstep(0.0008, 0.004, fp);
+      // (by the pixel's width across the view: on the flat its depth along
+      // the ground stretches far, so a field a few hundred metres off
+      // would count as distant)
+      float fpw = face ? fp : fp * max(-dir.y, 0.002) / level;
+      float gOk = 1.0 - smoothstep(0.0006, 0.002, fpw);
       // (cells of the screen: the camera never moves, so they stay put on
       // the snow; each bright one swells and fades over a few seconds)
       vec2 gc = floor(gl_FragCoord.xy);

@@ -54,6 +54,11 @@
   background: var(--glass);
 }
 
+/* the frosted edge under the sheet's header is glass too */
+.has-sky .sheet-header::after {
+  background: var(--glass);
+}
+
 /* at the top, the header is just part of the sky */
 .has-sky .navigation:not([data-scrolled]) {
   background: transparent;

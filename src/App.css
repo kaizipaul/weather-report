@@ -60,6 +60,19 @@
     0 0 0 1px var(--hairline),
     0 12px 32px -12px light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 70%));
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* the frosted edge under pinned headers: how far it runs over the content,
+     and its mask, solid to the header then easing off over that run (eased
+     stops, so it reads as frost thinning out, not a flat gradient) */
+  --frost-run: 1.5rem;
+  --frost-fade:
+    linear-gradient(
+      to top,
+      transparent,
+      rgb(0 0 0 / 40%) calc(var(--frost-run) * 0.3),
+      rgb(0 0 0 / 80%) calc(var(--frost-run) * 0.6),
+      #000 var(--frost-run)
+    );
   --ease-swift: cubic-bezier(0.32, 0.72, 0, 1);
   --spring: cubic-bezier(0.34, 1.3, 0.64, 1);
   --radius: 16px;

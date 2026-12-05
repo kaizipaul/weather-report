@@ -20,13 +20,13 @@ const SNAP_POINTS = [0.93, 1];
 // much later, and not at all when the page loads with the sheet open).
 const REVEAL_AFTER_MS = 400;
 
-// Details scrolling up under the pinned header fade out over its last
-// stretch instead of being cut at a hard line. The fade grows in over the
-// first EDGE_PX of scroll, so the hero isn't faded at rest. Set straight on
-// the element: a scroll handler shouldn't re-render the sheet.
+// Details scrolling up under the pinned header blur away under a frosted
+// edge instead of being cut at a hard line. The frost grows in over the
+// first EDGE_PX of scroll, so the hero is clear at rest. Set straight on the
+// sheet (the header reads it): a scroll handler shouldn't re-render it.
 const EDGE_PX = 24;
 const fadeEdge = (el) => {
-  el.style.setProperty('--edge', Math.min(el.scrollTop / EDGE_PX, 1).toFixed(2));
+  el.parentElement.style.setProperty('--edge', Math.min(el.scrollTop / EDGE_PX, 1).toFixed(2));
 };
 
 // Phone and tablet: details open in a bottom sheet. At full screen the

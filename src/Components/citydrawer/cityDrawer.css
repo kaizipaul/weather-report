@@ -53,12 +53,31 @@
 }
 
 .sheet-header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.5rem var(--gutter) 0.25rem;
   translate: 0 var(--lift);
+}
+
+/* Once the details scroll, a pane of frosted glass runs from the header
+   down over the top of the content, so it blurs away under the header
+   instead of being cut at a line. The frost holds most of the way and
+   eases off at its foot. --edge (0 → 1 over the first few pixels of
+   scroll, see cityDrawer.jsx) brings it in, so the hero is clear at rest. */
+.sheet-header::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--frost-run));
+  z-index: -1;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(16px) saturate(1.6);
+  mask-image: var(--frost-fade);
+  opacity: var(--edge, 0);
+  pointer-events: none;
 }
 
 .sheet-title {
@@ -118,10 +137,6 @@
   overscroll-behavior: contain;
   padding: 0 var(--gutter) 2rem;
   translate: 0 var(--lift);
-
-  /* content fades out under the header instead of a hard cut (--edge
-     runs 0 → 1 over the first few pixels of scroll, see cityDrawer.jsx) */
-  mask-image: linear-gradient(to bottom, transparent, #000 calc(var(--edge, 0) * 1.5rem));
 
   /* own layer, so the corners rounding off repaints only the sheet's
      background, not every card */

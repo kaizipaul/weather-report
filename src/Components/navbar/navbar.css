@@ -8,20 +8,21 @@
 
 /* once content scrolls under it, it frosts over */
 .navigation[data-scrolled] {
-  background: color-mix(in srgb, var(--bg) 80%, transparent);
-  backdrop-filter: saturate(180%) blur(12px);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  backdrop-filter: blur(16px) saturate(1.6);
 }
 
-/* and the frost runs on a little past its bottom edge, fading out, so
-   content slips under it softly instead of meeting a hard line */
+/* and the frost runs on past its bottom edge, holding most of the way
+   and easing off at its foot, so content blurs away under it instead of
+   meeting a hard line */
 .navigation[data-scrolled]::after {
   content: '';
   position: absolute;
   inset: 100% 0 auto;
-  height: 1rem;
+  height: var(--frost-run);
   background: inherit;
   backdrop-filter: inherit;
-  mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: var(--frost-fade);
   pointer-events: none;
 }
 

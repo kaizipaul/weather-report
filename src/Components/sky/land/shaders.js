@@ -178,8 +178,8 @@ export const LAND_SHADE = /* glsl */`
   // the snow lying on the land (land/snowCover.js): cover, fresh snow on
   // the trees, a thaw
   uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep, uSnowMost, uSnowCold;
-  // moonlit snow: 0 silver-grey (as the eye sees it), 1 a faint cold blue
-  // (as a night photograph does)
+  // moonlit snow: 1 a faint cold blue (as a night photograph shows it, the
+  // look chosen), 0 silver-grey (as the eye sees it)
   uniform float uMoonBlue;
   uniform vec2 uGrassDir;
   // ---- the sea ----
@@ -748,6 +748,24 @@ export const LAND_SHADE = /* glsl */`
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     vec3 moonSnow = vec3(lum) * mix(vec3(0.98, 0.99, 1.01), vec3(0.86, 0.95, 1.16), uMoonBlue);
     col = mix(col, moonSnow, snowAmt * moonlit * 0.85);
+    // and it shines: a soft gloss where a slope mirrors the moon toward us
+    // (a faint moon path over the snow), and glints off the ice crystals,
+    // a speck here and there close by (a few twinkling, slowly), an even
+    // shimmer further off where a pixel holds many
+    if (snowAmt > 0.001 && moonlit > 0.001) {
+      vec3 rv = reflect(dir, n);
+      float rl = max(dot(rv, L), 0.0);
+      float gloss = pow(rl, 28.0) * 0.8 + pow(rl, 5.0) * 0.12;
+      float gOk = 1.0 - smoothstep(0.0003, 0.0025, fp);
+      vec2 gc = floor(gp * 4000.0);
+      float gh = landHash(gc.x * 12.9898 + gc.y * 78.233);
+      float tw = landHash(gc.y * 3.7 - gc.x * 9.1 + floor(uTime * 1.5));
+      float glint = step(0.986, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.993, gh)) * gOk
+                  + 0.02 * (1.0 - gOk);
+      float facing = clamp(dot(n, L) + 0.35, 0.0, 1.0);
+      col += E * vec3(0.9, 0.96, 1.08) * (gloss * 0.3 + glint * 2.2 * facing)
+           * snowAmt * moonlit * shadow * (1.0 - cs * 0.88) / PI;
+    }
     // a low sun behind a ridge: the light scatters through the grass and
     // the thin air along its crest, a bright rim a few pixels deep, widest
     // and hottest nearest the sun

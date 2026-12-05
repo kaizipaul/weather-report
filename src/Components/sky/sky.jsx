@@ -42,7 +42,7 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //   ?style=film|halftone|clean   a print style (skyStyle.js), whatever is chosen
 //   ?snowdepth=0.1&snowfresh=4   snow on the ground (m) and fallen in the
 //                 last day (cm), with ?temp= for a thaw (land/snowCover.js)
-//   ?moonsnow=blue   moonlit snow a faint cold blue, not silver-grey
+//   ?moonsnow=silver   moonlit snow silver-grey, not the faint cold blue
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -65,7 +65,7 @@ const debug = (() => {
     dew: num('dew'),
     snowDepth: num('snowdepth'),
     snowFresh: num('snowfresh'),
-    moonSnowBlue: q.get('moonsnow') === 'blue',
+    moonSnowSilver: q.get('moonsnow') === 'silver',
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
@@ -377,7 +377,7 @@ const Sky = () => {
   }, [ready, seasonKey]);
 
   useEffect(() => {
-    if (ready && debug.moonSnowBlue) skyRef.current?.setMoonSnow(true);
+    if (ready && debug.moonSnowSilver) skyRef.current?.setMoonSnow(false);
   }, [ready]);
 
   // the snow lying on the land, built up from the weather of the past days

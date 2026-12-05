@@ -1019,7 +1019,7 @@ export default function createSky(canvas, {
       uSnowDeep: { value: 0 },
       uSnowMost: { value: 0 },
       uSnowCold: { value: 0 },
-      uMoonBlue: { value: 0 },
+      uMoonBlue: { value: 1 },
       uBloom: { value: 0.2 },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
@@ -1633,7 +1633,7 @@ export default function createSky(canvas, {
         render();
       }
     },
-    // moonlit snow: silver-grey (false) or a faint cold blue (true)
+    // moonlit snow: a faint cold blue (true, the default) or silver-grey
     setMoonSnow(blue) {
       sky.uniforms.uMoonBlue.value = blue ? 1 : 0;
       if (!frame) render();

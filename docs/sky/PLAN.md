@@ -387,3 +387,22 @@ from a cloud texel marched to its own row of hills. On the skyline's
 antialiased edge, the land and the sky each take their own clouds before
 they are blended, and a sky pixel never blends in a texel that holds only
 the hills' air.
+
+## 20. The ground at our feet
+
+- **One ground.** The open ground and the hills share one surface: rolling
+  swells at three scales, each dropped as it grows finer than a pixel
+  (filtered by how much ground a pixel spans, so the distance never
+  shimmers). A hill's foot eases into the ground in front of it (measured
+  against that crest's own height, so at the foot the blend is complete);
+  a plain's rises are only gentler ground. The mist a row of hills stands
+  in spreads over the ground nearing it.
+- **Patterns up the slope.** A face's patterns vary up the slope as well as
+  along it (the ground climbs away to the crest), so no vertical stripes.
+- **Colour by distance.** Greener, denser grass at our feet, the gold
+  opening out with distance; close by, a fine mottle of tufts and bare
+  patches. Beyond ~1 km, a patchwork of plots (stubble, green crop,
+  pasture, turned earth), strongest on a plain, averaging out far off.
+- **Grass without blades.** Looking toward a low sun, light comes through
+  the grass (a warm glow); with the sun behind us, a bright hot spot where
+  every blade hides its own shadow.

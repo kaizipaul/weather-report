@@ -195,6 +195,25 @@ export const LAND_SHADE = /* glsl */`
     float w = noise(vec2(u * 0.5, v * 1.5 + i)) * 0.45;
     return landProfile(u + v * 0.35 + w + i * 5.3 + uLandSeed * 0.37, 0.9);
   }
+  // the open ground: rolling swells at three scales (2 km, 600 m, 200 m),
+  // each dropped as it grows finer than a pixel can hold (fp: km of
+  // ground a pixel spans), so the distance stays calm, never shimmering
+  vec3 groundN(vec2 gp, float fp, float amp) {
+    vec2 g = vec2(0.0);
+    float f = 0.55, a = amp;
+    for (int i = 0; i < 3; i++) {
+      float keep = 1.0 - smoothstep(0.12, 0.45, fp * f);
+      if (keep > 0.0) {
+        vec2 q = gp * f + float(i) * 17.3;
+        float e = 0.08;
+        float hc = noise(q);
+        g += vec2(noise(q + vec2(e, 0.0)) - hc, noise(q + vec2(0.0, e)) - hc) / e * a * keep;
+      }
+      f *= 2.9;
+      a *= 0.55;
+    }
+    return normalize(vec3(-g.x, 1.0, -g.y));
+  }
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
     float row = hit.x;
     float t = hit.y;
@@ -208,7 +227,20 @@ export const LAND_SHADE = /* glsl */`
     int ri = int(row);
     vec3 Ly = face ? landLayer(ri) : vec3(1.0);
     // how far down the face (0 the skyline, 1 its foot)
-    float down = face ? clamp(hit.z / max(Ly.z * mix(0.06, 1.0, uHills), 0.01), 0.0, 1.0) : 1.0;
+    // (against this crest's own height: at the face's foot, where it
+    // meets the ground in front, exactly 1)
+    float topH = face ? landTop(ri, az) * Ly.x + EYE_KM : 1.0;
+    float down = face ? clamp(hit.z / max(topH, 0.004), 0.0, 1.0) : 1.0;
+    // (on a face, the ground climbs away from us up to the crest: its
+    // patterns must vary up the slope too, not only along it, or they run
+    // in vertical stripes; at the foot it is the ground in front)
+    if (face) gp += flatDir.xz * (1.0 - down) * Ly.y * 0.6;
+    // km of ground one pixel spans (a face looks back at us; the open
+    // ground is seen at a slant, stretched along the view)
+    float fp = face ? t * pix : t * pix * level / max(-dir.y, 0.002);
+    // the ground's own swells, bigger on a plain (it rolls, as hills
+    // would if they had been worn down)
+    vec3 gN = groundN(gp, fp, mix(0.16, 0.11, uHills));
 
     // ---- the shape: a normal for every pixel ----
     vec3 n;
@@ -233,12 +265,14 @@ export const LAND_SHADE = /* glsl */`
       rise *= 0.7 + 0.6 * bench;
       n = normalize(up - across * lat - flatDir * rise);
       gully = smoothstep(0.55, 0.25, s0) * smoothstep(0.05, 0.3, down);
+      // the foot of a hill runs out into the open ground in front of it,
+      // no seam: its slope eases into the ground's swells. On a plain the
+      // rises are only gentler ground
+      float foot = mix(1.0, smoothstep(0.5, 1.0, down), uHills);
+      n = normalize(mix(n, gN, foot));
+      gully *= 1.0 - foot;
     } else {
-      // the fields: long low swells
-      vec2 q = gp * 1.6;
-      float hc = noise(q), hx = noise(q + vec2(0.05, 0.0)), hz = noise(q + vec2(0.0, 0.05));
-      vec2 g = vec2(hx - hc, hz - hc) / 0.05 * 0.12;
-      n = normalize(vec3(-g.x, 1.0, -g.y));
+      n = gN;
     }
 
     // ---- the colour of the ground ----
@@ -249,9 +283,42 @@ export const LAND_SHADE = /* glsl */`
     vec3 gold = vec3(0.30, 0.22, 0.095);
     vec3 olive = vec3(0.11, 0.14, 0.05);
     vec3 scrub = vec3(0.05, 0.065, 0.032);
-    float dry = smoothstep(0.3, 0.75, big * 0.75 + fine * 0.25) * (1.0 - 0.7 * gully);
+    float mid = noise(gp * 4.0 + 2.7) * 0.6 + noise(gp * 11.0 + 8.1) * 0.4;
+    float dry = smoothstep(0.3, 0.75, big * 0.5 + mid * 0.32 + fine * 0.18) * (1.0 - 0.7 * gully);
+    // (the grass at our feet greener and denser, the gold opening out
+    // with distance, as in a meadow seen standing in it)
+    dry *= mix(0.55, 1.0, smoothstep(0.15, 0.9, length(gp)));
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
+    // on the open ground, and most of all on a plain: a patchwork of
+    // fields, irregular plots of stubble, green crop, pasture and turned
+    // earth with soft edges; it averages out where a pixel spans several
+    // (in the middle distance: close by, the wild grass at our feet)
+    float plots = (face ? 0.85 * (1.0 - uHills) : mix(0.85, 0.3, uHills))
+                * smoothstep(0.4, 2.5, length(gp));
+    if (plots > 0.0) {
+      vec2 pq = gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2;
+      vec2 cell = floor(pq);
+      vec2 fc = fract(pq);
+      float k = landHash(cell.x * 7.31 + cell.y * 113.7 + uLandSeed);
+      vec3 crop = k < 0.3 ? vec3(0.29, 0.22, 0.10)        // stubble
+                : k < 0.55 ? vec3(0.10, 0.15, 0.05)       // green crop
+                : k < 0.85 ? vec3(0.15, 0.16, 0.07)       // pasture
+                : vec3(0.14, 0.10, 0.07);                 // turned earth
+      // (a darker margin where plots meet)
+      float edge = smoothstep(0.0, 0.06, min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y)));
+      crop *= mix(0.75, 1.0, edge);
+      float sharp = 1.0 - smoothstep(0.2, 0.7, fp * 2.4);
+      vec3 avg = vec3(0.17, 0.155, 0.075);
+      alb = mix(alb, mix(avg, crop, sharp), plots);
+    }
+    // close by, the ground's own mottle: tufts and bare patches, too fine
+    // to draw far off
+    float near = 1.0 - smoothstep(0.004, 0.02, fp);
+    if (near > 0.0) {
+      float m = noise(gp * vec2(90.0, 35.0)) * 0.6 + noise(gp * vec2(260.0, 90.0)) * 0.4;
+      alb *= 1.0 + (m - 0.5) * 0.7 * near;
+    }
     // the far range, and the upper slopes of the middle one: bare rock,
     // grey-brown, with scree pale in the gullies
     float rock = !face ? 0.0 : row > 2.5 ? 1.0 : row > 1.5 ? (1.0 - smoothstep(0.15, 0.55, down)) * 0.7 : 0.0;
@@ -285,7 +352,14 @@ export const LAND_SHADE = /* glsl */`
     float nl = dot(n, L);
     // (a soft terminator: grass and rock are rough, not mirror-flat)
     float lambert = max(nl * 0.85 + 0.15 * smoothstep(-0.1, 0.25, nl), 0.0);
-    float sun = lambert * shadow * (1.0 - cs * 0.88);
+    // grass, even unseen blade by blade: looking toward a low sun the
+    // light comes through it, a warm glow; with the sun behind us a bright
+    // hot spot, where every blade hides its own shadow
+    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8);
+    float toward = max(dot(dir, L), 0.0);
+    float away = max(dot(-dir, L), 0.0);
+    float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);
+    float sun = lambert * shadow * (1.0 - cs * 0.88) * (1.0 + sheen);
     // skylight from the open sky above: less of it in the gullies and on
     // faces turned down toward the valley
     // (under cloud, the deck's grey glow instead of the blue: an overcast
@@ -325,7 +399,9 @@ export const LAND_SHADE = /* glsl */`
 
     // mist pooling at the foot of each row, thick in fog, in rain and
     // after a damp night
-    float pool = face ? smoothstep(0.15, 0.8, down) : 0.0;
+    // (and over the open ground, as it nears the hills' foot, so the
+    // ground runs into the mist they stand in)
+    float pool = face ? smoothstep(0.15, 0.8, down) : smoothstep(0.25, 0.6, t) * 0.8;
     float mist = clamp((0.1 + uFog * 0.8 + uRain * 0.25) * uHills * pool, 0.0, 0.85);
     col = mix(col, hazeCol * 1.05, mist);
 

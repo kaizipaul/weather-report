@@ -593,7 +593,9 @@ export const CLOUD_FRAGMENT = /* glsl */`
         // light that has diffused all the way through: a thick slab lets
         // through about 1 / (1 + 0.75 τ (1 - g)) ≈ 1 / (1 + 0.11 τ) of the
         // irradiance, spread evenly over every direction (÷ π)
-        sun += max(uLightDir.y, 0.08) / PI / (1.0 + od * 0.11);
+        // (a share of it: the rest is in the octaves above, and too much
+        // of this even glow flattens a heap's lobes into one white mass)
+        sun += 0.6 * max(uLightDir.y, 0.08) / PI / (1.0 + od * 0.2);
         // "powder": the dark creases of a cloud lit from behind the viewer
         float powder = 1.0 - exp(-sigma * 0.12);
         sun *= mix(1.0, powder * 2.0, sat(0.5 - 0.5 * cosT) * 0.6);
@@ -604,7 +606,8 @@ export const CLOUD_FRAGMENT = /* glsl */`
         // (the light march's depth stands in for it): thin spots glow,
         // thick ones go dark, which is what gives a storm's base its relief
         float through = 1.0 / (1.0 + od * 0.08);
-        float ao = 1.0 - 0.55 * crevice;
+        // (deep in the folds between the lobes: what draws each billow)
+        float ao = 1.0 - 0.75 * crevice;
         // (a fair-weather cloud's shadowed side is lit by the blue sky
         // around it, and reads blue: the photographs' look)
         vec3 amb = mix(ground, (zenith * mix(1.35, 1.0, uDark) + airglow) * mix(1.0, through, 0.85), sat(hf * 2.0 + 0.2))

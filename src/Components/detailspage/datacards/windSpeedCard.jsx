@@ -13,7 +13,7 @@ const CARDINALS = [['N', 0], ['E', 90], ['S', 180], ['W', 270]];
 // through the middle the way the wind blows, its tail on the side the wind
 // comes from (WeatherAPI's degree), its head downwind.
 const Compass = ({
-  degree, speed, calm,
+  degree, speed, calm, labelled,
 }) => (
   <div className="compass">
     <svg viewBox="-60 -60 120 120" aria-hidden="true">
@@ -49,10 +49,12 @@ const Compass = ({
         </g>
       )}
     </svg>
-    <span className="compass-label">
-      <strong>{Math.round(speed)}</strong>
-      <span>km/h</span>
-    </span>
+    {labelled && (
+      <span className="compass-label">
+        <strong>{Math.round(speed)}</strong>
+        <span>km/h</span>
+      </span>
+    )}
   </div>
 );
 
@@ -60,27 +62,41 @@ Compass.propTypes = {
   degree: PropTypes.number.isRequired,
   speed: PropTypes.number.isRequired,
   calm: PropTypes.bool.isRequired,
+  labelled: PropTypes.bool.isRequired,
 };
 
+// `reading` lays the tile out like its neighbours on a big screen: the speed
+// as the tile's reading, the breeze under it, and the dial beside them.
 const WindSpeedCard = ({
-  speed, gusts, degree, direction,
+  speed, gusts, degree, direction, reading = false,
 }) => {
   const { force, name } = beaufort(speed);
   const calm = force === 0;
   const from = directionWords(direction);
+  const breeze = calm ? 'Calm' : `${name} from the ${direction}`;
   return (
     <StatCard
       icon={Wind}
       title="Wind"
       className="wind-card"
-      note={`${calm ? 'Calm' : `${name} from the ${direction}`} · gusts ${Math.round(gusts)} km/h`}
+      value={reading ? (
+        <>
+          {Math.round(speed)}
+          <span className="stat-suffix">km/h</span>
+        </>
+      ) : null}
+      sub={reading ? breeze : null}
+      aside={reading}
+      note={reading
+        ? `Gusts up to ${Math.round(gusts)} km/h`
+        : `${breeze} · gusts ${Math.round(gusts)} km/h`}
     >
       <div
         className="compass-wrap"
         role="img"
         aria-label={calm ? 'Calm, no wind direction' : `Wind ${Math.round(speed)} km/h from the ${from}, ${degree} degrees, force ${force}`}
       >
-        <Compass degree={degree} speed={speed} calm={calm} />
+        <Compass degree={degree} speed={speed} calm={calm} labelled={!reading} />
       </div>
     </StatCard>
   );
@@ -91,6 +107,7 @@ WindSpeedCard.propTypes = {
   gusts: PropTypes.number.isRequired,
   degree: PropTypes.number.isRequired,
   direction: PropTypes.string.isRequired,
+  reading: PropTypes.bool,
 };
 
 export default WindSpeedCard;

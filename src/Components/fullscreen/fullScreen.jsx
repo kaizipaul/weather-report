@@ -334,6 +334,7 @@ const FullScreen = ({
                     gusts={details.gusts}
                     degree={details.wind_deg}
                     direction={details.wind_dir}
+                    reading
                   />
                 </Glass>
                 <Glass className="fs-tile">

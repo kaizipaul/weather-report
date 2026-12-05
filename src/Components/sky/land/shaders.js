@@ -389,7 +389,7 @@ export const LAND_SHADE = /* glsl */`
     // land is buried and rounded: its small folds smoothed over, the
     // gullies drifted in
     if (uSnowMost > 0.001) {
-      n = normalize(mix(n, normalize(n * 0.45 + up), uSnowMost * 0.7));
+      n = normalize(mix(n, normalize(n * 0.45 + up), uSnowMost * 0.4));
       gully *= 1.0 - 0.85 * uSnowMost;
     }
 
@@ -532,6 +532,7 @@ export const LAND_SHADE = /* glsl */`
     // crown is a small dome lit on the sun's side with shadow between the
     // crowns; further off, only the canopy's darker tone
     float wood = 0.0;
+    float woodGap = 0.0, woodSharp = 0.0;
     if (face && tree < 0.5 && uHills > 0.01) {
       float lay = noise(gp * 1.6 + row * 4.3) * 0.55 + noise(gp * 6.0 + 1.7) * 0.25
                 + gully * 0.45 + smoothstep(0.2, 0.8, down) * 0.15 - dry * 0.2;
@@ -560,6 +561,8 @@ export const LAND_SHADE = /* glsl */`
         // on the boughs against dark gaps would draw every crown as a
         // cobble)
         float sharp = (1.0 - smoothstep(0.3, 1.0, fp / cs0)) * (1.0 - 0.85 * uSnowTrees);
+        woodGap = smoothstep(0.7, 1.0, d);
+        woodSharp = sharp;
         vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.85 + 0.3 * tone);
         // (the gaps between crowns in shadow; at a distance, their share)
         leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);
@@ -605,6 +608,12 @@ export const LAND_SHADE = /* glsl */`
       if (crownTop < 0.0) {
         float blotch = noise(gp * 520.0 + 3.1) * 0.6 + noise(gp * 1500.0 + 8.2) * 0.4;
         crown = uSnowTrees * mix(0.18, 0.72, smoothstep(0.35, 0.7, blotch));
+        // (and the forest floor: deep snow lies white between the trunks,
+        // in the gaps close by, a share of the canopy's tone far off. The
+        // crowns stay dark, but a wooded hill still reads as snowbound)
+        float floorSnow = mix(0.42, woodGap * 0.95, woodSharp)
+                        * smoothstep(0.3, 0.8, uSnowCover) * (0.5 + 0.5 * max(uSnowDeep, uSnowMost));
+        crown = max(crown, floorSnow);
       }
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
       // (wet and greyer in a thaw)
@@ -645,7 +654,7 @@ export const LAND_SHADE = /* glsl */`
         float lip = 0.004 * (0.6 + 0.8 * landNoise(cx * 40.0 + row * 7.0));
         float band = smoothstep(lip * 0.55, lip, under) * (1.0 - smoothstep(lip * 1.4, lip * 3.0, under));
         float lee = smoothstep(0.3, 0.55, landNoise(cx * 6.0 + row * 2.0)) * uHills;
-        alb *= 1.0 - 0.45 * band * lee * uSnowMost;
+        alb *= 1.0 - 0.3 * band * lee * uSnowMost * (1.0 - smoothstep(lip * 0.25, lip * 0.8, fp));
         alb = mix(alb, snowCol * 1.06, (1.0 - smoothstep(0.0, lip * 0.55, under)) * lee * uSnowMost * 0.8);
       }
     }
@@ -760,10 +769,13 @@ export const LAND_SHADE = /* glsl */`
       // a crystal is far smaller than a pixel, but it is its flash that is
       // seen. Thinning out into the shimmer with distance)
       float gOk = 1.0 - smoothstep(0.004, 0.03, fp);
-      vec2 gc = floor(gp / max(fp * 1.3, 0.00025));
+      // (cells of the screen: the camera never moves, so they stay put on
+      // the snow; each bright one swells and fades over a few seconds)
+      vec2 gc = floor(gl_FragCoord.xy);
       float gh = fract(sin(dot(gc, vec2(12.9898, 78.233))) * 43758.5453);
-      float tw = fract(sin(dot(gc + floor(uTime * 1.5), vec2(39.35, 11.13))) * 24634.63);
-      float glint = step(0.992, gh) * mix(1.0, 0.25 + 1.5 * tw, step(0.996, gh)) * gOk
+      float gr = fract(sin(dot(gc, vec2(39.35, 11.13))) * 24634.63);
+      float tw = 0.5 + 0.5 * sin(uTime * (0.6 + 0.9 * gr) + gr * 40.0);
+      float glint = step(0.992, gh) * mix(1.0, 0.15 + 1.7 * tw * tw, step(0.995, gh)) * gOk
                   + 0.02 * (1.0 - gOk);
       float facing = clamp(dot(n, L) + 0.35, 0.0, 1.0);
       col += E * vec3(0.9, 0.96, 1.08) * (gloss * 0.3 + glint * 2.2 * facing)

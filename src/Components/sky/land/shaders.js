@@ -619,6 +619,7 @@ export const LAND_SHADE = /* glsl */`
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
     vec3 albGround = alb;
+    float gapFar = 0.0;
     if (tree > 0.0) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
       float spire = (tr.z > 0.5 && tr.z < 2.5) ? 1.0 : 0.0;
@@ -676,6 +677,7 @@ export const LAND_SHADE = /* glsl */`
           if (j > ri) behind = max(behind, landTop(j, az));
         }
         if (behind > tanEl) {
+          gapFar = seeThru;
           alb = mix(alb, albGround, seeThru);
           tree *= 1.0 - seeThru;
           seeThru = 0.0;
@@ -789,7 +791,7 @@ export const LAND_SHADE = /* glsl */`
         float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
-        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.6 * uSavanna);
+        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna);
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
       }
       if (place > 0.01) {
@@ -925,8 +927,10 @@ export const LAND_SHADE = /* glsl */`
       float row0 = floor(yq);
       float fpw = fp * max(-dir.y, 0.002) / level;       // km across a pixel
       // (loose over the plain, thick along the watercourses)
-      float creek = smoothstep(0.62, 0.8, noise(vec2(dot(gp, fw) * 3.0, dot(gp, vec2(-fw.y, fw.x)) * 0.4) + 6.6));
-      float dens = (0.16 + 0.6 * creek) * uSavanna;
+      float creek = smoothstep(0.56, 0.76, noise(vec2(dot(gp, fw) * 3.0, dot(gp, vec2(-fw.y, fw.x)) * 0.4) + 6.6));
+      float dens = (0.14 + 0.8 * creek) * uSavanna;
+      // (the grass greener along them, the water nearer)
+      alb = mix(alb, vec3(0.1, 0.11, 0.045), creek * 0.4 * uSavanna * (1.0 - uSnowCover));
       float cover = 0.0;
       vec3 tcol = vec3(0.0);
       for (int ky = -1; ky <= 1; ky++) {
@@ -941,29 +945,42 @@ export const LAND_SHADE = /* glsl */`
           vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
           float sz = 0.85 + 0.65 * landHash(id.x * 9.1 + id.y * 4.3);
-          vec2 q = vec2(xq, yq) - id - jit * vec2(1.0, 0.6);
-          float Ht = 0.8 * sz;
+          vec2 q = vec2(xq, yq) - id - jit * vec2(0.6, 0.6);
+          float Ht = 0.85 * sz;
           float h = (q.y + 0.4) / Ht;
           if (h < 0.0 || h > 1.05) continue;
-          float R = 0.26 * sz * (0.85 + 0.3 * fract(hp * 17.0));
+          // (twice as wide as tall, or more: an umbrella seen side on)
+          float R = 0.36 * sz * (0.9 + 0.25 * fract(hp * 17.0));
           float x = q.x;
-          // the canopy: flat on top, its rim drooping, feathery at the edge
-          float top = 1.0 - 0.2 * (x / R) * (x / R);
-          float bot = 0.62 + 0.22 * (x / R) * (x / R);
-          float edge = noise(vec2(x * 60.0, h * 20.0) + id * 3.1);
+          float xr = x / R;
+          // the canopy: a flat slab, a little domed, its rim drooping; in
+          // one tier or two (the lower narrower), feathery at its edge
+          float top = 1.0 - 0.1 * xr * xr - 0.08 * xr * xr * xr * xr;
+          float bot = 0.74 - 0.1 * xr * xr;
+          float edge = noise(vec2(x * 50.0, h * 16.0) + id * 3.1);
           float pxx = max(fpw / cs, 0.002);
-          float inC = smoothstep(R + pxx, R - pxx, abs(x) + (edge - 0.5) * 0.04 * sz)
+          float rim = abs(x) + (edge - 0.5) * 0.06 * R;
+          float inC = smoothstep(R + pxx, R - pxx, rim)
                     * smoothstep(bot - 0.03, bot + 0.02, h) * smoothstep(top + 0.02, top - 0.02, h);
-          // the trunk and its fan of branches (a pixel wide at least, fading
-          // as they thin past one)
-          float bh = clamp((h - 0.2) / 0.45, 0.0, 1.0);
-          float fan = 9.0;
-          for (int b = 0; b < 4; b++) {
-            float sp = (float(b) - 1.5) * 0.55 * R + (fract(hp * (5.3 + float(b) * 2.1)) - 0.5) * 0.08;
-            fan = min(fan, abs(x - sp * bh));
+          if (fract(hp * 29.0) < 0.4) {
+            float R2 = R * 0.6;
+            float t2 = bot - 0.04, b2 = bot - 0.15 + 0.04 * xr * xr;
+            inC = max(inC, smoothstep(R2 + pxx, R2 - pxx, rim)
+                         * smoothstep(b2 - 0.03, b2 + 0.02, h) * smoothstep(t2 + 0.02, t2 - 0.02, h));
           }
-          float w = h < 0.2 ? abs(x) : fan;
-          float hw = (h < 0.2 ? 0.012 : 0.006) * sz;
+          // the trunk, a third of the way up, then its limbs: three or four,
+          // bowed outward as they climb to the canopy's underside (a pixel
+          // wide at least, fading as they thin past one)
+          float fork = 0.3 + 0.1 * fract(hp * 41.0);
+          float bh = clamp((h - fork) / max(bot - fork, 0.05), 0.0, 1.0);
+          float fan = 9.0;
+          float lean = (fract(hp * 53.0) - 0.5) * 0.06;
+          for (int b = 0; b < 4; b++) {
+            float sp = ((float(b) - 1.5) * 0.5 + (fract(hp * (5.3 + float(b) * 2.1)) - 0.5) * 0.2) * R;
+            fan = min(fan, abs(x - lean - sp * pow(bh, 0.6)));
+          }
+          float w = h < fork ? abs(x - lean * h / fork) : fan;
+          float hw = (h < fork ? 0.016 - 0.006 * h / fork : 0.008 - 0.004 * bh) * sz;
           float inB = smoothstep(hw + pxx, max(hw - pxx, 0.0), w) * min(1.0, hw / pxx + 0.25)
                     * step(h, bot + 0.02);
           float c = max(inC, inB);
@@ -971,7 +988,9 @@ export const LAND_SHADE = /* glsl */`
             cover = c;
             // (the canopy dark olive, its top catching the light; the limbs
             // near-black)
-            vec3 leafC = vec3(0.045, 0.05, 0.025) * (1.0 + 0.5 * smoothstep(bot + 0.1, top, h));
+            // (dark underneath, the sun on the top, olive)
+            vec3 leafC = mix(vec3(0.03, 0.034, 0.018), vec3(0.075, 0.08, 0.035),
+                             smoothstep(bot, top, h));
             tcol = mix(vec3(0.04, 0.033, 0.028), leafC, inC);
           }
         }
@@ -1296,6 +1315,8 @@ export const LAND_SHADE = /* glsl */`
     inAir = mix(inAir, mix(inAir, shaded, 0.85), hid * forward);
     vec3 T = exp(-t * 0.06 * uHaze * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
     vec3 res = col * T + inAir * (1.0 - T);
+    // (the land past a tree's limbs lies further off: hazier)
+    res = mix(res, inAir, gapFar * 0.4);
     // (the sky between a skyline tree's limbs)
     gSeeThru = seeThru;
     return res;

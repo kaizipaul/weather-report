@@ -43,8 +43,10 @@ const Compass = ({
       {!calm && (
         <g className="compass-arrow" style={{ transform: `rotate(${degree}deg)` }}>
           <circle className="arrow-tail" cy={-40} r={3} />
-          <line className="arrow-shaft" y1={-37} y2={-19} />
-          <line className="arrow-shaft" y1={19} y2={33} />
+          {/* with a bearing in the middle, the arrow keeps only its tail
+              and head, at the rim, and leaves the middle to the text */}
+          {!reading && <line className="arrow-shaft" y1={-37} y2={-19} />}
+          {!reading && <line className="arrow-shaft" y1={19} y2={33} />}
           <path className="arrow-head" d="M -6 31 L 0 42 L 6 31 Z" />
         </g>
       )}
@@ -56,7 +58,10 @@ const Compass = ({
         {calm ? <strong>Calm</strong> : (
           <>
             <span>from</span>
-            <strong>{direction}</strong>
+            {/* the longer the bearing, the smaller it's set, to stay inside the arrow */}
+            <strong style={{ '--chars': `${Math.round(degree)}°${direction}`.length }}>
+              {`${Math.round(degree)}°${direction}`}
+            </strong>
           </>
         )}
       </span>

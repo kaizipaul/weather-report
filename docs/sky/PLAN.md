@@ -452,3 +452,16 @@ The window ices over when its glass falls below freezing with moisture in the ai
 - **Phones.** Its reach is measured against the screen's shorter side, so on a phone held upright the frost from either edge still leaves the middle clear.
 - **At night.** It is lit from the room, as window frost is: a pale glow against the dark, the feathers catching it most. Without that, deep-cold frost (Yakutsk at −27 °C, checked live) all but vanished into the night.
 - **Cost.** The frost's shape (density, crisp ice, droplets) is drawn into its own full-resolution texture only when it changes: when it has grown or melted a hair, the sun has moved across it, or the screen has changed. A settled frost costs one texture read a pixel, not the couple of hundred noise lookups its crystals take. The glass pass is skipped altogether without rain, mist or frost.
+
+## 24. Cumulus from photographs
+
+Refined against photographs of fair-weather cumulus over meadows and a golden-hour congestus.
+- **Shape.** Fair-weather heaps stand about a kilometre tall; the strongest cells build into congestus towers of 3–4 km. Their sides draw in toward the top, so each heap is a dome that breaks into lobes, not a flat-topped pancake.
+- **Shading.** Less of the even, fully diffused glow and darker folds between the lobes, so each billow has a lit side and a shaded crease (the cauliflower).
+- **Note: a reverse-angle camera.** The view always faces the sun (atmosphere/view.js), so at golden hour the clouds are seen backlit: dark shapes with bright rims. The warm, front-lit towers of the photographs (sun behind the viewer) need a camera that can turn away from the sun. To do: a reverse angle, by choice or for moments such as golden hour, which would also bring back rainbows, dropped for the same reason.
+
+## 25. Vegetation
+
+Started from the same meadow photographs: cypresses on the crest, hedgerows, wildflowers in the grass. Still analytic: no geometry.
+- **Trees on the skyline.** On the two nearest rows, trees stand on the crest: round broadleaf crowns (12–18 m across) in groves and hedgerows, and cypress spires (up to 23 m) dotted among them and alone between. They are part of the row's skyline, so the clouds stop at them, the sun's beams stream between them and the skyline's edge is antialiased as the hills' is. Each crown is dark foliage, cypress darker and bluer, shaded as a rounded form (lit on the sun's side) with clumps of leaves where a pixel can hold them.
+- **Wildflowers.** Drifts of poppies, daisies and a little pink and yellow in the greener grass at our feet: each flower a speck where a pixel holds it, further off only their tint. None under snow, nor in the farmed plots.

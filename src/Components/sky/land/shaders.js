@@ -42,8 +42,41 @@ export const LAND_COMMON = /* glsl */`
     if (i == 2) return vec3(5.0, 1.4, 0.67);
     return vec3(14.0, 4.0, 1.5);
   }
-  // a row's skyline in the direction az, as the tangent of its elevation
-  float landTop(int i, float az) {
+  // trees standing on a row's crest: x their height over the bare land
+  // (km), y where across the crown (-1 to 1), z the kind (0 a round
+  // broadleaf, 1 a cypress spire), w its own random number. In groves and
+  // hedgerows, with the odd lone tree between, as on farmland; only on the
+  // two nearest rows (beyond, a tree is under a pixel)
+  vec4 landTree(int i, float az) {
+    if (i > 1) return vec4(0.0);
+    vec3 L = landLayer(i);
+    float x = az * L.x;                    // km along the row
+    float cw = 0.03;
+    float id0 = floor(x / cw);
+    vec4 best = vec4(0.0);
+    for (int k = -1; k <= 1; k++) {
+      float id = id0 + float(k);
+      float sd = id * 1.731 + float(i) * 57.3 + uLandSeed * 3.1;
+      float h1 = landHash(sd), h2 = landHash(sd + 11.7), h3 = landHash(sd + 23.9);
+      // groves and hedgerows where this slow noise is high; a lone tree
+      // anywhere, rarely
+      float grove = smoothstep(0.62, 0.8, landNoise(x * 1.3 + float(i) * 9.1 + uLandSeed));
+      if (h1 > max(grove * 0.85, 0.06)) continue;
+      float cypress = step(mix(0.55, 0.85, grove), h2);
+      float cx = (id + 0.2 + 0.6 * h3) * cw;
+      float r = mix(mix(0.006, 0.009, h2), mix(0.0022, 0.003, h3), cypress);
+      float tall = mix(mix(0.010, 0.015, h3), mix(0.016, 0.023, h2), cypress);
+      float u = (x - cx) / r;
+      if (abs(u) >= 1.0) continue;
+      // a round crown on a short trunk; a cypress, a narrow flame
+      float h = cypress > 0.5 ? tall * pow(1.0 - abs(u), 0.55)
+                              : tall * (0.35 + 0.65 * sqrt(1.0 - u * u)) * smoothstep(1.0, 0.85, abs(u));
+      if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
+    }
+    return best;
+  }
+  // the land itself, without its trees
+  float landBare(int i, float az) {
     vec3 L = landLayer(i);
     // (on flat land, broad low rises: no sharp folds, the fine octaves
     // stretched out, so the line reads as land, not a cut-out)
@@ -54,6 +87,10 @@ export const LAND_COMMON = /* glsl */`
     float h = n * mix(flatH, L.z, uHills);
     // (the Earth's curve lowers the far rows a little)
     return (h - EYE_KM - L.x * L.x / 12740.0) / L.x;
+  }
+  // a row's skyline in the direction az, as the tangent of its elevation
+  float landTop(int i, float az) {
+    return landBare(i, az) + landTree(i, az).x / landLayer(i).x;
   }
   // what a view ray meets of the land: x the row (0-3; 4 the fields in
   // front; -1 nothing, the sky or the sea), y how far along the ray (km),
@@ -232,8 +269,14 @@ export const LAND_SHADE = /* glsl */`
     // how far down the face (0 the skyline, 1 its foot)
     // (against this crest's own height: at the face's foot, where it
     // meets the ground in front, exactly 1)
-    float topH = face ? landTop(ri, az) * Ly.x + EYE_KM : 1.0;
-    float down = face ? clamp(hit.z / max(topH, 0.004), 0.0, 1.0) : 1.0;
+    // (the bare land's: a tree on the crest stands above it)
+    float tanEl = dir.y / level;
+    float bareTan = face ? landBare(ri, az) : 0.0;
+    float topH = face ? bareTan * Ly.x + EYE_KM : 1.0;
+    float down = face ? clamp((bareTan - tanEl) * Ly.x / max(topH, 0.004), 0.0, 1.0) : 1.0;
+    // a tree on the skyline: this pixel is above the bare crest
+    vec4 tr = face ? landTree(ri, az) : vec4(0.0);
+    float tree = face && tr.x > 0.0 && tanEl > bareTan ? 1.0 : 0.0;
     // (on a face, the ground climbs away from us up to the crest: its
     // patterns must vary up the slope too, not only along it, or they run
     // in vertical stripes; at the foot it is the ground in front)
@@ -252,7 +295,7 @@ export const LAND_SHADE = /* glsl */`
       // near the skyline the face turns with the skyline itself; lower,
       // with the spurs
       float e = 0.0025;
-      float dTop = (landTop(ri, az + e) - landTop(ri, az - e)) / (2.0 * e);
+      float dTop = (landBare(ri, az + e) - landBare(ri, az - e)) / (2.0 * e);
       // (gullies fan out and multiply down the slope, as streams join)
       float u = az * Ly.x / Ly.y * 3.2 * mix(1.0, 1.7, down);
       float du = 0.05;
@@ -315,6 +358,28 @@ export const LAND_SHADE = /* glsl */`
       vec3 avg = vec3(0.17, 0.155, 0.075);
       alb = mix(alb, mix(avg, crop, sharp), plots);
     }
+    // wildflowers in the meadow at our feet: drifts of red poppies, white
+    // daisies, a little pink and yellow, in the greener grass; each flower
+    // a speck where a pixel can hold it, further off only their tint
+    float bloom = face ? 0.0 : (1.0 - 0.8 * dry) * (1.0 - uSnow) * (1.0 - plots)
+                * smoothstep(0.42, 0.72, noise(gp * 55.0 + 3.3))
+                * (1.0 - smoothstep(0.004, 0.02, fp));
+    if (bloom > 0.001) {
+      vec2 fc = gp * 2500.0;                      // 40 cm cells
+      vec2 id = floor(fc);
+      float hh = landHash(id.x * 3.1 + id.y * 71.7 + 0.5);
+      float hk = landHash(id.y * 5.7 - id.x * 13.3 + 0.25);
+      vec2 jit = vec2(landHash(id.x * 7.7 + id.y * 1.3), landHash(id.y * 9.1 + id.x * 2.9));
+      float speck = smoothstep(0.3, 0.16, length(fract(fc) - 0.2 - 0.6 * jit))
+                  * step(1.0 - 0.85 * bloom, hh);
+      vec3 petal = hk < 0.45 ? vec3(0.40, 0.025, 0.04)      // poppy
+                 : hk < 0.78 ? vec3(0.50, 0.50, 0.45)       // daisy
+                 : hk < 0.9 ? vec3(0.42, 0.08, 0.22)        // pink
+                 : vec3(0.50, 0.38, 0.04);                  // buttercup
+      float sharp = 1.0 - smoothstep(0.0003, 0.0012, fp);
+      alb = mix(alb, mix(vec3(0.42, 0.24, 0.17), petal, sharp),
+                mix(0.13 * bloom, speck, sharp));
+    }
     // close by, the ground's own mottle: tufts and bare patches, too fine
     // to draw far off
     float near = 1.0 - smoothstep(0.004, 0.02, fp);
@@ -328,6 +393,24 @@ export const LAND_SHADE = /* glsl */`
     rock *= uHills;
     vec3 stone = mix(vec3(0.17, 0.155, 0.14), vec3(0.24, 0.22, 0.2), gully);
     alb = mix(alb, stone, rock);
+    // the trees: dark foliage, cypress darker and bluer, each crown in
+    // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
+    // and rounded: lit on the sun's side, shaded below and on the other
+    if (tree > 0.5) {
+      float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
+      vec3 leaf = mix(vec3(0.05, 0.075, 0.03), vec3(0.028, 0.042, 0.026), tr.z);
+      leaf *= 0.8 + 0.4 * fract(tr.w * 7.3);
+      float leafPx = Ly.x * pix * 900.0;
+      float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
+      leaf *= 1.0 + (clump - 0.5) * 0.9 * (1.0 - smoothstep(0.5, 1.5, leafPx));
+      alb = leaf * mix(0.75, 1.0, tv);
+      float side = tr.y;
+      float lean = mix(tv - 0.45, 0.25, tr.z);
+      n = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
+      gully = 0.0;
+      rock = 0.0;
+      dry = 0.0;
+    }
     // snow lies on the gentler ground and fills the gullies, the steep
     // crests stay dark
     float lie = smoothstep(0.35, 0.8, n.y) * 0.7 + gully * 0.5 + 0.2;
@@ -346,7 +429,7 @@ export const LAND_SHADE = /* glsl */`
     // light breeze brings only the odd one. Fine waves fade out where a
     // pixel spans them; the broad patches carry on into the distance.
     float bend = 0.0;
-    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9);
+    float gusty = uGrassWind * (1.0 - rock) * (1.0 - uSnow * 0.9) * (1.0 - tree);
     if (gusty > 0.001) {
       vec2 wd = uGrassDir;
       vec2 wq = vec2(dot(gp, wd), dot(gp, vec2(-wd.y, wd.x)));
@@ -399,7 +482,7 @@ export const LAND_SHADE = /* glsl */`
     // grass, even unseen blade by blade: looking toward a low sun the
     // light comes through it, a warm glow; with the sun behind us a bright
     // hot spot, where every blade hides its own shadow
-    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8);
+    float grass = (1.0 - rock) * (1.0 - uSnow * 0.8) * (1.0 - 0.6 * tree);
     float toward = max(dot(dir, L), 0.0);
     float away = max(dot(-dir, L), 0.0);
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);

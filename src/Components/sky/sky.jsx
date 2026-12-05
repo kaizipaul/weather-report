@@ -393,7 +393,7 @@ const Sky = () => {
   if (debug.turn !== null) flora.turn = debug.turn;
   if (debug.bare !== null) flora.bare = debug.bare;
   if (debug.wet !== null) flora.wet = debug.wet;
-  const floraKey = [flora.conifer, flora.med, flora.savanna, flora.turn, flora.bare, flora.wet].join();
+  const floraKey = ['conifer', 'med', 'savanna', 'turn', 'bare', 'wet'].map((k) => flora[k]).join();
   useEffect(() => {
     if (!ready) return;
     const [conifer, med, savanna, turn, bare, wet] = floraKey.split(',').map(Number);

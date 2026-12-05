@@ -121,7 +121,7 @@ export const LAND_COMMON = /* glsl */`
                  * (0.9 + 0.1 * landNoise(x * 160.0)) * uHills;
       // (a conifer forest's roof is a saw of spires, one every few metres)
       float saw = 1.0 - abs(fract(x / 0.005 + landNoise(x * 30.0)) * 2.0 - 1.0);
-      roof *= mix(1.0, 0.7 + 0.6 * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
+      roof *= mix(1.0, 0.55 + 0.9 * saw * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
       // (the crowns above it only show their tops, softened)
       float lump = best.x > roof ? roof + (best.x - roof) * 0.45 : roof;
       if (lump > 0.0) best = vec4(lump, best.x > roof ? best.y : (landNoise(x * 220.0) - 0.5) * 1.4,
@@ -620,7 +620,9 @@ export const LAND_SHADE = /* glsl */`
       // running from the skyline down into the folds)
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       layW = lay;
-      wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills
+      // (the boreal forest covers the hills but for bogs and bare tops)
+      float wl = mix(0.52, 0.36, smoothstep(0.5, 0.9, uConifer));
+      wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * uHills
            * (1.0 - 0.85 * uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
@@ -652,7 +654,7 @@ export const LAND_SHADE = /* glsl */`
         leaf *= 0.85 + 0.3 * tone;
         // (the gaps between crowns in shadow; at a distance, their share;
         // a spruce a cone, lit down its sunny flank with a sharp ridge)
-        float lit = con ? smoothstep(0.2, -0.4, fc.x) * smoothstep(1.0, 0.2, d) : smoothstep(1.0, 0.5, d);
+        float lit = con ? 0.45 + 0.55 * smoothstep(0.2, -0.4, fc.x) * smoothstep(1.0, 0.4, d) : smoothstep(1.0, 0.5, d);
         leaf *= mix(0.82, mix(con ? 0.5 : 0.62, 1.0, lit), sharp);
         // (and a far wood's tone: its share of spruce, its share turned or
         // bare, averaged)

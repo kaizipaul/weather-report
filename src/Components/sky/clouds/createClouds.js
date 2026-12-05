@@ -90,6 +90,9 @@ export default function createClouds(renderer, {
       uLand: { value: 0 },
       uHills: { value: 0 },
       uLandSeed: { value: 0 },
+      uConifer: { value: 0.15 },
+      uMed: { value: 0 },
+      uSavanna: { value: 0 },
     },
   });
   // the sun close-up: a small, sharp window of cloud round the sun, for

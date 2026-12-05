@@ -5,6 +5,7 @@ import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { dayOfYear, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
+import floraFor from './land/flora';
 import { snowLook } from './land/snowCover';
 import {
   applyFrost, applyTint, applyTone, clearTint,
@@ -43,6 +44,8 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //   ?snowdepth=0.1&snowfresh=4   snow on the ground (m) and fallen in the
 //                 last day (cm), with ?temp= for a thaw (land/snowCover.js)
 //   ?moonsnow=silver   moonlit snow silver-grey, not the faint cold blue
+//   ?flora=boreal|temperate|med|savanna   the plants, whatever the latitude;
+//                 ?turn=0.8&bare=0.3 the broadleaves' leaves (land/flora.js)
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -66,6 +69,9 @@ const debug = (() => {
     snowDepth: num('snowdepth'),
     snowFresh: num('snowfresh'),
     moonSnowSilver: q.get('moonsnow') === 'silver',
+    flora: q.get('flora'),
+    turn: num('turn'),
+    bare: num('bare'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
@@ -375,6 +381,23 @@ const Sky = () => {
     const [green, bloom] = seasonKey.split(',').map(Number);
     skyRef.current?.setSeason({ green, bloom });
   }, [ready, seasonKey]);
+
+  // the plants: which kinds grow and the broadleaves' year (land/flora.js)
+  const flora = floraFor({
+    lat: weather?.lat ?? 0,
+    day: dayOfYear(weather?.localTime),
+    look: debug.flora,
+  });
+  if (debug.turn !== null) flora.turn = debug.turn;
+  if (debug.bare !== null) flora.bare = debug.bare;
+  const floraKey = [flora.conifer, flora.med, flora.savanna, flora.turn, flora.bare].join();
+  useEffect(() => {
+    if (!ready) return;
+    const [conifer, med, savanna, turn, bare] = floraKey.split(',').map(Number);
+    skyRef.current?.setFlora({
+      conifer, med, savanna, turn, bare,
+    });
+  }, [ready, floraKey]);
 
   useEffect(() => {
     if (ready && debug.moonSnowSilver) skyRef.current?.setMoonSnow(false);

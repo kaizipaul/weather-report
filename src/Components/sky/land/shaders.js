@@ -11,6 +11,10 @@ export const LAND_COMMON = /* glsl */`
   // uLand: 0 the sea, 1 land (eased between, when the city changes);
   // uHills: 0 flat land, 1 hills; uLandSeed: which hills
   uniform float uLand, uHills, uLandSeed;
+  // the flora (land/flora.js), 0-1: uConifer the share of spruce and fir
+  // in the woods; uMed a Mediterranean land (stone pines and cypress,
+  // maquis); uSavanna open grass with flat-topped acacias, few woods
+  uniform float uConifer, uMed, uSavanna;
   const float EYE_KM = 0.025;   // the eye above the water or the fields
 
   float landHash(float p) {
@@ -68,42 +72,67 @@ export const LAND_COMMON = /* glsl */`
       // groves and hedgerows where this slow noise is high; a lone tree
       // anywhere, rarely
       float grove = landGrove(i, az);
-      if (h1 > max(grove * mix(0.85, 0.97, uHills), mix(0.06, 0.015, uHills))) continue;
+      // (on the savanna no groves, but lone trees all along)
+      float stand = mix(grove * mix(0.85, 0.97, uHills), 0.0, uSavanna * 0.85);
+      if (h1 > max(stand, mix(mix(0.06, 0.015, uHills), 0.3, uSavanna))) continue;
       // (cypresses are farmland's, on a plain; on hills, woods: a low,
       // lumpy canopy along the crest, trees a fraction of the hill, never
       // spires that would make the ridge look like a toy)
-      float cypress = step(mix(0.55, 0.85, grove), h2) * step(uHills, 0.5);
+      float cypress = step(mix(0.55, 0.85, grove), h2) * step(uHills, 0.5)
+                    * (1.0 - step(0.5, uSavanna));
+      // the kind (z): 0 a round broadleaf, 1 a cypress, 2 a spruce or
+      // fir, 3 a flat-topped tree (a stone pine by the Mediterranean, an
+      // acacia on the savanna)
+      float h4 = landHash(sd + 37.1);
+      float kind = cypress;
+      if (kind < 0.5) {
+        if (h4 < uConifer) kind = 2.0;
+        else if (h4 < uConifer + max(uSavanna, uMed * 0.35)) kind = 3.0;
+      }
       float cx = (id + 0.2 + 0.6 * h3) * cw;
-      // (broadleaf crowns wide enough to run together into a hedgerow)
-      float r = mix(mix(0.008, 0.014, h2), mix(0.0022, 0.003, h3), cypress);
-      float tall = mix(mix(0.008, 0.016, h3 * h3), mix(0.014, 0.024, h2), cypress)
-                 * mix(1.0, 0.55, uHills);
+      // (broadleaf crowns wide enough to run together into a hedgerow;
+      // a spruce narrow, a flat-top broad)
+      float r = kind == 1.0 ? mix(0.0022, 0.003, h3)
+              : kind == 2.0 ? mix(0.0032, 0.0045, h3)
+              : kind == 3.0 ? mix(0.009, 0.016, h2)
+              : mix(0.008, 0.014, h2);
+      float tall = (kind == 1.0 ? mix(0.014, 0.024, h2)
+                  : kind == 2.0 ? mix(0.016, 0.026, h2)
+                  : kind == 3.0 ? mix(0.008, 0.013, h3)
+                  : mix(0.008, 0.016, h3 * h3)) * mix(1.0, 0.55, uHills);
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
-      // a round crown on a short trunk; a cypress, a narrow flame
-      // (a crown is a dome, its edge lumpy with boughs)
-      float h = cypress > 0.5 ? tall * pow(1.0 - abs(u), 0.8)
-                              : tall * pow(1.0 - u * u, 0.6)
-                                * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
-      if (h > best.x) best = vec4(h, u, cypress, h1 + h3);
+      // a round crown on a short trunk, its edge lumpy with boughs; a
+      // cypress a narrow flame; a spruce a spire, its sides stepped with
+      // its tiers of drooping boughs; a flat-top a parasol, flat above,
+      // its rim dropping away steeply
+      float h = kind == 1.0 ? tall * pow(1.0 - abs(u), 0.8)
+              : kind == 2.0 ? tall * (1.0 - abs(u)) * (0.9 + 0.1 * fract((1.0 - abs(u)) * 5.0 + h3))
+              : kind == 3.0 ? tall * smoothstep(1.0, 0.7, abs(u)) * (0.93 + 0.07 * landNoise(u * 5.0 + h3 * 20.0))
+              : tall * pow(1.0 - u * u, 0.6) * (0.88 + 0.12 * landNoise(u * 4.0 + h3 * 20.0));
+      if (h > best.x) best = vec4(h, u, kind, h1 + h3);
     }
     // (on the hills, a wooded crest is one canopy, not a row of domes: the
     // crowns run together into a roof a few metres under their tops, with
     // only a little unevenness left above it, tapering at the wood's ends)
     if (uHills > 0.01) {
-      float g = smoothstep(0.25, 0.75, landGrove(i, az));
+      float g = smoothstep(0.25, 0.75, landGrove(i, az)) * (1.0 - uSavanna);
       float roof = g * 0.0058 * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
                  * (0.9 + 0.1 * landNoise(x * 160.0)) * uHills;
+      // (a conifer forest's roof is a saw of spires, one every few metres)
+      float saw = 1.0 - abs(fract(x / 0.005 + landNoise(x * 30.0)) * 2.0 - 1.0);
+      roof *= mix(1.0, 0.7 + 0.6 * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
       // (the crowns above it only show their tops, softened)
       float lump = best.x > roof ? roof + (best.x - roof) * 0.45 : roof;
       if (lump > 0.0) best = vec4(lump, best.x > roof ? best.y : (landNoise(x * 220.0) - 0.5) * 1.4,
-                                  best.z, best.x > roof ? best.w : 0.37);
+                                  best.x > roof ? best.z : (uConifer > 0.5 ? 2.0 : 0.0),
+                                  best.x > roof ? best.w : 0.37);
     }
     // hedgerows on a plain's farmland: a low, lumpy line of bushes 3-6 m
     // tall running along the rise for a few hundred metres, the trees
     // standing out of it
     float hedge = smoothstep(0.64, 0.68, landNoise(x * 4.3 + float(i) * 5.7 + uLandSeed * 2.0))
-                * (1.0 - uHills);
+                * (1.0 - uHills) * (1.0 - uSavanna);
     // (broken by gaps, gates between the fields: one every 150 m or so,
     // 6-10 m wide, now and then left out)
     float gc = x / 0.15;
@@ -187,6 +216,25 @@ export const LAND_SHADE = /* glsl */`
   uniform float uGrassWind, uGrassGust, uGrassRun;
   // the season (land/season.js): how green the grass is, how much in flower
   uniform float uGreen, uBloom;
+  // the broadleaves' year (land/flora.js): uTurn how far their leaves
+  // have turned (gold, orange, red), uBare how many have fallen
+  uniform float uTurn, uBare;
+  // a broadleaf's leaves through the year: green, then turning (each tree
+  // in its own time, t its random number: gold, orange, rust, red, some
+  // still green), then falling to the bare twigs, a purple-brown haze
+  // (evergreen in a Mediterranean land: holm oak and olive)
+  vec3 leafYear(vec3 green, float t) {
+    float ev = uMed * 0.85;
+    vec3 fall = t < 0.3 ? vec3(0.30, 0.22, 0.035)        // gold (birch, field maple)
+              : t < 0.55 ? vec3(0.32, 0.13, 0.03)        // orange (beech)
+              : t < 0.72 ? vec3(0.20, 0.10, 0.045)       // rust (oak)
+              : t < 0.86 ? vec3(0.26, 0.05, 0.03)        // red (cherry, rowan)
+              : green * 1.05;                            // late to turn
+    float turned = smoothstep(t * 0.55, t * 0.55 + 0.45, uTurn) * (1.0 - ev);
+    vec3 c = mix(green, fall, turned);
+    float bare = smoothstep(t * 0.5, t * 0.5 + 0.5, uBare) * (1.0 - ev);
+    return mix(c, vec3(0.095, 0.08, 0.075), bare);
+  }
   // the snow lying on the land (land/snowCover.js): cover, fresh snow on
   // the trees, a thaw
   uniform float uSnowCover, uSnowTrees, uThaw, uSnowDeep, uSnowMost, uSnowCold;
@@ -431,7 +479,7 @@ export const LAND_SHADE = /* glsl */`
     // earth with soft edges; it averages out where a pixel spans several
     // (in the middle distance: close by, the wild grass at our feet)
     float plots = (face ? 0.85 * (1.0 - uHills) : mix(0.85, 0.3, uHills))
-                * smoothstep(0.4, 2.5, length(gp));
+                * smoothstep(0.4, 2.5, length(gp)) * (1.0 - 0.85 * uSavanna);
     if (plots > 0.0) {
       vec2 pq = gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2;
       vec2 cell = floor(pq);
@@ -451,6 +499,13 @@ export const LAND_SHADE = /* glsl */`
       float sharp = 1.0 - smoothstep(0.2, 0.7, fp * 2.4);
       vec3 avg = mix(vec3(0.17, 0.155, 0.075), vec3(0.24, 0.185, 0.09), (1.0 - uGreen) * 0.75);
       alb = mix(alb, mix(avg, crop, sharp), plots);
+    }
+    // the savanna's red earth, bare between the grass clumps, more of it
+    // in a dry season
+    if (uSavanna > 0.01) {
+      float earth = smoothstep(0.55, 0.8, noise(gp * 5.0 + 2.2) * 0.6 + noise(gp * 40.0) * 0.4)
+                  * uSavanna * mix(0.7, 0.25, uGreen);
+      alb = mix(alb, vec3(0.22, 0.12, 0.065), earth);
     }
     // tussocks in the grass at our feet: clumps half a metre across, each
     // a little mound (lit on the sun's side, its foot in shadow among its
@@ -525,7 +580,12 @@ export const LAND_SHADE = /* glsl */`
     // and rounded: lit on the sun's side, shaded below and on the other
     if (tree > 0.0) {
       float tv = clamp((tanEl - bareTan) * Ly.x / max(tr.x, 1e-4), 0.0, 1.0);
-      vec3 leaf = mix(vec3(0.07, 0.10, 0.035), vec3(0.05, 0.075, 0.035), tr.z);
+      float spire = (tr.z > 0.5 && tr.z < 2.5) ? 1.0 : 0.0;
+      vec3 broad = mix(vec3(0.07, 0.10, 0.035), vec3(0.07, 0.08, 0.05), uMed);
+      vec3 leaf = tr.z > 2.5 ? mix(vec3(0.06, 0.085, 0.04), vec3(0.085, 0.095, 0.04), uSavanna)
+                : tr.z > 1.5 ? vec3(0.038, 0.062, 0.048)
+                : tr.z > 0.5 ? vec3(0.05, 0.075, 0.035)
+                : leafYear(broad, fract(tr.w * 3.7));
       leaf *= 0.8 + 0.4 * fract(tr.w * 7.3);
       float leafPx = Ly.x * pix * 900.0;
       float clump = noise(vec2(az * Ly.x, tanEl * Ly.x) * 900.0 + tr.w * 13.0);
@@ -533,7 +593,7 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, leaf * mix(0.75, 1.0, tv), tree);
       crownTop = mix(tv, 1.0 - abs(tr.y), 0.35);
       float side = tr.y;
-      float lean = mix(tv - 0.45, 0.25, tr.z);
+      float lean = mix(tv - 0.45, 0.25, spire);
       vec3 tn = normalize(across * side + up * lean - flatDir * sqrt(max(1.0 - side * side, 0.05)));
       n = normalize(mix(n, tn, tree));
       gully *= 1.0 - tree;
@@ -555,7 +615,8 @@ export const LAND_SHADE = /* glsl */`
       // running from the skyline down into the folds)
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
       layW = lay;
-      wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills;
+      wood = smoothstep(0.52, 0.62, lay) * (1.0 - rock) * uHills
+           * (1.0 - 0.85 * uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
         // of the neighbouring crowns, each its own size, packed close)
@@ -573,15 +634,28 @@ export const LAND_SHADE = /* glsl */`
           float dd = length(o);
           if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 9.7 + id.y * 2.3); }
         }
+        // (spruce and fir among the broadleaves, by their share)
+        bool con = fract(tone * 13.1) < uConifer;
         // (under fresh snow the crowns' own pattern is lost in it: white
         // on the boughs against dark gaps would draw every crown as a
         // cobble)
         float sharp = (1.0 - smoothstep(0.3, 1.0, fp / cs0)) * (1.0 - 0.85 * max(uSnowTrees, uSnowMost));
         woodGap = smoothstep(0.7, 1.0, d);
         woodSharp = sharp;
-        vec3 leaf = vec3(0.055, 0.08, 0.032) * (0.85 + 0.3 * tone);
-        // (the gaps between crowns in shadow; at a distance, their share)
-        leaf *= mix(0.82, mix(0.62, 1.0, smoothstep(1.0, 0.5, d)), sharp);
+        vec3 leaf = con ? vec3(0.033, 0.055, 0.042)
+                  : leafYear(mix(vec3(0.055, 0.08, 0.032), vec3(0.062, 0.07, 0.045), uMed), fract(tone * 7.9));
+        leaf *= 0.85 + 0.3 * tone;
+        // (the gaps between crowns in shadow; at a distance, their share;
+        // a spruce a cone, lit down its sunny flank with a sharp ridge)
+        float lit = con ? smoothstep(0.2, -0.4, fc.x) * smoothstep(1.0, 0.2, d) : smoothstep(1.0, 0.5, d);
+        leaf *= mix(0.82, mix(con ? 0.5 : 0.62, 1.0, lit), sharp);
+        // (and a far wood's tone: its share of spruce, its share turned or
+        // bare, averaged)
+        if (sharp < 0.999) {
+          vec3 far = mix(leafYear(mix(vec3(0.055, 0.08, 0.032), vec3(0.062, 0.07, 0.045), uMed), 0.45),
+                         vec3(0.033, 0.055, 0.042), uConifer) * 0.82;
+          leaf = mix(mix(far, leaf, 0.35), leaf, sharp);
+        }
         alb = mix(alb, leaf, wood);
         // (a canopy's snow is not crown by crown: see the blotches below)
         crownTop = -1.0;
@@ -610,6 +684,10 @@ export const LAND_SHADE = /* glsl */`
         // grass between: not an even scatter)
         float clump = smoothstep(0.42, 0.62, noise(gp * 11.0 + 3.7));
         place = max(fringe * mix(0.55, 1.0, clump), heath * 0.95 * clump) * (1.0 - 0.6 * rock) * onHill;
+        // (a Mediterranean hillside is maquis: dense evergreen scrub over
+        // most of it; the savanna's, thorn bushes scattered thin)
+        place = mix(place, max(place, smoothstep(0.3, 0.6, noise(gp * 4.0 + 8.0)) * 0.9), uMed * (1.0 - rock));
+        place = mix(place, smoothstep(0.35, 0.7, noise(gp * 6.0 + 1.0)) * 0.45, uSavanna);
       } else if (!face || uHills < 0.5) {
         // (the plots' own grid: a margin where two meet, broken by gates
         // and gaps)
@@ -672,6 +750,8 @@ export const LAND_SHADE = /* glsl */`
         vec3 bush = onHill > 0.01
           ? (rock > 0.2 ? juniper : kn < 0.35 ? gorse : kn < 0.62 ? heather : kn < 0.82 ? broom : juniper)
           : (kn < 0.55 ? bramble : kn < 0.8 ? gorse : broom);
+        bush = mix(bush, vec3(0.058, 0.066, 0.044), uMed * 0.7);     // maquis, grey-green
+        bush = mix(bush, vec3(0.078, 0.082, 0.04), uSavanna * 0.8);   // thorn scrub, olive
         bush *= 0.85 + 0.3 * tone;
         // (lit on top, dark at the foot and in the gaps between twigs)
         bush *= mix(0.78, mix(0.5, 1.08, smoothstep(1.0, 0.35, d)) * (0.85 + 0.3 * rag), sharp);

@@ -1,0 +1,66 @@
+// The plants on the land, from where the city is and the day of the year:
+// which kinds of tree and scrub grow (the same plain and hills, dressed by
+// their climate) and where the broadleaves are in their year.
+//   - conifer: the share of spruce and fir in the woods; a few in any
+//     temperate wood, most of them in the north (boreal forest)
+//   - med: a Mediterranean land (~30–46°): stone pines and cypress on the
+//     skyline, evergreen holm oak and olive, the hills under maquis
+//   - savanna: the tropics, open grass with flat-topped acacias scattered
+//     over it, few woods and no hedges, red earth between the grass
+//   - turn / bare: how far the broadleaves' leaves have turned (gold,
+//     orange, red) and how many have fallen; temperate lands only
+// A stand-in, by latitude, for the climate the city's own weather record
+// will give (see docs/sky/PLAN.md §27). The south has its seasons half a
+// year on. All 0–1.
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const smooth = (a, b, x) => {
+  const t = clamp01((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+const r2 = (v) => Math.round(v * 100) / 100;
+
+// the debug looks (?flora=): the climates, whatever the latitude
+export const FLORA_LOOKS = {
+  boreal: { conifer: 0.9, med: 0, savanna: 0 },
+  temperate: { conifer: 0.15, med: 0, savanna: 0 },
+  med: { conifer: 0.1, med: 1, savanna: 0 },
+  savanna: { conifer: 0, med: 0, savanna: 1 },
+};
+
+// the broadleaves' year, by the north's day: turning from mid-September
+// to mid-October, falling through November, bare until the leaves break
+// in April
+export function leafYear(d) {
+  let turn = 0;
+  if (d >= 250) turn = smooth(250, 290, d);
+  else if (d < 95) turn = 1;
+  let bare = 0;
+  if (d >= 295) bare = smooth(295, 330, d);
+  else if (d < 125) bare = 1 - smooth(95, 125, d);
+  return { turn, bare };
+}
+
+export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
+  const a = Math.abs(lat);
+  const d = lat < 0 ? (day + 182.5) % 365 : day;
+  const tm = smooth(44, 50, a); // Mediterranean → temperate
+  const tr = smooth(28, 20, a); // → tropics
+  const climate = FLORA_LOOKS[look] || {
+    conifer: (1 - tr) * tm * (0.15 + 0.75 * smooth(52, 62, a)),
+    med: (1 - tr) * (1 - tm) * smooth(26, 32, a),
+    savanna: tr,
+  };
+  // (deciduous woods are the temperate lands'; the Mediterranean's
+  // evergreen, the tropics' have no autumn)
+  const { turn, bare } = leafYear(d);
+  let decid = 1 - tr;
+  if (look) decid = look === 'temperate' || look === 'boreal' ? 1 : 0;
+  return {
+    conifer: r2(climate.conifer),
+    med: r2(climate.med),
+    savanna: r2(climate.savanna),
+    turn: r2(turn * decid),
+    bare: r2(bare * decid),
+  };
+}

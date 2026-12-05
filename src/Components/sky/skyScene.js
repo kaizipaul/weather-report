@@ -1021,6 +1021,12 @@ export default function createSky(canvas, {
       uSnowCold: { value: 0 },
       uMoonBlue: { value: 1 },
       uBloom: { value: 0.2 },
+      // the flora (land/flora.js)
+      uConifer: { value: 0.15 },
+      uMed: { value: 0 },
+      uSavanna: { value: 0 },
+      uTurn: { value: 0 },
+      uBare: { value: 0 },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
       uGrassDir: { value: new Vector2(-1, 0) },
@@ -1200,6 +1206,10 @@ export default function createSky(canvas, {
       c.uLand.value = land.land;
       c.uHills.value = land.hills;
       c.uLandSeed.value = u.uLandSeed.value;
+      // (the trees on the skyline the clouds stop at are the flora's)
+      c.uConifer.value = u.uConifer.value;
+      c.uMed.value = u.uMed.value;
+      c.uSavanna.value = u.uSavanna.value;
       // the fog layer's optical depth toward the sun (see fogMarch in
       // clouds/shaders.js: 3/km × fog at the ground, 300 m deep, the eye
       // 200 m up), for the sun's disk seen through it
@@ -1646,6 +1656,18 @@ export default function createSky(canvas, {
     setSeason({ green = 0.4, bloom = 0.2 } = {}) {
       sky.uniforms.uGreen.value = green;
       sky.uniforms.uBloom.value = bloom;
+      if (!frame) render();
+    },
+    // the plants (land/flora.js): { conifer, med, savanna, turn, bare }, 0–1
+    setFlora({
+      conifer = 0.15, med = 0, savanna = 0, turn = 0, bare = 0,
+    } = {}) {
+      const u = sky.uniforms;
+      u.uConifer.value = conifer;
+      u.uMed.value = med;
+      u.uSavanna.value = savanna;
+      u.uTurn.value = turn;
+      u.uBare.value = bare;
       if (!frame) render();
     },
     setLand({ kind, seed = 0 }, instant = false) {

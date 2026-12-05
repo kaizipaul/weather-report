@@ -431,3 +431,13 @@ Gusts run across the fields and the lower slopes as waves, shading only (no blad
 - **How it moves.** A steady wind ripples the whole field faintly. Gust patches are broad and wider across the wind than along it, with crests across the wind inside them: a ramp in phase, plus a finer ripple.
 - **How far.** The fine waves fade out where a pixel spans them (`fp` over 4–30 m), and the broad patches carry on to about 250 m a pixel. Beyond that, a field averages out to its own colour, and the darker grass between the gusts keeps its average brightness.
 - **Where.** Never on rock; it fades under snow. On the static tiers the sky holds still, so the grass does too.
+
+## 23. Frost on the glass
+
+The window ices over when its glass falls below freezing with moisture in the air to freeze onto it (`glassFrost.js`, drawn in `precipitation/glass.js`).
+
+- **When.** The glass runs colder than the air on a clear, still night, because it loses its heat to the open sky: up to 3.5 °C colder, a quarter of that by day, none in wind or under cloud (`glassTemp`). It frosts from 1 °C at the glass down, heavier the damper the air. In deep cold (from −6 °C) the room's own moisture freezes on the inside of the pane, however dry the air outside. With no temperature data there is no frost.
+- **How it grows.** Inward from the frame, where the glass is coldest: the edges first, then the corners, reaching up to about 40% of the screen in. It grows in over seconds (a still frame shows it grown). It grows as fern frost does: straight spines pointing in toward the warmer middle, thick at the root and tapering, with fine barbs off both sides at 60° (ice's hexagonal habit). Feathers come in three sizes: big near the frame, fine further in, and tiny ones in the white crust along the frame. The edge is ragged, with feathers reaching out past the glaze.
+- **Following the light.** The sun shining on the glass warms it: the frost thins and pulls back round the sun, and a higher sun clears more of the pane. Ice scatters light, so the frost glows warm near the sun. At night the city's lights blur through it, and the odd facet glints.
+- **Text.** Kept lighter over the page's cards and headings.
+- **Cost.** Only where there is frost; the glass pass is skipped altogether without rain, mist or frost.

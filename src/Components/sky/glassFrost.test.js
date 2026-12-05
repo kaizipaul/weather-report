@@ -1,0 +1,45 @@
+import glassFrost, { glassTemp } from './glassFrost';
+
+describe('glassTemp', () => {
+  it('runs colder than the air under a clear, still night sky', () => {
+    expect(glassTemp({
+      tempC: 2, windKph: 0, cover: 0, isDay: false,
+    })).toBeCloseTo(-1.5);
+  });
+
+  it('keeps to the air in wind or under cloud', () => {
+    expect(glassTemp({
+      tempC: 2, windKph: 30, cover: 0, isDay: false,
+    })).toBeCloseTo(2);
+    expect(glassTemp({
+      tempC: 2, windKph: 0, cover: 1, isDay: false,
+    })).toBeCloseTo(2);
+  });
+});
+
+describe('glassFrost', () => {
+  it('leaves warm glass clear', () => {
+    expect(glassFrost({ tempC: 8, dewC: 7 })).toBe(0);
+  });
+
+  it('frosts a clear, calm, damp night just above freezing', () => {
+    const night = glassFrost({
+      tempC: 1, dewC: 0, windKph: 2, cover: 0.05, isDay: false,
+    });
+    const cloudy = glassFrost({
+      tempC: 1, dewC: 0, windKph: 2, cover: 1, isDay: false,
+    });
+    expect(night).toBeGreaterThan(0.4);
+    expect(cloudy).toBeLessThan(night);
+  });
+
+  it('frosts heavily in a damp hard frost, and some even in dry deep cold', () => {
+    expect(glassFrost({ tempC: -8, dewC: -9 })).toBeGreaterThan(0.9);
+    expect(glassFrost({ tempC: -20, humidity: 30 })).toBeGreaterThan(0.6);
+  });
+
+  it('gives nothing without data', () => {
+    expect(glassFrost({})).toBeNull();
+    expect(glassFrost({ tempC: -3 })).toBeNull();
+  });
+});

@@ -1038,6 +1038,10 @@ export default function createSky(canvas, {
   let drift = 0;
   // how readily the glass fogs (glassFog.js), null for a guess
   let fogOnGlass = null;
+  // how far frost has grown on it (glassFrost.js), eased; and its target
+  let frostOnGlass = 0;
+  let frostNow = 0;
+  let frostAt = -1;
   // the land under the sky (land/landKind.js): the sea (land 0), or land
   // (1), hilly (hills 1) or flat (0); eased like the weather
   const land = { land: 0, hills: 0 };
@@ -1190,6 +1194,24 @@ export default function createSky(canvas, {
       // (snow mists it far less: the flakes are dry, and must show through)
       const wet = Math.max(Math.min(1, now.rain * 4 + now.snow * 0.5), now.fog);
       glass.uniforms.uFog.value = wet * (fogOnGlass ?? 0.45);
+    }
+    // frost grows in slowly from the frame (a still frame: grown), and the
+    // sun shining on the glass draws it back and glows through it
+    {
+      const g = glass.uniforms;
+      const sunOn = now.day * clamp01(now.elev * 5) * (1 - now.dark * 0.9)
+        * (1 - 0.7 * clamp01((now.cover - 0.6) / 0.4));
+      // (a low sun only thins it; a high one clears much of it)
+      const target = frostOnGlass * (1 - 0.55 * sunOn * clamp01(now.elev * 2.5));
+      const dt = frostAt < 0 ? 0 : Math.max(0, clock - frostAt);
+      frostAt = clock;
+      const grow = still || dt === 0 ? 1 : 1 - Math.exp(-dt / 6);
+      frostNow += (target - frostNow) * grow;
+      g.uFrost.value = frostNow;
+      g.uSunGlow.value = sunOn;
+      const sp = sky.uniforms.uSunP.value;
+      const asp = sky.uniforms.uRes.value.x / sky.uniforms.uRes.value.y;
+      g.uSunUv.value.set(sp.x / asp, sp.y);
     }
     // the sun, where it is on screen and how much it glints through the
     // drops (a bright sun behind thin cloud; nothing under a heavy deck)
@@ -1551,6 +1573,14 @@ export default function createSky(canvas, {
       if (!frame) render();
     },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess
+    // how frosted the window is, 0–1 (glassFrost.js)
+    setGlassFrost(next) {
+      frostOnGlass = Number.isFinite(next) ? next : 0;
+      if (!frame) {
+        apply();
+        render();
+      }
+    },
     setGlassFog(next) {
       fogOnGlass = next;
       if (!frame) {

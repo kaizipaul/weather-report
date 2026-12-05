@@ -111,6 +111,10 @@ const FRAGMENT = /* glsl */`
   uniform sampler2D tSky, tBlur;
   // uScale: the screen's height in reference units (REF_PX CSS pixels)
   uniform float uTime, uRain, uFog, uScale, uNight, uUiOn;
+  // frost (glassFrost.js): how far it has grown; and the sun, where it is
+  // (uv, may be off screen) and how strongly it shines on the glass
+  uniform float uFrost, uSunGlow;
+  uniform vec2 uSunUv;
   uniform sampler2D tUi;
   varying vec2 vUv;
   ${COMMON}
@@ -211,6 +215,92 @@ const FRAGMENT = /* glsl */`
     float tm = smoothstep(trad + taa, trad - taa, length(td)) * track * alive;
     if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; o.px = trad * w * REF_PX; }
     return o;
+  }
+
+  vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+  // the way in from the frame at uv, and how far in (screen heights; the
+  // corners count as nearer, so frost gathers in them)
+  vec3 frame(vec2 uv) {
+    float ex = min(uv.x, 1.0 - uv.x) * uAspect;
+    float ey = min(uv.y, 1.0 - uv.y);
+    const float K = 0.07;
+    float wx = exp(-ex / K), wy = exp(-ey / K);
+    vec2 inward = normalize(wx * vec2(uv.x < 0.5 ? 1.0 : -1.0, 0.0)
+                          + wy * vec2(0.0, uv.y < 0.5 ? 1.0 : -1.0) + 1e-5);
+    return vec3(inward, -K * log(wx + wy + 1e-30));
+  }
+  // one size of feathers: in cells "cell" reference units across, each
+  // a straight spine pointing in from the frame (leaning a little its own
+  // way) with barbs off both sides at 60°, shorter toward its tip
+  float feathers(vec2 p, float cell, float seed) {
+    vec2 g = p / cell;
+    vec2 id = floor(g);
+    float best = 0.0;
+    float w = 1.0 / REF_PX;                 // a hairline: one CSS pixel
+    for (int j = -1; j <= 1; j++)
+    for (int i = -1; i <= 1; i++) {
+      vec2 c = id + vec2(i, j);
+      vec3 h = hash32(c + seed);
+      if (h.z < 0.25) continue;
+      vec2 at = (c + 0.15 + 0.7 * h.xy) * cell;
+      vec2 uvc = vec2(at.x / uAspect, at.y) / uScale;
+      vec2 d = rot(frame(uvc).xy, (h.z - 0.62) * 1.7);
+      vec2 rel = p - at;
+      float along = dot(rel, d);              // from the spine's root, inward
+      float across = dot(rel, vec2(-d.y, d.x));
+      float len = cell * mix(0.7, 1.7, h.x * h.x);
+      float t = along / len;
+      if (t < -0.05 || t > 1.05) continue;
+      float inSpan = smoothstep(-0.05, 0.02, t) * smoothstep(1.05, 0.95, t);
+      // (thick at the root, tapering to a hair at the tip, and fainter)
+      float sw = w * mix(0.8 + cell * 14.0, 0.6, clamp(t, 0.0, 1.0));
+      float spine = smoothstep(sw * 1.3, sw * 0.3, abs(across)) * inSpan * mix(1.0, 0.55, t);
+      // barbs: lines at 60° to the spine, sweeping forward
+      float reach = len * 0.24 * (1.0 - t) * (0.7 + 0.3 * h.y);
+      float ab = abs(across);
+      // (each its own: some densely barbed, some sparse, some bare needles)
+      float sp = cell * mix(0.035, 0.09, fract(h.y * 7.3));
+      float k = (along - ab * 0.577) / sp;
+      // (fine, fading out toward their tips: a fuzz along the spine)
+      float barb = smoothstep(w * 1.1, w * 0.2, abs(fract(k) - 0.5) * sp * 0.866)
+                 * smoothstep(reach, reach * 0.2, ab) * smoothstep(0.0, 0.02, t) * step(t, 1.0);
+      best = max(best, max(spine, barb * 0.6 * step(0.3, h.y)));
+    }
+    return best;
+  }
+  // ---- frost: ice feathers grown in from the frame ----
+  // Frost starts where the glass is coldest, at the frame, and grows in
+  // from the edges and most of all the corners; how far it reaches
+  // follows uFrost. It grows as fern frost does: straight spines pointing
+  // in toward the warmer middle, barbs off them at 60° (ice's hexagonal
+  // habit), over a fine granular glaze; big feathers near the frame,
+  // smaller ones further in. Its edge is ragged. Near the sun it is thin
+  // and pulled back: the light warms the glass there.
+  // Returns x: how much of the pixel is frosted, y: its crystals (0..1).
+  vec2 frostAt(vec2 p, vec2 uv) {
+    float e = frame(uv).z;
+    float toSun = length((uv - uSunUv) * vec2(uAspect, 1.0));
+    float reach = mix(0.03, 0.42, uFrost) * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
+    float front = e - reach + (noise(p * 2.2) - 0.5) * 0.8 * reach
+                + (noise(p * 9.0) - 0.5) * 0.25 * reach;
+    float cover = smoothstep(0.02, -0.04, front);
+    // (the feathers reach out past the glaze)
+    float tips = smoothstep(0.07, -0.01, front);
+    if (tips <= 0.0) return vec2(0.0);
+    // (thick toward the frame, thinning to a glaze at its edge)
+    float body = clamp(-front / max(reach, 1e-3) * 1.6 + 0.2, 0.0, 1.0);
+    float big = feathers(p, 0.11, 3.0);
+    float small = feathers(p + 0.37, 0.045, 17.0);
+    float tiny = feathers(p + 0.71, 0.02, 29.0);
+    float crystals = max(max(big * smoothstep(0.1, 0.5, body), small * 0.8),
+                         tiny * 0.3 * smoothstep(0.5, 1.0, body));
+    // a fine grain: the ice's own texture between the feathers
+    float grain = noise(p * 420.0) * 0.5 + noise(p * 130.0) * 0.5;
+    // (near the frame a dense white crust, its grain showing)
+    float crust = smoothstep(0.55, 1.0, body) * (0.7 + 0.6 * grain);
+    return vec2(max(cover * mix(0.3, 0.8, body) * (0.85 + 0.3 * grain) + crust * 0.25 * cover,
+                    crystals * tips * 0.6),
+                crystals * tips);
   }
 
   void main() {
@@ -345,6 +435,29 @@ const FRAGMENT = /* glsl */`
     float veil = mix(fogA, min(fogA, 0.3), a);
     vec3 col = fogCol * veil + dropCol * a * (1.0 - veil);
     float alpha = 1.0 - (1.0 - veil) * (1.0 - a);
+
+    // ---- frost, on the glass in front of it all: ice scatters the light
+    // through it, a pale glaze over the softened world with its crystals
+    // brighter still, glowing warm round the sun and with the city's
+    // lights blurred through it at night; kept light over the page's text
+    if (uFrost > 0.005) {
+      vec2 fr = frostAt(p, vUv);
+      float fa = fr.x * (0.42 + 0.45 * fr.y) * (1.0 - 0.45 * ui);
+      if (fa > 0.002) {
+        vec3 skyHi = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
+        vec3 ice = mix(soft, vec3(l) * 1.12 + skyHi * 0.28 + 0.012, 0.7);
+        ice = mix(ice, ice * vec3(0.86, 0.94, 1.1) + 0.004, uNight * 0.7);
+        ice += (max(skyHi, soft) * 0.55 + 0.02) * fr.y;
+        float toSun = length((vUv - uSunUv) * vec2(uAspect, 1.0));
+        ice += vec3(1.0, 0.82, 0.6) * uSunGlow * exp(-toSun * 3.0) * (0.35 + 0.65 * fr.y) * 0.5;
+        if (uNight > 0.01) ice += cityLights(vUv, 1.0) * uNight * (0.25 + 0.4 * fr.y);
+        // (the odd facet catching the light: a glint)
+        vec3 h = hash32(floor(p * REF_PX / 3.0));
+        ice += step(0.993, h.x) * fr.y * (0.3 + 0.4 * h.y) * (0.4 + uSunGlow);
+        col = ice * fa + col * (1.0 - fa);
+        alpha = fa + alpha * (1.0 - fa);
+      }
+    }
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(col / alpha, alpha);
   }
@@ -381,6 +494,9 @@ export default function createGlass() {
       uTime: { value: 0 },
       uRain: { value: 0 },
       uFog: { value: 0 },
+      uFrost: { value: 0 },
+      uSunGlow: { value: 0 },
+      uSunUv: { value: new Vector2(2, 2) },
       uAspect: { value: 1 },
       uScale: { value: 1 },
       uNight: { value: 0 },
@@ -407,7 +523,7 @@ export default function createGlass() {
     uniforms: mat.uniforms,
     render(renderer) {
       const u = mat.uniforms;
-      if (u.uRain.value < 0.01 && u.uFog.value < 0.01) return;
+      if (u.uRain.value < 0.01 && u.uFog.value < 0.01 && u.uFrost.value < 0.005) return;
       {
         // the softened world behind, from the latest sky: the mist shows
         // it, and drops gather light from it

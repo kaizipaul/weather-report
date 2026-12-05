@@ -35,6 +35,12 @@ const CLOUD_COMMON = /* glsl */`
   // (0 heaped cumulus, ~0.6 stratocumulus, 1 stratus), the rest are how
   // much there is of each thin high and mid layer
   uniform float uFlat, uCi, uCc, uCs, uAc, uAs;
+  // the sun and moon as seen from each cloud, through the air above it
+  // and along the planet's curve: a high or distant cloud stays sunlit
+  // after sunset, red, when the lower ones have gone grey
+  uniform sampler2D tTransmittance;
+  uniform vec3 uSunDir, uMoonDir;
+  uniform float uSunLight, uMoonLight;
   uniform int uSteps;
   ${LAND_COMMON}
 
@@ -45,6 +51,12 @@ const CLOUD_COMMON = /* glsl */`
   const float MAX_DIST = 150.0;  // km
 
   vec3 sharedLight(float i) { return texture2D(tLight, vec2((i + 0.5) / 4.0, 0.5)).rgb; }
+  // (pos from the planet's centre; greyed under a heavy deck as E is)
+  vec3 lightAt(vec3 pos) {
+    vec3 l = lutTransmittance(tTransmittance, pos, uSunDir) * uSunLight
+           + lutTransmittance(tTransmittance, pos, uMoonDir) * uMoonLight;
+    return overcastLight(l, smoothstep(0.6, 0.95, uCover) * 0.6);
+  }
 
   float remap(float v, float a, float b, float c, float d) {
     return c + (v - a) / (b - a) * (d - c);
@@ -81,8 +93,14 @@ const CLOUD_COMMON = /* glsl */`
     return vec4(coverage, tall, broad, fine);
   }
 
+  // the cloud's shape before its edges were carved (set by density()): how
+  // deep inside the heap a point is, so a carved-out crevice can be told
+  // from open air
+  float gBase = 0.0;
+
   // cloud density at a point (h: km above ground); 'cheap' skips detail
   float density(vec3 pos, float h, bool cheap) {
+    gBase = 0.0;
     if (h < BASE - 0.5 || h > TOP) return 0.0;
     vec4 wx = weatherAt(pos.xz);
     float coverage = wx.x;
@@ -127,15 +145,25 @@ const CLOUD_COMMON = /* glsl */`
     float base = remap(s.r, lowFbm - 1.0, 1.0, 0.0, 1.0);
     // (never fully solid: even a closed deck keeps its lumps and rolls)
     base = sat(remap(base, 1.0 - shapeAmt * mix(mix(0.8, 0.65, sc), 0.95, sheet), 1.0, 0.0, 1.0)) * shapeAmt;
+    gBase = base;
     if (base <= 0.0 || cheap) return base;
     // erode the edges: wispy near the base, billowing (inverted) higher up
     // (a fair-weather cumulus is carved deepest: its cauliflower; a
     // stratus barely, it is a smooth sheet)
-    vec3 d = texture(tDetail, (sp + wind * 0.5) / 1.4).rgb;
+    // (built as a cumulus grows: its bubbles big and sparse at the base,
+    // small and tightly packed toward the top, where it boils hardest)
+    float heap = (1.0 - uFlat) * (1.0 - 0.5 * uDark);
+    float bubble = mix(1.4, mix(2.0, 0.85, sat(hf)), heap);
+    vec3 d = texture(tDetail, (sp + wind * 0.5) / bubble).rgb;
     float dfbm = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
     float dmod = mix(dfbm, 1.0 - dfbm, sat(hf * 4.0));
     float carve = mix(0.4, 0.55, (1.0 - uDark) * (1.0 - uFlat)) * mix(1.0, 0.45, sheet);
-    return sat(remap(base, dmod * carve, 1.0, 0.0, 1.0));
+    float dens = sat(remap(base, dmod * carve, 1.0, 0.0, 1.0));
+    // dense at its surface, thinner deeper in: each bubble's skin turns
+    // the light sharply (the crisp, light-catching edges), while light
+    // still soaks through the heap's heart
+    dens = mix(dens, sat(dens * 3.5) * mix(1.0, 0.6, sat(base * 1.5)), heap);
+    return dens;
   }
 
   float hg(float c, float g) {
@@ -394,6 +422,8 @@ const CLOUD_COMMON = /* glsl */`
       vec3 pos = VIEW_POS + dir * t;
       float far = smoothstep(25.0, 90.0, t);
       float od = high ? highOd(pos.xz, far) : midOd(pos.xz, far);
+      // (lit as the sun is seen from up there: the afterglow on cirrus)
+      E = lightAt(pos);
       // (a veil's forward glow is wide and soft: small plates, mixed)
       vec4 L = sheetLight(od, high ? mix(0.85, 0.6, uCs) : 0.7, E, amb, cosT);
       if (high && uCs > 0.005) {
@@ -510,6 +540,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
       // matters for where the shell is, not for its texture
       vec3 local = vec3(pos.x, 0.0, pos.z);
       float dens = density(local, h, false);
+      // a crevice: where the heap was but its carving took the cloud away;
+      // the bulges around it shade it from the sky (taken before the light
+      // march reuses gBase)
+      float crevice = sat((gBase - dens) * 2.5);
       if (dens > 0.001 && fineLeft < 0) {
         fineLeft = 16;
         t = max(t0, t - dt * 0.9);
@@ -542,11 +576,13 @@ export const CLOUD_FRAGMENT = /* glsl */`
         // (the light march's depth stands in for it): thin spots glow,
         // thick ones go dark, which is what gives a storm's base its relief
         float through = 1.0 / (1.0 + od * 0.08);
+        float ao = 1.0 - 0.55 * crevice;
         // (a fair-weather cloud's shadowed side is lit by the blue sky
         // around it, and reads blue: the photographs' look)
         vec3 amb = mix(ground, (zenith * mix(1.35, 1.0, uDark) + airglow) * mix(1.0, through, 0.85), sat(hf * 2.0 + 0.2))
-                 * mix(1.0, 0.6, uDark * (1.0 - hf));
-        vec3 S = E * sun + amb;
+                 * mix(1.0, 0.6, uDark * (1.0 - hf)) * ao;
+        // (the sun as seen from this very point of the cloud)
+        vec3 S = lightAt(pos) * sun + amb;
         // lightning: a point of light inside the tower, spread wide by
         // multiple scattering
         if (uFlash > 0.0) {

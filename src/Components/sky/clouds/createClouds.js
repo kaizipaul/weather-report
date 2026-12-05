@@ -33,7 +33,9 @@ const target = () => new WebGLRenderTarget(1, 1, {
  * result for the sky shader to composite. Returns { texture, uniforms,
  * setSize, render(blend), reset, dispose }.
  */
-export default function createClouds(renderer, { view, light, tier = 'mid' }) {
+export default function createClouds(renderer, {
+  view, light, transmittance, sunDir, moonDir, tier = 'mid',
+}) {
   const { steps, scale, mask: maskSize } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const noise = createCloudNoise(renderer);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -67,6 +69,11 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       uCover: { value: 0 },
       uDark: { value: 0 },
       uStorm: { value: 0 },
+      tTransmittance: { value: transmittance },
+      uSunDir: { value: sunDir },
+      uMoonDir: { value: moonDir },
+      uSunLight: { value: 1 },
+      uMoonLight: { value: 0 },
       uFlat: { value: 0 },
       uCi: { value: 0 },
       uCc: { value: 0 },

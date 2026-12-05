@@ -291,3 +291,45 @@ the cloud is made of (`uMoonIce`, `uMoonWater` from the genera):
 
 All scale with the phase (a quarter moon's halo is faint, as it is).
 Matrix: `moon-halo`, `moon-corona`, `moon-behind`.
+
+## 15. Moonlight, afterglow, and cumulus built as it grows
+
+- **Moonlight to scale**: its strength follows the moon's magnitude law
+  (`moonBrightness` in `celestial/moonPhase.js`: a quarter gives a tenth of
+  full), and a full moon outshines the airglow some 25-fold, as it does:
+  moonlit cloud tops, a moon path on the sea; a new moon leaves the night
+  to the airglow.
+- **Sunlight by height**: each cloud sample, and each high or mid sheet,
+  is lit by the sun as seen from where it is (`lightAt` in
+  `clouds/shaders.js`, from the transmittance LUT along the planet's
+  curve). Cirrus stays pink a few minutes after the low clouds have gone
+  grey; clouds toward the sunset keep their light longest.
+- **Cumulus built as it grows** (after a note on how such clouds are made):
+  bubbles big and sparse at the base, small and packed at the top; density
+  high at each bubble's skin and thinner inside, so edges catch the light
+  crisply; and crevices (where the heap was carved away) shaded from the
+  sky by the bulges round them. Decks and storms are unchanged.
+
+## 16. The land, blocked in like a painting
+
+Bare land only (no grass blades, no trees): form, colour and air.
+
+- **Shape per pixel.** Each row of hills is a face leaning back, turned by
+  its own skyline near the crest and folded into spurs and gullies lower
+  down, so a low sun lights one flank and leaves the other dark. The fields
+  in front swell gently.
+- **Colour.** Tawny gold and olive grassland, darker scrub and greener
+  gullies; the far range bare grey-brown rock. Snow lies on the gentle
+  ground and in gullies, not on steep crests.
+- **Air.** Blue scattered in, red let through, so far ranges go blue and pale
+  (grey in grey weather).
+- **Low sun behind the hills.** The air in front of a ridge lies in its
+  shadow, so the hills stand dark against the glow instead of dissolving
+  into it; light spills only as a thin rim along the crests nearest the sun.
+- **Plains.** Broad low rises and a far low ridge, not a cut-out tree line.
+- **Where land meets sky.** The skyline is antialiased analytically (how
+  far under the crest a pixel lies, in pixels). The coarser cloud texture
+  is upsampled depth-aware: a pixel reads only texels on its own side of
+  the skyline, and an edge pixel reads both by its coverage, so no bright
+  notches of the hills' air cut into the clouds and no cloud spills onto
+  the hills.

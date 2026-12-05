@@ -14,6 +14,17 @@ export const moonPhase = (ms = Date.now()) => {
 // the share of the disc that is lit, 0 to 1
 export const illumination = (phase) => (1 - Math.cos(phase * 2 * Math.PI)) / 2;
 
+// How much light it gives, as a share of the full moon's: the moon's
+// magnitude law (Allen) from the phase angle a (0° full, 180° new), m =
+// 0.026 a + 4e-9 a^4 fainter than full. The rough surface's shadows vanish
+// near full (the opposition surge), so a quarter moon gives about a tenth
+// of the full moon's light, not half. (The sky shader's moonFlux is the
+// same law.)
+export const moonBrightness = (phase) => {
+  const a = Math.abs(1 - 2 * (((phase % 1) + 1) % 1)) * 180;
+  return 10 ** (-0.4 * (0.026 * a + 4e-9 * a ** 4));
+};
+
 export const phaseName = (phase) => {
   const names = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous',
     'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];

@@ -45,9 +45,13 @@ export const LAND_COMMON = /* glsl */`
   // a row's skyline in the direction az, as the tangent of its elevation
   float landTop(int i, float az) {
     vec3 L = landLayer(i);
-    float n = landProfile(az * L.x / L.y + float(i) * 17.31 + uLandSeed, 0.3 + 0.12 * float(i));
-    // hills, or on flat land tree lines and rises of 20-40 m
-    float h = n * mix(0.045 + 0.02 * float(i), L.z, uHills);
+    // (on flat land, broad low rises: no sharp folds, the fine octaves
+    // stretched out, so the line reads as land, not a cut-out)
+    float n = landProfile(az * L.x / L.y * mix(0.45, 1.0, uHills) + float(i) * 17.31 + uLandSeed,
+                          (0.3 + 0.12 * float(i)) * uHills);
+    // hills, or on flat land rises of 30-60 m and a far low ridge
+    float flatH = 0.04 + 0.02 * float(i) + (i == 3 ? 0.22 : 0.0);
+    float h = n * mix(flatH, L.z, uHills);
     // (the Earth's curve lowers the far rows a little)
     return (h - EYE_KM - L.x * L.x / 12740.0) / L.x;
   }
@@ -79,7 +83,7 @@ export const LAND_COMMON = /* glsl */`
 
 // Needs, from the sky shader: skyRadiance, noise, uSunDir, uMoonDir,
 // uSunLight, uMoonLight, tTransmittance, uCamFwd, uTime, uWind, uRain,
-// uSnow, uFog, uCover, uHaze, toHdr.
+// uSnow, uFog, uCover, uDark, uHaze, toHdr.
 export const LAND_SHADE = /* glsl */`
   // ---- the sea ----
   // Nine trains of waves (deep-water speeds, ω² = g k) rolling in toward
@@ -169,27 +173,90 @@ export const LAND_SHADE = /* glsl */`
   }
 
   // ---- the land ----
-  // Each row of hills faces us, leaning back; the fields lie flat. Woods
-  // and fields in patches, cloud shadows drifting over, mist pooling in
-  // the valleys, the air thickening into blue with distance (the further
-  // rows paler, as in an ink-wash painting), and town lights at night.
+  // Bare land, as a painter blocks it in: no blades or trees, only form,
+  // colour and air. Each row of hills is a face leaning back toward us,
+  // folded into spurs and gullies running down from its peaks, so a low
+  // sun lights one flank and leaves the other in shadow; the nearer slopes
+  // tawny gold and olive grassland, the far range bare rock; the fields in
+  // front swelling gently. The air between turns everything bluer and
+  // paler with distance (more blue light scattered in, more red getting
+  // through), as the far ranges in a photograph do.
+
+  // how grey the weather is (as the sky shader reckons it)
+  float grey01() { return clamp(uCover * 0.6 + uDark * 0.5, 0.0, 1.0); }
+  // spurs on a hill face: a ridged profile across it, drifting sideways as
+  // it runs down, so the folds fan out from the peaks
+  float landSpur(float u, float v, float i) {
+    // (wandering, so they never read as stripes)
+    float w = noise(vec2(u * 0.5, v * 1.5 + i)) * 0.45;
+    return landProfile(u + v * 0.35 + w + i * 5.3 + uLandSeed * 0.37, 0.9);
+  }
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
     float row = hit.x;
     float t = hit.y;
     float level = max(length(dir.xz), 1e-4);
     vec3 flatDir = vec3(dir.x, 0.0, dir.z) / level;
-    vec3 n = row > 3.5 ? vec3(0.0, 1.0, 0.0) : normalize(vec3(0.0, 0.8, 0.0) - flatDir * 0.6);
+    vec3 across = vec3(-flatDir.z, 0.0, flatDir.x);
+    vec3 up = vec3(0.0, 1.0, 0.0);
     float az = landAz(dir);
     vec2 gp = dir.xz * t;                         // km, on the ground
+    bool face = row < 3.5;
+    int ri = int(row);
+    vec3 Ly = face ? landLayer(ri) : vec3(1.0);
+    // how far down the face (0 the skyline, 1 its foot)
+    float down = face ? clamp(hit.z / max(Ly.z * mix(0.06, 1.0, uHills), 0.01), 0.0, 1.0) : 1.0;
 
-    // woods and fields in patches; snow when it is snowing
-    float patchN = noise(gp * 2.2 + row * 7.0) * 0.6 + noise(gp * 9.0) * 0.4;
-    vec3 alb = mix(vec3(0.045, 0.065, 0.03), vec3(0.13, 0.13, 0.07), patchN);
-    alb = mix(alb, vec3(0.7, 0.73, 0.78), uSnow * 0.85);
-    // wet ground is darker
+    // ---- the shape: a normal for every pixel ----
+    vec3 n;
+    float gully = 0.0;
+    if (face) {
+      // near the skyline the face turns with the skyline itself; lower,
+      // with the spurs
+      float e = 0.0025;
+      float dTop = (landTop(ri, az + e) - landTop(ri, az - e)) / (2.0 * e);
+      float u = az * Ly.x / Ly.y * 3.2;
+      float du = 0.05;
+      float s0 = landSpur(u, down, row);
+      float ds = (landSpur(u + du, down, row) - landSpur(u - du, down, row)) / (2.0 * du);
+      float spur = ds * Ly.z / Ly.y * 0.55;
+      float lat = mix(dTop * 1.3, spur, smoothstep(0.0, 0.25, down)) * mix(0.3, 1.0, uHills);
+      // steep under the crest, easing out to the valley floor
+      float rise = mix(1.25, 0.3, smoothstep(0.0, 1.0, down)) * mix(0.35, 1.0, uHills);
+      n = normalize(up - across * lat - flatDir * rise);
+      gully = smoothstep(0.55, 0.25, s0) * smoothstep(0.05, 0.3, down);
+    } else {
+      // the fields: long low swells
+      vec2 q = gp * 1.6;
+      float hc = noise(q), hx = noise(q + vec2(0.05, 0.0)), hz = noise(q + vec2(0.0, 0.05));
+      vec2 g = vec2(hx - hc, hz - hc) / 0.05 * 0.12;
+      n = normalize(vec3(-g.x, 1.0, -g.y));
+    }
+
+    // ---- the colour of the ground ----
+    // grassland: tawny gold where it is dry and open, olive and green in
+    // the gullies and hollows, dark scrub here and there
+    float big = noise(gp * 0.9 + row * 7.0);
+    float fine = noise(gp * vec2(6.0, 3.0) + row * 3.1);
+    vec3 gold = vec3(0.30, 0.22, 0.095);
+    vec3 olive = vec3(0.11, 0.14, 0.05);
+    vec3 scrub = vec3(0.05, 0.065, 0.032);
+    float dry = smoothstep(0.3, 0.75, big * 0.75 + fine * 0.25) * (1.0 - 0.7 * gully);
+    vec3 alb = mix(olive, gold, dry);
+    alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
+    // the far range, and the upper slopes of the middle one: bare rock,
+    // grey-brown, with scree pale in the gullies
+    float rock = !face ? 0.0 : row > 2.5 ? 1.0 : row > 1.5 ? (1.0 - smoothstep(0.15, 0.55, down)) * 0.7 : 0.0;
+    rock *= uHills;
+    vec3 stone = mix(vec3(0.17, 0.155, 0.14), vec3(0.24, 0.22, 0.2), gully);
+    alb = mix(alb, stone, rock);
+    // snow lies on the gentler ground and fills the gullies, the steep
+    // crests stay dark
+    float lie = smoothstep(0.35, 0.8, n.y) * 0.7 + gully * 0.5 + 0.2;
+    alb = mix(alb, vec3(0.72, 0.75, 0.8), clamp(uSnow * 0.95 * lie, 0.0, 0.92));
+    // wet ground is darker and greener-grey
     alb *= 1.0 - uRain * 0.3;
 
-    // lit by the sun, or by the moon once it is down
+    // ---- the light ----
     vec3 L = uSunDir.y > -0.06 ? uSunDir : uMoonDir;
     vec3 E = lutTransmittance(tTransmittance, VIEW_POS, L)
            * (uSunDir.y > -0.06 ? uSunLight : uMoonLight);
@@ -197,9 +264,26 @@ export const LAND_SHADE = /* glsl */`
     float drift = uTime * (0.012 + uWind * 0.05);
     float cs = smoothstep(0.42, 0.62, noise(gp * 0.35 + vec2(drift, drift * 0.35) * 0.35));
     float broken = smoothstep(0.08, 0.35, uCover) * (1.0 - smoothstep(0.75, 1.0, uCover));
-    float sun = max(dot(n, L), 0.0) * shadow * (1.0 - cs * 0.8 * broken);
-    vec3 amb = (skyRadiance(vec3(0.0, 1.0, 0.0)) * 0.8 + hazeCol * 0.4) * mix(1.0, 0.5, uCover);
+    float nl = dot(n, L);
+    // (a soft terminator: grass and rock are rough, not mirror-flat)
+    float lambert = max(nl * 0.85 + 0.15 * smoothstep(-0.1, 0.25, nl), 0.0);
+    float sun = lambert * shadow * (1.0 - cs * 0.8 * broken);
+    // skylight from the open sky above: less of it in the gullies and on
+    // faces turned down toward the valley
+    vec3 sky = skyRadiance(up) * 0.75 + hazeCol * 0.35;
+    float open = (0.55 + 0.45 * n.y) * (1.0 - 0.35 * gully);
+    vec3 amb = sky * open * mix(1.0, 0.5, uCover);
     vec3 col = alb * (E * sun / PI + amb);
+    // a low sun behind a ridge: the light scatters through the grass and
+    // the thin air along its crest, a bright rim a few pixels deep, widest
+    // and hottest nearest the sun
+    if (face) {
+      float below = hit.z / Ly.x;                 // radians under the crest
+      float toward = max(dot(dir, L), 0.0);
+      float rim = exp(-below / (pix * mix(1.2, 3.5, pow(toward, 40.0))));
+      col += E * rim * (0.004 + 0.05 * pow(toward, 24.0)) * shadow * (1.0 - broken * 0.6)
+           * smoothstep(-0.02, 0.02, L.y);
+    }
 
     // town lights in the valleys at night: specks a pixel or two across,
     // fixed to the land (cells of the view's angle)
@@ -220,12 +304,32 @@ export const LAND_SHADE = /* glsl */`
 
     // mist pooling at the foot of each row, thick in fog, in rain and
     // after a damp night
-    float pool = row > 3.5 ? 0.0 : smoothstep(0.15, 0.8, hit.z / max(landLayer(int(row)).z * mix(0.03, 1.0, uHills), 0.01));
+    float pool = face ? smoothstep(0.15, 0.8, down) : 0.0;
     float mist = clamp((0.1 + uFog * 0.8 + uRain * 0.25) * uHills * pool, 0.0, 0.85);
     col = mix(col, hazeCol * 1.05, mist);
 
-    // the air between: everything sinks toward the horizon's colour
-    float T = exp(-t * 0.085 * uHaze);
-    return col * T + hazeCol * (1.0 - T);
+    // the air between: blue light scattered in, red let through, so the
+    // far ranges go blue and pale (in grey weather, simply grey)
+    vec3 airBlue = skyRadiance(normalize(vec3(dir.x, 0.06, dir.z)));
+    vec3 inAir = mix(hazeCol, mix(hazeCol, airBlue, 0.55), 1.0 - grey01());
+    // the air in front of the hills lies in their shadow when the sun is
+    // behind and below their crests: it is not lit by it, so the hills
+    // stand dark against the glow instead of dissolving into it. (Away from
+    // the sun the haze is the sky's light alone, so take its colour there.)
+    vec3 sunFlat = normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-5);
+    float sunAz = landAz(sunFlat);
+    float sunTan = uSunDir.y / max(length(uSunDir.xz), 1e-4);
+    float hid = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (float(i) > row) break;
+      hid = max(hid, smoothstep(-0.004, 0.012, landTop(i, sunAz) - sunTan));
+    }
+    hid *= uHills * step(-0.1, uSunDir.y);
+    vec3 side = normalize(vec3(-sunFlat.z, 0.06, sunFlat.x));
+    vec3 shaded = mix(skyRadiance(side), airBlue, 0.3) * 0.85;
+    float forward = smoothstep(-0.2, 0.9, dot(flatDir, sunFlat));
+    inAir = mix(inAir, mix(inAir, shaded, 0.85), hid * forward);
+    vec3 T = exp(-t * 0.06 * uHaze * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
+    return col * T + inAir * (1.0 - T);
   }
-`;
+  `;

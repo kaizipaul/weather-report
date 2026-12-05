@@ -15,7 +15,7 @@ import {
   SRGBColorSpace, TextureLoader,
 } from 'three';
 import { EMPTY_SKY } from './skyParams';
-import { illumination } from './celestial/moonPhase';
+import { illumination, moonBrightness } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
 import { createView } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
@@ -224,7 +224,16 @@ const SKY_FRAGMENT = /* glsl */`
         radiance = seaColor(dir, pix, hz, deck, grey, seen);
       }
       if (lh.x >= 0.0) {
-        landA = uLand;
+        // (the skyline's edge, antialiased: how far under the crest this
+        // pixel's centre lies, in pixels; against a further row behind it,
+        // left hard, as both are land)
+        float cover = 1.0;
+        if (lh.x < 3.5) {
+          float under = lh.z / landLayer(int(lh.x)).x / pix;
+          if (under < 1.0 && landHit(normalize(dir + uCamUp * pix)).x < 0.0)
+            cover = smoothstep(0.0, 1.0, under);
+        }
+        landA = uLand * cover;
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
         radiance = mix(radiance, landColor(dir, lh, hz, shade, pix, night), landA);
       }
@@ -416,10 +425,29 @@ const SKY_FRAGMENT = /* glsl */`
     vec2 clTexel = 1.0 / vec2(textureSize(tClouds, 0));
     // (on land: the nearest texel at or below that is land through and
     // through; the sky keeps its own)
+    // Depth-aware: a pixel reads only texels on its own side of the
+    // skyline. Blending across it (as plain bilinear filtering does) lets
+    // the hills' air into the sky's clouds as bright notches, and the
+    // clouds onto the hills, in steps the size of a texel.
     vec2 clUv = uv;
+    vec2 clCell = floor(uv / clTexel);
+    // (a pixel on the skyline's antialiased edge is partly sky: it reads
+    // both sides, by how much of it is land)
+    vec2 skyUv = uv;
+    float edgeSky = landA > 0.0 ? 1.0 - landA / max(uLand, 1e-3) : 0.0;
+    if (uLand > 0.0 && (landA == 0.0 || edgeSky > 0.0) && dir.y > -0.05
+        && landAt(vec2(uv.x, clCell.y * clTexel.y))) {
+      // a sky pixel in a texel whose foot is on the hills: the texel below
+      // holds only their air, so stay in this one
+      skyUv = vec2(uv.x, (clCell.y + 0.5) * clTexel.y);
+      if (landAt(vec2((clCell.x - 0.5) * clTexel.x, clCell.y * clTexel.y))
+          || landAt(vec2((clCell.x + 1.5) * clTexel.x, clCell.y * clTexel.y)))
+        skyUv.x = (clCell.x + 0.5) * clTexel.x;
+    }
+    if (landA == 0.0) clUv = skyUv;
     if (landA > 0.0) {
       // (the centre of a texel all of whose rows are land: see the march)
-      clUv.y = (floor(uv.y / clTexel.y) + 0.5) * clTexel.y;
+      clUv = (clCell + 0.5) * clTexel;
       for (int k = 0; k < 4; k++) {
         if (landAt(clUv + vec2(0.0, 0.5) * clTexel)) break;
         clUv.y -= clTexel.y;
@@ -437,6 +465,7 @@ const SKY_FRAGMENT = /* glsl */`
       seaRefl = mix(1.0, clamp(gSeaFres / flatFr, 0.0, 2.5), 0.55) * (1.0 - uLand);
     }
     vec4 cl = texture2D(tClouds, clUv);
+    if (edgeSky > 0.0) cl = mix(cl, texture2D(tClouds, skyUv), edgeSky);
     if (seaRefl != 1.0) {
       cl.rgb *= seaRefl;
       cl.a = 1.0 - (1.0 - cl.a) * seaRefl;
@@ -814,10 +843,17 @@ export default function createSky(canvas, {
     ? createPost(renderer, { exposure: atmosphere.textures.exposure, gradeMode })
     : null;
   const view = createView();
+  const sunDir = new Vector3(0, 1, 0);
+  const moonDir = new Vector3(0, 1, 0);
   // volumetric clouds on the physical path
   const clouds = physical
     ? createClouds(renderer, {
-      view, light: atmosphere.textures.light, tier: SKY_TIER[tier] ? tier : 'mid',
+      view,
+      light: atmosphere.textures.light,
+      transmittance: atmosphere.textures.transmittance,
+      sunDir,
+      moonDir,
+      tier: SKY_TIER[tier] ? tier : 'mid',
     })
     : null;
   const stars = physical ? createStarField(renderer, {
@@ -836,8 +872,6 @@ export default function createSky(canvas, {
     const height = loader.load(`${base}/moon_height.jpg`, redraw);
     return { color, height };
   })() : null;
-  const sunDir = new Vector3(0, 1, 0);
-  const moonDir = new Vector3(0, 1, 0);
   let moon = { phase: 0.5, up: 1 };
   const skyTarget = new WebGLRenderTarget(1, 1, {
     minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
@@ -997,7 +1031,8 @@ export default function createSky(canvas, {
     u.uLand.value = land.land;
     u.uHills.value = land.hills;
     // ice in front of the moon (a halo) or water droplets (a corona)
-    u.uMoonIce.value = Math.min(1, now.cs + now.ci * 0.4 + now.cc * 0.3);
+    // (a halo needs a veil: a cirrostratus sheet, not a few wisps of cirrus)
+    u.uMoonIce.value = Math.min(1, now.cs + now.cc * 0.2);
     u.uMoonWater.value = Math.min(1, now.ac + now.as * 0.6 + now.cover * (1 - now.dark) * 0.7);
     // the halftone's inks follow the weather (eased with it)
     const fu = filmUniforms();
@@ -1011,7 +1046,9 @@ export default function createSky(canvas, {
       view.dirAtP(...view.moonP(), moonDir);
       // moonlight, a few hundred-thousandths of sunlight at full, boosted
       // (as a long exposure would) so a moonlit night reads blue
-      const moonLight = 4e-4 * illumination(moon.phase) * moon.up;
+      // (bright enough, at full, to outshine the airglow some 25-fold and
+      // light the clouds, as it does; a quarter moon a tenth of that)
+      const moonLight = 1.2e-2 * moonBrightness(moon.phase) * moon.up;
       // aerosols: mist, cloud and rain thicken the air
       const haze = 1 + now.fog * 2 + now.cover * 1.5 + now.rain * 2 + now.snow * 2;
       u.uHaze.value = haze;
@@ -1022,6 +1059,8 @@ export default function createSky(canvas, {
       c.uCover.value = now.cover;
       c.uDark.value = now.dark;
       c.uStorm.value = now.storm;
+      c.uSunLight.value = u.uSunLight.value;
+      c.uMoonLight.value = moonLight;
       c.uFlat.value = now.flat;
       c.uCi.value = now.ci;
       c.uCc.value = now.cc;

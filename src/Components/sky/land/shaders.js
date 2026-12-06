@@ -725,7 +725,7 @@ export const LAND_SHADE = /* glsl */`
       // (the boreal forest covers the hills but for bogs and bare tops)
       float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer)) + (0.5 - uWet) * 0.3;
       wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * uHills
-           * (1.0 - 0.85 * uSavanna) * (1.0 - 0.3 * uMed);
+           * (1.0 - uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
         // of the neighbouring crowns, each its own size, packed close)
@@ -797,7 +797,10 @@ export const LAND_SHADE = /* glsl */`
         // (a Mediterranean hillside is maquis: dense evergreen scrub over
         // most of it; the savanna's, thorn bushes scattered thin)
         place = mix(place, max(place, smoothstep(0.42, 0.68, noise(gp * 4.0 + 8.0)) * 0.9), uMed * (1.0 - rock));
-        place = mix(place, smoothstep(0.35, 0.7, noise(gp * 6.0 + 1.0)) * 0.45, uSavanna);
+        // (the savanna's hillsides open grass under their thorns: a bush
+        // here and there, fewer toward the tops)
+        place = mix(place, smoothstep(0.45, 0.75, noise(gp * 6.0 + 1.0)) * 0.22
+                           * mix(0.3, 1.0, smoothstep(0.1, 0.7, down)), uSavanna);
       } else if (!face || uHills < 0.5) {
         // (the plots' own grid: a margin where two meet, broken by gates
         // and gaps)

@@ -38,6 +38,39 @@
   gap: 0;
 }
 
+/* Opened from a card, it stays hidden as it slides in while the card grows
+   into its place (growFrom.js), then shows where the card landed; closed
+   with the X, it hides at once as a copy shrinks back into the card */
+.sheet[data-ghosted] {
+  opacity: 0;
+}
+
+.sheet-ghost {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+/* the card itself, lifted out of the list while its copy grows */
+.sheet-origin {
+  visibility: hidden;
+}
+
+.sheet-ghost-card {
+  position: absolute;
+  margin: 0;
+  box-shadow: none;
+}
+
 .sheet:focus-visible {
   outline: none;
 }

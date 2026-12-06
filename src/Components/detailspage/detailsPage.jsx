@@ -42,11 +42,11 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
   const sunUp = current.is_sun_up === 1;
 
   return (
-    <div className="details">
+    <div className="details details-surfacing">
       <section className="hero">
         <h2 className="city-heading">{current.name}</h2>
         <p className="temperature-main">
-          <Odometer value={current.temperature} suffix="°" />
+          <Odometer value={current.temperature} suffix="°" arrive />
         </p>
         <p className="conditions">
           {current.conditions}

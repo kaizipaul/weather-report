@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useEffect, useRef, useState, useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
@@ -19,18 +21,35 @@ import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
 import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
+import {
+  addLens, lensEngine, setLensLook, subscribeLensEngine,
+} from '../sky/lenses';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
 
-// A panel: Liquid Glass, or the app's frosted card with full screen corners
+// Whether the sky draws the glass: glass chosen, the sky engine chosen,
+// and a sky running that can (lenses.js); otherwise glisse does
+const useSkyGlass = () => {
+  const glass = useSetting(settings.fsSurface) === 'glass';
+  const engine = useSetting(settings.glassEngine);
+  const running = useSyncExternalStore(subscribeLensEngine, lensEngine, () => false);
+  return glass && engine === 'sky' && running;
+};
+
+// A panel: Liquid Glass, or the app's frosted card with full screen corners.
+// Glass the sky draws is a plain tinted box with a lens under it.
 const Surface = ({
   className, children, role = undefined, label = undefined, labelledBy = undefined,
 }) => {
   const glass = useSetting(settings.fsSurface) === 'glass';
-  const Tag = glass ? Glass : 'div';
+  const skyGlass = useSkyGlass();
+  const ref = useRef(null);
+  useEffect(() => (skyGlass && ref.current ? addLens(ref.current) : undefined), [skyGlass]);
+  const Tag = glass && !skyGlass ? Glass : 'div';
   return (
     <Tag
-      className={`${className} fs-surface`}
+      ref={Tag === 'div' ? ref : undefined}
+      className={`${className} fs-surface${skyGlass ? ' fs-lens' : ''}`}
       role={role}
       aria-label={label}
       aria-labelledby={labelledBy}
@@ -218,8 +237,10 @@ const FullScreen = ({
   const zoom = useSetting(settings.glassZoom);
   const tint = useSetting(settings.glassTint);
   const { resolved: scheme } = useColorScheme();
-  // glass bends only when it's glass and bend isn't off
-  const bendSky = glass && bend !== 'off';
+  const skyGlass = useSkyGlass();
+  // glisse bends only when it's glass, bend isn't off, and the sky isn't
+  // drawing the glass itself
+  const bendSky = glass && !skyGlass && bend !== 'off';
   const allWeather = useSelector((state) => state.cities.weather);
   const weather = allWeather[city.id];
   const details = useSelector((state) => (
@@ -253,6 +274,13 @@ const FullScreen = ({
     sky?.setAttribute('data-glisse-backdrop', '');
     return () => sky?.removeAttribute('data-glisse-backdrop');
   }, [bendSky]);
+
+  // the sky's lenses follow the same levels
+  useEffect(() => {
+    setLensLook({
+      bend, frost, dispersion, zoom,
+    });
+  }, [bend, frost, dispersion, zoom]);
 
   // leaving the browser's full screen (Esc) leaves this view too
   const exitRef = useRef(onExit);
@@ -334,6 +362,7 @@ const FullScreen = ({
       data-theme={glass && tint === 'glass' ? 'dark' : scheme}
       data-glisse-refraction={bendSky ? 'on' : 'off'}
       data-surface={glass ? 'glass' : 'frosted'}
+      data-engine={skyGlass ? 'sky' : 'browser'}
       data-tint={glass ? tint : 'theme'}
       data-scheme={scheme}
       data-bend={bend}

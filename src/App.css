@@ -121,6 +121,23 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* On touch screens a drag is a swipe, not a selection: without this, a
+   long press or a drag across a card starts selecting text (and on iOS
+   opens the copy callout), which fights the scroll and the sheet. Fields
+   where people type stay selectable. */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  :is(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 a {
   color: inherit;
 }

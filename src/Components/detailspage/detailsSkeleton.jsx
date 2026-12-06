@@ -2,15 +2,19 @@ import React from 'react';
 import './detailspage.css';
 
 // The details' placeholder, kept apart from the details themselves so it can
-// show while their code is still downloading.
+// show while their code is still downloading: just the sky (or the page) and
+// two quiet dashes where the temperature will be, no shimmering boxes.
 const DetailsSkeleton = () => (
-  <div className="details" aria-busy="true" aria-label="Loading weather">
-    <div className="skeleton skeleton-hero" />
-    <div className="skeleton skeleton-hourly" />
-    <div className="skeleton skeleton-daily" />
-    <div className="stat-grid">
-      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
-    </div>
+  <div className="details details-pending" aria-busy="true" aria-label="Loading weather">
+    <section className="hero" aria-hidden="true">
+      <h2 className="city-heading">&nbsp;</h2>
+      <p className="temperature-main">
+        <span className="pending-temperature">
+          <span />
+          <span />
+        </span>
+      </p>
+    </section>
   </div>
 );
 

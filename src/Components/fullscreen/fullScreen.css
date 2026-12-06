@@ -285,11 +285,21 @@
   font-size: clamp(7rem, 22vmin, 20rem);
 }
 
+/* The tiles are at most 4:3, from the height they're given: on a screen
+   wider than 16:10 they no longer stretch sideways, and the extra width
+   goes to the sky beside the reading; on a narrower one they fill their
+   column as before. The block is a size container, so each tile's width
+   is known before its insides are laid out (the wind dial is sized from
+   its tile's height). */
 .fs-tiles {
+  --tiles-gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+
+  container-type: size;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, auto);
   grid-auto-rows: minmax(0, 1fr);
-  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  justify-content: end;
+  gap: var(--tiles-gap);
   min-height: 0;
   text-shadow: 0 1px 10px rgb(0 0 0 / 38%);
 }
@@ -302,6 +312,13 @@
   min-height: 0;
   border-radius: var(--fs-radius);
 }
+
+/* (at most 4:3: see .fs-tiles) */
+/* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
+.fs-tiles > .fs-tile {
+  width: min(calc((100cqw - var(--tiles-gap)) / 2), calc((100cqh - var(--tiles-gap)) * 2 / 3));
+}
+/* stylelint-enable unit-no-unknown */
 
 .fs-tile > .card,
 .has-sky .fs-tile > .card {
@@ -474,12 +491,69 @@
   height: 1.15em;
 }
 
-.fs-tile .wind-card > .tile-figure {
-  align-self: center;
-  height: 100%;
-  max-height: 10rem;
-  aspect-ratio: 1;
+/* The wind tile's dial is its picture, sized from the tile itself (a
+   size container), not from what the title and note rows leave. It is
+   centred in the tile's height with the same gap above, below and to its
+   right, so it sits squarely in its corner; it reaches up beside the
+   title, which is short and on the left. As big as the height allows,
+   at most a little over half the width (so it never meets the text).
+   The reading, the breeze and the gusts stack on the left. */
+.fs-tile:has(> .wind-card) {
+  --dial-gap: calc(var(--fs-panel-pad) * 0.6);
+
+  container-type: size;
 }
+
+.fs-tile .wind-card {
+  grid-template-rows: auto auto auto 1fr;
+}
+
+.fs-tile .wind-card > .stat-card-title {
+  grid-column: 1;
+}
+
+.fs-tile .wind-card > .tile-note {
+  grid-column: 1;
+  grid-row: 4;
+  align-self: end;
+}
+
+/* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
+.fs-tile .wind-card > .tile-figure {
+  grid-row: 1 / -1;
+  align-self: center;
+  justify-self: end;
+  width: min(54cqw, calc(100cqh - var(--dial-gap) * 2));
+  height: auto;
+  margin-block: calc(var(--dial-gap) - var(--fs-panel-pad));
+  margin-right: calc(var(--dial-gap) - var(--fs-panel-pad-x));
+  aspect-ratio: 1 / 1;
+}
+
+/* Below the big-screen sizes (where the tiles are zoomed up), the wind
+   tile's words step down a size, so the dial gets more of the tile */
+@media (max-width: 1799px), (max-height: 999px) {
+  .fs-tile .wind-card > .tile-figure {
+    width: min(58cqw, calc(100cqh - var(--dial-gap) * 2));
+  }
+
+  .fs-tile .wind-card > .tile-value {
+    font-size: 1.5rem;
+  }
+
+  .fs-tile .wind-card .stat-suffix {
+    font-size: 0.8125rem;
+  }
+
+  .fs-tile .wind-card > .tile-sub {
+    font-size: 0.78rem;
+  }
+
+  .fs-tile .wind-card > .tile-note {
+    font-size: 0.75rem;
+  }
+}
+/* stylelint-enable unit-no-unknown */
 
 .fs-tile .compass-wrap,
 .fs-tile .compass {
@@ -592,6 +666,18 @@
   background: var(--surface);
   box-shadow: var(--lift);
   backdrop-filter: blur(22px) saturate(1.5);
+}
+
+/* Glass the sky draws (sky/lenses.js): the sky paints all of it under
+   this box, the tint and the edge included, so the box is clear. (Were
+   the browser to paint the tint, its corner and the sky's could land a
+   device pixel apart on a scaled screen, a sliver at every corner.) The
+   tint is handed over in column-rule-color, which never shows. */
+.fs[data-engine='sky'] .fs-lens {
+  column-rule-color: var(--lg-glass);
+  color: var(--lg-foreground);
+  background: none;
+  box-shadow: none;
 }
 
 .fs[data-tint='theme'][data-scheme='light'] .fs-surface {

@@ -1414,7 +1414,10 @@ export const LAND_SHADE = /* glsl */`
       shK *= min(1.0, 3.0 / max(length(shK), 1e-4));
       float shLitP = smoothstep(-0.02, 0.06, sdP.y) * (1.0 - uSnowCover * 0.5);
       float sunX = sign(dot(normalize(sdP.xz + 1e-5), vec2(-fw.y, fw.x)) + 1e-4);
-      float cover = 0.0, shad = 0.0;
+      // (laid over one another nearest last, whatever order they come in:
+      // their colour premultiplied, how much they cover, how far the
+      // nearest of them is)
+      float cover = 0.0, shad = 0.0, depthT = 1e9;
       vec3 tcol = vec3(0.0);
       // (the olives)
       if (grove > 0.01) {
@@ -1482,8 +1485,7 @@ export const LAND_SHADE = /* glsl */`
             float inT = smoothstep(tw + aaM, max(tw - aaM, 0.0), dT) * min(1.0, tw / aaM + 0.25)
                       * step(Y, cy - Hm * 0.05);
             float c = max(inC, inT);
-            if (c > cover) {
-              cover = c;
+            if (c > 0.002) {
               // (grey-green, silvered where the sun and the wind turn the
               // leaves; dark in the crown's heart and underneath)
               float topL = smoothstep(cy - ry * 0.6, cy + ry, Y);
@@ -1498,7 +1500,9 @@ export const LAND_SHADE = /* glsl */`
               leafO = mix(leafO, vec3(0.135, 0.145, 0.115), sil * 0.4 * lobeL * (1.0 - smoothstep(0.15, 0.5, aaM)));
               leafO *= 0.85 + 0.3 * lumpO + 0.06 * (fract(lobeId * 0.37 + hp) - 0.5);
               vec3 bark = mix(vec3(0.07, 0.062, 0.052), vec3(0.11, 0.1, 0.085), smoothstep(-1.0, 1.0, tx / tw * sunX));
-              tcol = mix(bark, leafO, inC);
+              vec3 colT = mix(bark, leafO, inC) * c;
+              if (rr < depthT) { tcol = colT + tcol * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+              else { tcol += colT * (1.0 - cover); cover += c * (1.0 - cover); }
             }
           }
         }
@@ -1546,11 +1550,12 @@ export const LAND_SHADE = /* glsl */`
             float w = W * 0.5 * pow(max(1.0 - h, 0.0), 0.75) * smoothstep(-0.05, 0.25, h)
                     * (1.0 + 0.12 * (noise(vec2(h * 14.0, id.x)) - 0.5));
             float c = smoothstep(w + aaM, max(w - aaM, 0.0), abs(X)) * min(1.0, w / aaM + 0.3);
-            if (c > cover) {
-              cover = c;
+            if (c > 0.002) {
               float side = smoothstep(-1.0, 1.0, X / max(w, 0.01) * sunX);
-              tcol = mix(vec3(0.018, 0.03, 0.02), vec3(0.045, 0.065, 0.035), side * 0.8 + 0.2 * h)
-                   * (0.85 + 0.3 * noise(vec2(X * 3.0, Y * 1.5) + id));
+              vec3 colT = mix(vec3(0.018, 0.03, 0.02), vec3(0.045, 0.065, 0.035), side * 0.8 + 0.2 * h)
+                   * (0.85 + 0.3 * noise(vec2(X * 3.0, Y * 1.5) + id)) * c;
+              if (rr < depthT) { tcol = colT + tcol * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+              else { tcol += colT * (1.0 - cover); cover += c * (1.0 - cover); }
             }
           }
         }
@@ -1601,8 +1606,10 @@ export const LAND_SHADE = /* glsl */`
             float xr = X / Rm;
             float lumpT = noise(vec2(X * 0.5, 0.0) + id * 2.3);
             float rimN = noise(vec2(X * 0.8, Y * 0.8) + id * 4.1);
-            float bot = Hm * (0.64 + 0.04 * xr * xr);
-            float top = Hm * (1.0 - 0.13 * xr * xr * xr * xr + (lumpT - 0.5) * 0.08);
+            // (a dome: highest at its middle, its edge drooping a little
+            // below the flat underside's level at the rim)
+            float bot = Hm * (0.66 - 0.03 * xr * xr);
+            float top = Hm * (1.0 - 0.22 * xr * xr - 0.06 * xr * xr * xr * xr + (lumpT - 0.5) * 0.07);
             float inC = smoothstep(Rm + aaM, Rm - aaM, abs(X) + (rimN - 0.5) * 0.18 * Rm)
                       * smoothstep(bot - aaM, bot + aaM, Y) * smoothstep(top + aaM, top - aaM, Y);
             float holes = noise(vec2(X * 1.8, Y * 1.8) + id * 6.3);
@@ -1622,22 +1629,26 @@ export const LAND_SHADE = /* glsl */`
             float tw = Y < fk ? 0.28 : 0.16;
             float inT = smoothstep(tw + aaM, max(tw - aaM, 0.0), dT) * min(1.0, tw / aaM + 0.05) * step(Y, bot + 0.3);
             float c = max(inC, inT);
-            if (c > cover) {
-              cover = c;
+            if (c > 0.002) {
               float topL = smoothstep(bot, top, Y);
               float side = smoothstep(-1.0, 1.0, xr * sunX);
-              vec3 leafP = mix(vec3(0.022, 0.036, 0.02), vec3(0.07, 0.095, 0.038), topL * 0.65 + side * 0.35);
-              leafP *= 0.85 + 0.3 * noise(vec2(X * 1.2, Y * 1.2) + id * 1.7);
+              // (dark, the light catching the clumps of needles along its
+              // top, deep shadow between and beneath)
+              float clumpP = noise(vec2(X * 0.9, Y * 1.4) + id * 1.7);
+              vec3 leafP = mix(vec3(0.018, 0.028, 0.016), vec3(0.055, 0.075, 0.032), topL * 0.6 + side * 0.4);
+              leafP *= 0.7 + 0.6 * smoothstep(0.3, 0.7, clumpP) * (0.5 + 0.5 * topL);
               vec3 barkP = mix(vec3(0.09, 0.065, 0.05), vec3(0.16, 0.11, 0.075),
                                smoothstep(-1.0, 1.0, tx / max(tw, 0.05) * sunX));
               barkP *= 0.85 + 0.3 * step(0.5, fract(Y * 1.5 + 0.3 * sin(tx * 9.0)));
-              tcol = mix(barkP, leafP, inC);
+              vec3 colT = mix(barkP, leafP, inC) * c;
+              if (rr < depthT) { tcol = colT + tcol * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+              else { tcol += colT * (1.0 - cover); cover += c * (1.0 - cover); }
             }
           }
         }
       }
       alb *= 1.0 - 0.75 * shad * shLitP;
-      alb = mix(alb, tcol, cover);
+      alb = alb * (1.0 - cover) + tcol;
       shrub = max(shrub, cover);
     }
     // the savanna up the hillsides: umbrella thorns scattered over the

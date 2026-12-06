@@ -40,8 +40,9 @@
 }
 
 /* Opened from a card, it stays hidden as it slides in while the card grows
-   into its place (growFrom.js), then shows where the card landed */
-.sheet[data-growing] {
+   into its place (growFrom.js), then shows where the card landed; closed
+   with the X, it hides at once as a copy shrinks back into the card */
+.sheet[data-ghosted] {
   opacity: 0;
 }
 

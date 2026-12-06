@@ -3,14 +3,14 @@ import React, {
 } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
+  Drawer, DrawerBackdrop, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
 import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react/scroll-area';
 import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import { regionOf } from './cityPanel';
-import growFrom, { takeSheetOrigin } from './growFrom';
+import growFrom, { cardFor, shrinkInto, takeSheetOrigin } from './growFrom';
 import './cityDrawer.css';
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
@@ -42,6 +42,9 @@ const CityDrawer = ({ city = null, onClose }) => {
   // opened from a card: the card grows into the sheet, which stays hidden
   // as it slides in beneath until the card has landed in its place
   const [growing, setGrowing] = useState(null);
+  // closing into its card: hidden from the first frame, as the card's
+  // copy shrinks from where it was
+  const [shrinking, setShrinking] = useState(false);
   const full = snapPoint === SNAP_POINTS[1];
   const [frosted, setFrosted] = useState(false);
   const unfrost = useRef(0);
@@ -65,6 +68,7 @@ const CityDrawer = ({ city = null, onClose }) => {
 
   useLayoutEffect(() => {
     if (cityId === null) return;
+    setShrinking(false);
     const card = takeSheetOrigin();
     if (card && !matchMedia('(prefers-reduced-motion: reduce)').matches) setGrowing(card);
   }, [cityId]);
@@ -85,6 +89,14 @@ const CityDrawer = ({ city = null, onClose }) => {
       live = false;
     };
   }, [growing]);
+
+  const close = () => {
+    const card = cardFor(cityId);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shrink = card && !still && sheetRef.current && shrinkInto(card, sheetRef.current);
+    if (shrink) setShrinking(true);
+    onClose();
+  };
 
   const lower = () => {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -107,7 +119,7 @@ const CityDrawer = ({ city = null, onClose }) => {
         className="sheet"
         initialFocus="content"
         ref={sheetRef}
-        data-growing={growing ? '' : undefined}
+        data-ghosted={growing || shrinking ? '' : undefined}
         data-frosted={frosted || undefined}
         onPointerUp={settleFrost}
         onTouchEnd={settleFrost}
@@ -130,10 +142,10 @@ const CityDrawer = ({ city = null, onClose }) => {
                 <ChevronDown className="sheet-close-down" aria-hidden="true" />
               </button>
             ) : (
-              <DrawerClose className="icon-button sheet-close" aria-label="Close">
+              <button type="button" className="icon-button sheet-close" aria-label="Close" onClick={close}>
                 <X className="sheet-close-x" aria-hidden="true" />
                 <ChevronDown className="sheet-close-down" aria-hidden="true" />
-              </DrawerClose>
+              </button>
             )}
           </div>
         </div>

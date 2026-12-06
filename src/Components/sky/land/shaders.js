@@ -395,8 +395,19 @@ export const LAND_SHADE = /* glsl */`
   // how much of this pixel the land lets the sky through (under a
   // flat-topped tree's crown, beside its trunk): the caller blends it out
   float gSeeThru = 0.0;
+  // the lakes of the north: the shield is pocked with them, scraped out
+  // by the ice. A few here and there on the open ground, none at our feet
+  // (1 open water, 0 land; its edge a shore)
+  float landLake(vec2 g) {
+    float bor = smoothstep(0.5, 0.8, uConifer) * (1.0 - uSavanna) * (1.0 - uMed);
+    if (bor < 0.01) return 0.0;
+    float k = noise(g * 0.9 + 33.0) * 0.8 + noise(g * 4.0 + 7.0) * 0.2;
+    return smoothstep(0.735, 0.745, k) * bor * smoothstep(0.12, 0.25, length(g));
+  }
+  float gLake = 0.0;
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
     gSeeThru = 0.0;
+    gLake = 0.0;
     float seeThru = 0.0;
     float row = hit.x;
     float t = hit.y;
@@ -769,6 +780,17 @@ export const LAND_SHADE = /* glsl */`
       mire = mix(mire, vec3(0.34, 0.34, 0.31), cotton * (face ? 0.0 : 0.35) * (1.0 - pool));
       // (snow over it all in winter, as elsewhere: drawn below)
       alb = mix(alb, mire, bor * 0.9);
+      if (!face) {
+        float kL = noise(gp * 0.9 + 33.0) * 0.8 + noise(gp * 4.0 + 7.0) * 0.2;
+        float nearOk = smoothstep(0.12, 0.25, length(gp)) * bor;
+        // (a shore of granite and pale sand, boulders, a few metres)
+        float shore = smoothstep(0.725, 0.735, kL) * nearOk;
+        vec3 shoreC = mix(vec3(0.24, 0.21, 0.18), vec3(0.12, 0.11, 0.1), smoothstep(0.4, 0.6, noise(gp * 300.0)));
+        alb = mix(alb, shoreC, shore * 0.9);
+        gLake = smoothstep(0.735, 0.745, kL) * nearOk;
+        // (frozen and snowed over in the winter: the snow lies on it below)
+        alb = mix(alb, vec3(0.2, 0.21, 0.22), gLake);
+      }
     }
     float sisal = 0.0;
     if (!face && uSavanna > 0.01) {
@@ -1753,7 +1775,7 @@ export const LAND_SHADE = /* glsl */`
         // (how thick they stand here: the open mire, a fringe, the forest)
         vec2 gT = vec2(cos(phi), sin(phi)) * rr;
         float forest = smoothstep(0.5, 0.7, noise(gT * 1.6 + 70.0) * 0.75 + noise(gT * 7.0 + 3.0) * 0.25 + 0.15 * smoothstep(0.2, 0.8, rr) - 0.35 * smoothstep(0.35, 0.08, rr));
-        float dens = mix(0.06, 0.85, forest) * bor;
+        float dens = mix(0.06, 0.85, forest) * bor * (1.0 - landLake(gT));
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = vec2(col0 + float(kx), rowi);
           float hp = landHash(id.x * 3.71 + id.y * 19.3 + 0.61);
@@ -2357,6 +2379,34 @@ export const LAND_SHADE = /* glsl */`
     float moonlit = 1.0 - smoothstep(-0.12, -0.04, uSunDir.y);
     amb *= mix(vec3(1.0), vec3(0.8, 0.93, 1.22), snowAmt * (0.3 + 0.7 * uSnowCold) * (1.0 - moonlit));
     vec3 col = alb * (E * sun / PI + amb);
+    // open water on a lake: calm, a mirror of the sky, the dark forest of
+    // the far shore along its foot, the sun's glitter on it; a trace of
+    // wind ripple. Trees standing in front of it hide it
+    float water = gLake * (1.0 - clamp(shrub, 0.0, 1.0)) * (1.0 - tree) * (1.0 - smoothstep(0.05, 0.3, uSnowCover));
+    if (water > 0.001) {
+      vec2 wq = gp * 1000.0;
+      vec2 rip = vec2(noise(wq * vec2(0.08, 0.5) + uTime * 0.2), noise(wq * vec2(0.5, 0.08) - uTime * 0.17)) - 0.5;
+      float ripOk = 1.0 - smoothstep(0.002, 0.01, fp);
+      vec3 wn = normalize(vec3(rip.x * 0.04 * ripOk, 1.0, rip.y * 0.04 * ripOk));
+      float cosI = max(dot(wn, -dir), 0.0);
+      float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
+      vec3 r = reflect(dir, wn);
+      float ry = r.y;
+      r = normalize(vec3(r.x, max(r.y, 0.003), r.z));
+      vec3 refl = mix(skyRadiance(r), gLandDeck, smoothstep(0.25, 0.9, uCover) * 0.6);
+      // (the far shore's trees and hills, dark in it, a band along the foot)
+      float shoreH = 0.022 + 0.03 * uHills;
+      refl = mix(amb * vec3(0.04, 0.06, 0.045), refl * 0.7, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
+      vec3 body = vec3(0.008, 0.012, 0.01) * skyRadiance(up) * 2.2;
+      vec3 wcol = mix(body, refl, fres);
+      vec3 hv = normalize(-dir + L);
+      float rough = 0.002 + 0.004 * clamp(uWind, 0.0, 1.0);
+      vec2 dv = hv.xz / max(hv.y, 0.05) - wn.xz / wn.y;
+      float D = exp(-dot(dv, dv) / (2.0 * rough)) / (6.2831853 * rough * pow(max(hv.y, 0.05), 4.0));
+      float fh = 0.02 + 0.98 * pow(1.0 - max(dot(hv, -dir), 0.0), 5.0);
+      wcol += E * fh * D / (4.0 * max(cosI, 0.08)) * smoothstep(-0.01, 0.03, L.y) * shadow * 0.5;
+      col = mix(col, wcol, water);
+    }
     // snow by moonlight: silver-grey, as the eye sees it at night (too dim
     // for colour), not the blue a long exposure would show
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -2423,7 +2473,10 @@ export const LAND_SHADE = /* glsl */`
     // (and over the open ground, as it nears the hills' foot, so the
     // ground runs into the mist they stand in)
     float pool = face ? smoothstep(0.15, 0.8, down) : smoothstep(0.25, 0.6, t) * 0.8;
-    float mist = clamp((0.1 + uFog * 0.8 + uRain * 0.25) * uHills * pool, 0.0, 0.85);
+    // (the faint everyday mist lighter looking toward the sun, where the
+    // haze it takes on is brightest and it would wash the slopes out)
+    float sunward = smoothstep(0.2, 0.9, dot(normalize(dir.xz + 1e-5), normalize(uSunDir.xz + 1e-5))) * step(0.0, uSunDir.y);
+    float mist = clamp(((0.1 - 0.065 * sunward) + uFog * 0.8 + uRain * 0.25) * uHills * pool, 0.0, 0.85);
     col = mix(col, hazeCol * 1.05, mist);
 
     // peaks reaching into the clouds: lost in them where the cloud is

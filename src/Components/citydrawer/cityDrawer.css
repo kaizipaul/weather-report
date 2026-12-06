@@ -27,7 +27,6 @@
   border-radius: calc((1 - var(--expand)) * 24px) calc((1 - var(--expand)) * 24px) 0 0;
   background: var(--bg);
   box-shadow: var(--pop-shadow);
-  transition: opacity 0.16s;
 }
 
 /* beats ui-sdk's bottom-drawer defaults (height: fit-content; max-height: 85dvh) */

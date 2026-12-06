@@ -10,7 +10,9 @@ import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import { regionOf } from './cityPanel';
-import growFrom, { cardFor, shrinkInto, takeSheetOrigin } from './growFrom';
+import growFrom, {
+  GROW_MS, cardFor, shrinkInto, takeSheetOrigin,
+} from './growFrom';
 import './cityDrawer.css';
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
@@ -58,19 +60,24 @@ const CityDrawer = ({ city = null, onClose }) => {
   useEffect(settleFrost, [full]);
   useEffect(() => () => clearTimeout(unfrost.current), []);
 
-  // each city opens at the lower point
-  useEffect(() => {
-    if (cityId === null) return undefined;
-    setSnapPoint(SNAP_POINTS[0]);
-    const timer = setTimeout(() => setRevealedId(cityId), REVEAL_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [cityId]);
-
+  // (layout effects run first, so the reveal below knows it's growing)
+  const grows = useRef(false);
   useLayoutEffect(() => {
     if (cityId === null) return;
     setShrinking(false);
     const card = takeSheetOrigin();
-    if (card && !matchMedia('(prefers-reduced-motion: reduce)').matches) setGrowing(card);
+    grows.current = Boolean(card) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (grows.current) setGrowing(card);
+  }, [cityId]);
+
+  // Each city opens at the lower point. Growing from a card, the details
+  // wait until it has landed: building them while it grows makes it stutter.
+  useEffect(() => {
+    if (cityId === null) return undefined;
+    setSnapPoint(SNAP_POINTS[0]);
+    const wait = grows.current ? GROW_MS + 60 : REVEAL_AFTER_MS;
+    const timer = setTimeout(() => setRevealedId(cityId), wait);
+    return () => clearTimeout(timer);
   }, [cityId]);
 
   useEffect(() => {

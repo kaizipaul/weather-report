@@ -67,6 +67,12 @@
   backdrop-filter: blur(12px);
 }
 
+/* hidden beneath the copy, the sheet blurs nothing: two blurs at once,
+   each redone every frame as the sky moves, made the grow stutter */
+:root.has-sky .sheet[data-ghosted] {
+  backdrop-filter: none;
+}
+
 /* As the sheet rises to fill the screen (--expand 0 → 1), its glass clears
    away and the city's sky shows through whole, while the page under it
    steps aside, frame by frame with the sheet and twice as fast as the glass

@@ -1512,7 +1512,7 @@ export const LAND_SHADE = /* glsl */`
         float row0 = floor(yq);
         for (int ky = -8; ky <= 0; ky++) {
           float rowi = row0 + float(ky);
-          if (landHash(rowi * 7.77 + 3.1) > 0.035 * uMed) continue;
+          if (landHash(rowi * 7.77 + 3.1) > 0.07 * uMed) continue;
           float rr = exp((rowi + 0.5) / sr);
           if (rr < 0.06) continue;
           float xq = phi * rr / cs;
@@ -1574,9 +1574,8 @@ export const LAND_SHADE = /* glsl */`
             vec2 id = vec2(col0 + float(kx), rowi);
             float hp = landHash(id.x * 6.71 + id.y * 13.3 + 0.27);
             // (where they grow: in stands, and none in the vines)
-            vec2 gFoot = vec2(cos(phi), sin(phi)) * rr;
-            float stand = smoothstep(0.55, 0.72, noise(vec2(id.x * cs / rr * 6.0, rowi * 0.05) + 90.0));
-            if (hp > (0.02 + 0.5 * stand) * uMed) continue;
+            float stand = smoothstep(0.42, 0.62, noise(vec2(id.x * cs / rr * 5.0, rowi * 0.12) + 90.0));
+            if (hp > (0.04 + 0.55 * stand) * uMed) continue;
             vec2 jit = vec2(landHash(id.x * 2.9 + id.y * 8.1), landHash(id.y * 3.3 - id.x * 5.7));
             vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.7, 0.6);
             float X = q.x * cs * 1000.0;

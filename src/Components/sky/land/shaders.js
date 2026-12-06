@@ -1689,7 +1689,7 @@ export const LAND_SHADE = /* glsl */`
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = c0 + vec2(float(kx), float(ky));
           float hp = landHash(id.x * 4.13 + id.y * 21.7 + float(ri) * 5.3 + 0.6);
-          if (hp > densM + 0.35 * uMed * smoothstep(0.5, 0.7, noise(gp * 6.0 + 31.0)) * (1.0 - rock)) continue;
+          if (hp > densM + 0.15 * uMed * smoothstep(0.5, 0.7, noise(gp * 6.0 + 31.0)) * (1.0 - rock)) continue;
           vec2 jit = vec2(landHash(id.x * 3.7 + id.y * 5.9 + 1.0), landHash(id.y * 2.1 - id.x * 6.3 + 2.0));
           vec2 foot = (id + 0.2 + 0.6 * jit) * cell;
           float sz = 0.75 + 0.5 * fract(hp * 13.0);
@@ -1698,18 +1698,23 @@ export const LAND_SHADE = /* glsl */`
           // (the pines in stands, pinetas along the ridges and shoulders)
           float pineta = smoothstep(0.45, 0.65, noise(gp * 6.0 + 31.0)) * (0.4 + 0.6 * (1.0 - down));
           float kind = kh < 0.12 + 0.6 * pineta ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
-          // (a stone pine 16-22 m tall, its umbrella 13-17 m across: the
-          // biggest thing on the hill)
-          float H = (kind == 1.0 ? 0.019 : kind == 2.0 ? 0.015 : 0.008) * (kind == 1.0 ? mix(0.85, 1.15, fract(hp * 13.0)) : sz);
-          float Rc = (kind == 1.0 ? 0.0075 * mix(0.88, 1.13, fract(hp * 19.0)) : kind == 2.0 ? 0.0011 : 0.0042 * sz);
+          // (at their usual sizes, against hills a hundred-odd metres
+          // high: a stone pine 12-16 m tall, its umbrella 9-12 m across; a
+          // holm oak 6-9 m, 6-8 m across; a cypress 12-16 m, 2 m through)
+          float H = kind == 1.0 ? mix(0.012, 0.016, fract(hp * 13.0))
+                  : kind == 2.0 ? mix(0.012, 0.016, fract(hp * 13.0))
+                  : mix(0.006, 0.009, fract(hp * 13.0));
+          float Rc = kind == 1.0 ? mix(0.0045, 0.006, fract(hp * 19.0))
+                   : kind == 2.0 ? 0.001
+                   : mix(0.003, 0.004, fract(hp * 19.0));
           float dx = P.x - foot.x, dy = P.y - foot.y;
           if (shLit > 0.0) {
             vec2 a = vec2(dx, dy);
             vec2 seg = shOff * H * (kind == 1.0 ? 0.85 : 0.65);
             float s1 = smoothstep(1.0, 0.5, length((a - seg) / vec2(Rc * 1.05, Rc * 0.32))) * 0.85;
             float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
-            float tw = (kind == 0.0 ? 0.0005 : 0.0004) * sz;
-            float s2 = smoothstep(tw + aa, max(tw - aa, 0.0), length(a - seg * tt)) * min(1.0, tw / aa + 0.2);
+            float tw = kind == 0.0 ? 0.0003 : 0.0004;
+            float s2 = smoothstep(tw + aa, max(tw - aa, 0.0), length(a - seg * tt)) * min(1.0, tw / aa + 0.05);
             shad = max(shad, max(s1, s2));
           }
           if (dy < 0.0 || dy > H) continue;
@@ -1729,22 +1734,24 @@ export const LAND_SHADE = /* glsl */`
             inC = smoothstep(Rc + aa, Rc - aa, abs(dx) + (lum - 0.5) * 0.25 * Rc)
                 * smoothstep(bot - 0.04, bot + 0.04, hh) * smoothstep(top + 0.04, top - 0.04, hh);
             float lean = (fract(hp * 61.0) - 0.5) * 0.25 * Rc;
-            float tw = 0.00045 * sz;
-            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx - lean * hh)) * min(1.0, tw / aa + 0.4)
+            // (its share of the pixel, no more: a trunk thicker than it is
+            // reads the tree as a giant)
+            float tw = 0.0004;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx - lean * hh)) * min(1.0, tw / aa + 0.05)
                         * step(hh, bot + 0.02);
             c = max(inC, trunk);
             cA = vec3(0.026, 0.042, 0.022); cB = vec3(0.075, 0.1, 0.04);
           } else if (kind == 2.0) {
             float w = Rc * pow(max(1.0 - hh, 0.0), 0.75) * smoothstep(-0.05, 0.25, hh);
-            inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.35);
+            inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.05);
             c = inC;
             cA = vec3(0.018, 0.032, 0.02); cB = vec3(0.042, 0.06, 0.032);
           } else {
             // (the holm oak: a dense round crown, lumpy, near to the ground)
             float d = length(vec2(dx / Rc, (hh - 0.55) / 0.45)) + (lum - 0.5) * 0.3;
             inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d);
-            float tw = 0.0005 * sz;
-            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.3) * step(hh, 0.3);
+            float tw = 0.0003;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.3);
             c = max(inC, trunk);
             cA = vec3(0.03, 0.038, 0.025); cB = vec3(0.068, 0.078, 0.042);
           }

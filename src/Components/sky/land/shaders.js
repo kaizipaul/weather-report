@@ -958,6 +958,53 @@ export const LAND_SHADE = /* glsl */`
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
           float sz = 0.6 + 1.0 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
           vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.9, 0.8);
+          // now and then a baobab: 11-17 m, twice an umbrella thorn, a
+          // vast grey-pink bottle of a trunk swelling to its middle, then
+          // stubby branches splayed like roots in the air; bare in the dry
+          // season, a thin green crown on them in the rains
+          if (fract(hp * 71.0) < 0.07) {
+            float bs = 0.85 + 0.35 * fract(hp * 13.0);
+            float Hb = 1.45 * bs;
+            float hb = (q.y + 0.4) / Hb;
+            if (hb < 0.0 || hb > 1.05) continue;
+            float x = q.x;
+            float pxx = max(fpw / cs, 0.002);
+            float tw = 0.15 * bs * (1.0 + 0.12 * sin(hb * 3.2 + hp * 9.0))
+                     * (1.0 - 0.45 * smoothstep(0.42, 0.62, hb));
+            float inT = smoothstep(tw + pxx, tw - pxx, abs(x)) * step(hb, 0.62);
+            float twTop = 0.15 * bs * 0.55;
+            float br = 0.0;
+            for (int b = 0; b < 6; b++) {
+              float fb = float(b);
+              float ang = (fb - 2.5) / 2.5;
+              float jb = fract(hp * (7.1 + fb * 3.3));
+              float h0 = 0.56 + 0.04 * jb;
+              float h1 = 0.84 + 0.14 * fract(jb * 7.0) - 0.12 * ang * ang;
+              float x0 = ang * twTop;
+              float x1 = ang * 0.42 * bs + (jb - 0.5) * 0.08;
+              float t = clamp((hb - h0) / (h1 - h0), 0.0, 1.0);
+              float xl = mix(x0, x1, pow(t, 0.8));
+              // (distance across the limb, not along the row: a limb near
+              // flat is as thick as one standing up)
+              float slope = (x1 - x0) / ((h1 - h0) * Hb * 0.45);
+              float bw = mix(0.03, 0.01, t) * bs;
+              float d = abs(x - xl) / sqrt(1.0 + slope * slope);
+              br = max(br, smoothstep(bw + pxx, max(bw - pxx, 0.0), d) * min(1.0, bw / pxx + 0.25)
+                           * step(h0, hb) * step(hb, h1));
+            }
+            float leafy = smoothstep(0.4, 0.8, uGreen);
+            float crown = leafy * smoothstep(1.0, 0.8, length(vec2(x / (0.48 * bs), (hb - 0.86) / 0.14)))
+                        * step(0.45, noise(vec2(x * 40.0, hb * 14.0) + id * 5.3));
+            float c = max(max(inT, br), crown);
+            if (c > cover) {
+              cover = c;
+              // (the bark lit on the sun's side of the trunk's round)
+              float sunX = dot(normalize(uSunDir.xz + 1e-5), vec2(-fw.y, fw.x));
+              vec3 bark = vec3(0.2, 0.17, 0.15) * (0.6 + 0.6 * smoothstep(-tw, tw, x * sign(sunX + 1e-4)));
+              tcol = mix(bark, vec3(0.06, 0.08, 0.035), crown * (1.0 - max(inT, br) * 0.5));
+            }
+            continue;
+          }
           float Ht = 0.85 * sz;
           float h = (q.y + 0.4) / Ht;
           if (h < 0.0 || h > 1.05) continue;

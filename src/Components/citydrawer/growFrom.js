@@ -98,6 +98,8 @@ export function shrinkInto(card, sheet) {
   if (to.bottom < 0 || to.top > vh) return null;
 
   const at = sheet.getBoundingClientRect();
+  // already swiped out of sight: nothing left to shrink
+  if (at.top > vh - 48) return null;
   const { left, width: w } = at;
   const top = Math.max(0, at.top);
   const h = vh - top;

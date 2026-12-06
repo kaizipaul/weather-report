@@ -106,7 +106,7 @@ const CityDrawer = ({ city = null, onClose }) => {
   return (
     <Drawer
       open={city !== null}
-      onOpenChange={(open) => { if (!open) onClose(); }}
+      onOpenChange={(open) => { if (!open) close(); }}
       snapPoints={SNAP_POINTS}
       snapPoint={snapPoint}
       onSnapPointChange={setSnapPoint}

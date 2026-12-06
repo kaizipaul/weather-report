@@ -943,6 +943,9 @@ export const LAND_SHADE = /* glsl */`
       // (a baobab's round trunk, far off, half to the sky: its shaded side
       // lit warm by the grass round it too, never a cold blue cut-out)
       if (tr.z > 3.5) tn = normalize(mix(tn, up, 0.55));
+      // (so too a Mediterranean skyline's oaks and cypress: their shaded
+      // side lit by the bright dry ground round them, not a black cut-out)
+      if (tr.z < 2.5) tn = normalize(mix(tn, up, 0.45 * uMed));
       n = normalize(mix(n, tn, tree));
       gully *= 1.0 - tree;
       rock *= 1.0 - tree;
@@ -1060,6 +1063,11 @@ export const LAND_SHADE = /* glsl */`
                        + smoothstep(0.5, 0.7, noise(gp * 17.0 + 4.0)) * 0.25 + gully * 0.4)
                     * mix(0.45, 1.0, smoothstep(0.1, 0.7, down)) * (1.0 - 0.6 * rock);
         place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna) * (1.0 - 0.8 * max(hiland, woodlot));
+      }
+      if (face && uMed > 0.01) {
+        // (the Mediterranean hills' foot farmed: the olive groves climbing
+        // the first of the slope, the maquis above them)
+        place *= 1.0 - 0.8 * uMed * smoothstep(0.65, 0.92, down);
       }
       if (place > 0.01) {
         // km between bushes (out on the open ground, hawthorns and
@@ -1791,22 +1799,28 @@ export const LAND_SHADE = /* glsl */`
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = c0 + vec2(float(kx), float(ky));
           float hp = landHash(id.x * 4.13 + id.y * 21.7 + float(ri) * 5.3 + 0.6);
-          if (hp > densM + 0.15 * uMed * smoothstep(0.5, 0.7, noise(gp * 6.0 + 31.0)) * (1.0 - rock)) continue;
+          // (low on the slope, olive groves in rows along the contour, as
+          // on the plain below: a regular planting, small grey trees)
+          float footZ = smoothstep(0.62, 0.88, down) * uMed * (1.0 - rock);
+          bool oliveH = fract(hp * 71.0) < footZ;
+          if (oliveH ? hp > 0.85 : hp > densM + 0.15 * uMed * smoothstep(0.5, 0.7, noise(gp * 6.0 + 31.0)) * (1.0 - rock)) continue;
           vec2 jit = vec2(landHash(id.x * 3.7 + id.y * 5.9 + 1.0), landHash(id.y * 2.1 - id.x * 6.3 + 2.0));
-          vec2 foot = (id + 0.2 + 0.6 * jit) * cell;
+          vec2 foot = (id + (oliveH ? 0.45 + 0.1 * jit : 0.2 + 0.6 * jit)) * cell;
           float sz = 0.75 + 0.5 * fract(hp * 13.0);
           float kh = fract(hp * 37.0);
           // (0 holm oak, 1 stone pine, 2 cypress)
           // (the pines in stands, pinetas along the ridges and shoulders)
           float pineta = smoothstep(0.45, 0.65, noise(gp * 6.0 + 31.0)) * (0.4 + 0.6 * (1.0 - down));
-          float kind = kh < 0.12 + 0.6 * pineta ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
+          float kind = oliveH ? 3.0 : kh < 0.12 + 0.6 * pineta ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
           // (at their usual sizes, against hills a hundred-odd metres
           // high: a stone pine 12-16 m tall, its umbrella 9-12 m across; a
           // holm oak 6-9 m, 6-8 m across; a cypress 12-16 m, 2 m through)
-          float H = kind == 1.0 ? mix(0.012, 0.016, fract(hp * 13.0))
+          float H = kind == 3.0 ? mix(0.0045, 0.006, fract(hp * 13.0))
+                  : kind == 1.0 ? mix(0.012, 0.016, fract(hp * 13.0))
                   : kind == 2.0 ? mix(0.012, 0.016, fract(hp * 13.0))
                   : mix(0.006, 0.009, fract(hp * 13.0));
-          float Rc = kind == 1.0 ? mix(0.0045, 0.006, fract(hp * 19.0))
+          float Rc = kind == 3.0 ? mix(0.0025, 0.0032, fract(hp * 19.0))
+                   : kind == 1.0 ? mix(0.0045, 0.006, fract(hp * 19.0))
                    : kind == 2.0 ? 0.001
                    : mix(0.003, 0.004, fract(hp * 19.0));
           float dx = P.x - foot.x, dy = P.y - foot.y;
@@ -1856,6 +1870,8 @@ export const LAND_SHADE = /* glsl */`
             float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.3);
             c = max(inC, trunk);
             cA = vec3(0.03, 0.038, 0.025); cB = vec3(0.068, 0.078, 0.042);
+            // (an olive: the same round crown, grey-green, silvered)
+            if (kind == 3.0) { cA = vec3(0.045, 0.05, 0.036); cB = vec3(0.105, 0.11, 0.08); }
           }
           if (c > hcov) {
             hcov = c;

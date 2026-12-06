@@ -705,7 +705,7 @@ export const LAND_SHADE = /* glsl */`
         vec2 vf = fract(vq);
         float vEdge = min(min(vf.x, 1.0 - vf.x), min(vf.y, 1.0 - vf.y));
         float hb = landHash(vc.x * 3.7 + vc.y * 19.1 + 4.0);
-        vine *= smoothstep(0.03, 0.06, vEdge) * step(0.12, fract(hb * 7.3));
+        vine *= smoothstep(0.015, 0.07, vEdge) * step(0.12, fract(hb * 7.3));
         float ang = (hb < 0.5 ? 0.0 : 1.5708) + (fract(hb * 29.0) - 0.5) * 0.5 + 0.4;
         vec2 ax = vec2(cos(ang), sin(ang));
         float uu = dot(gp, ax) / 0.0025;
@@ -714,7 +714,8 @@ export const LAND_SHADE = /* glsl */`
         // (each vine variety its own autumn: gold, or red)
         float redV = step(0.5, landHash(vc.x * 1.3 + vc.y * 7.9 + 2.0));
         float age = fract(hb * 53.0);
-        vec3 vleaf = mix(mix(vec3(0.075, 0.11, 0.038), vec3(0.1, 0.13, 0.045), age),
+        // (a summer vine's green is dusty, olive, never a lawn's)
+        vec3 vleaf = mix(mix(vec3(0.085, 0.1, 0.042), vec3(0.105, 0.115, 0.05), age),
                          mix(vec3(0.29, 0.2, 0.05), vec3(0.24, 0.085, 0.045), redV),
                          smoothstep(0.1, 0.6, uTurn) * mix(0.35, 1.0, fract(hb * 17.0)));
         float leafed = 1.0 - smoothstep(0.3, 0.9, uBare);

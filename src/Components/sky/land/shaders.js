@@ -577,8 +577,18 @@ export const LAND_SHADE = /* glsl */`
         // of season, stubble)
         float sunG = smoothstep(0.35, 0.75, uGreen);
         float sunB = smoothstep(0.35, 0.6, uBloom) * sunG;
+        // (never an even sheet: patches sown a week apart, some heads
+        // turned away showing their green backs, gaps where the rain ran
+        // off; the finer mottle only where a pixel is small enough to see it)
+        float sDet = 1.0 - smoothstep(0.003, 0.01, fp);
+        float blotch = noise(gp * 40.0 + 6.1) * 0.55
+                     + mix(0.5, noise(gp * 160.0 + 2.4), sDet) * 0.3
+                     + mix(0.5, noise(gp * 520.0 + 8.8), 1.0 - smoothstep(0.0008, 0.003, fp)) * 0.15;
+        float yel = sunB * smoothstep(0.25, 0.7, blotch) * 0.9;
         vec3 sunfl = mix(mix(vec3(0.17, 0.13, 0.075), vec3(0.08, 0.125, 0.04), sunG),
-                         vec3(0.42, 0.31, 0.03), sunB * 0.8);
+                         mix(vec3(0.34, 0.25, 0.025), vec3(0.45, 0.33, 0.035), smoothstep(0.5, 0.9, blotch)), yel);
+        // (the heads' green backs and leaves darker where they crowd)
+        sunfl *= mix(1.0, 0.82 + 0.3 * blotch, sunG);
         // (banana groves: evergreen, glossy, in clumps a few metres across
         // with dark shade between; their leaves tattered and yellowing a
         // little in the dry season)

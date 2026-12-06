@@ -409,25 +409,26 @@
 }
 
 /* ---------- Loading ----------
-   While the details load: two dashes where the temperature will be, about
-   where the hero puts it (below the city's name) */
+   While the details load: two dashes where the temperature's digits will
+   be (in the hero's own boxes, so they sit just where the digits roll in
+   from them) */
 .details-pending {
   min-height: 60vh;
 }
 
 .pending-temperature {
   display: flex;
-  justify-content: center;
-  gap: 0.6rem;
-  padding-top: 4.5rem;
+  align-self: center;
+  gap: 0.25em;
+  height: 1.15em;
+  align-items: center;
 }
 
 .pending-temperature > span {
-  width: 1.6rem;
+  width: 0.3em;
   height: 3px;
   border-radius: 1px;
   background: var(--text-strong);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
 }
 
 /* ---------- Hourly strip (ui-sdk ScrollArea) ---------- */
@@ -983,4 +984,64 @@
   fill: var(--surface);
   stroke: var(--glyph);
   stroke-width: 1.5;
+}
+
+/* stylelint-disable no-descending-specificity -- only adds animation */
+
+/* ---------- Arriving ----------
+   The cards surface one after another, as from under water: each rises
+   through a soft waterline that runs down it, and comes up blurred, pale
+   and a touch squashed, clearing as it breaks the surface. The cards'
+   own gauges wait for theirs (--surface-delay). The hero's words fade in
+   as the temperature rolls up from the dashes. */
+.details-surfacing > .hero > :not(.temperature-main) {
+  animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
+}
+
+.details-surfacing > :is(.hourly, .daily),
+.details-surfacing > .stat-grid > * {
+  --surface-delay: calc(0.18s + var(--n, 0) * 70ms);
+
+  animation: surface 0.9s var(--surface-delay) var(--ease-out) backwards;
+}
+
+.details-surfacing > .daily {
+  --n: 1;
+}
+
+.details-surfacing > .stat-grid > :nth-child(1) { --n: 2; }
+.details-surfacing > .stat-grid > :nth-child(2) { --n: 2.6; }
+.details-surfacing > .stat-grid > :nth-child(3) { --n: 3.4; }
+.details-surfacing > .stat-grid > :nth-child(4) { --n: 4; }
+.details-surfacing > .stat-grid > :nth-child(5) { --n: 4.8; }
+.details-surfacing > .stat-grid > :nth-child(6) { --n: 5.4; }
+.details-surfacing > .stat-grid > :nth-child(7) { --n: 6.2; }
+.details-surfacing > .stat-grid > :nth-child(n + 8) { --n: 6.8; }
+
+/* stylelint-enable no-descending-specificity */
+
+@keyframes surface {
+  0% {
+    opacity: 0;
+    translate: 0 1.25rem;
+    scale: 1 0.94;
+    filter: blur(10px) saturate(0.5) brightness(1.15);
+    mask-image: linear-gradient(to bottom, #000 40%, transparent 60%);
+    mask-size: 100% 250%;
+    mask-position: 0 100%;
+  }
+
+  45% {
+    opacity: 1;
+  }
+
+  70% {
+    filter: blur(1.5px) saturate(0.9) brightness(1.03);
+  }
+
+  99% {
+    mask-image: linear-gradient(to bottom, #000 40%, transparent 60%);
+    mask-size: 100% 250%;
+    mask-position: 0 0;
+  }
 }

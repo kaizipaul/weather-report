@@ -6,10 +6,15 @@ import './detailspage.css';
 // two quiet dashes where the temperature will be, no shimmering boxes.
 const DetailsSkeleton = () => (
   <div className="details details-pending" aria-busy="true" aria-label="Loading weather">
-    <div className="pending-temperature" aria-hidden="true">
-      <span />
-      <span />
-    </div>
+    <section className="hero" aria-hidden="true">
+      <h2 className="city-heading">&nbsp;</h2>
+      <p className="temperature-main">
+        <span className="pending-temperature">
+          <span />
+          <span />
+        </span>
+      </p>
+    </section>
   </div>
 );
 

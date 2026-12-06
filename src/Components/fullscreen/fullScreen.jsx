@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
+} from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
@@ -9,6 +11,8 @@ import {
   Check, ChevronsUpDown, Minimize, Pause, Play,
 } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
+import Odometer from '../odometer/odometer';
+import growToScreen, { takeFullOrigin } from './fullOrigin';
 import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
 import SunCard from '../detailspage/datacards/sunCard';
 import HumidityCard from '../detailspage/datacards/humidityCard';
@@ -19,18 +23,35 @@ import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
 import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
+import {
+  addLens, lensEngine, setLensLook, subscribeLensEngine,
+} from '../sky/lenses';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
 
-// A panel: Liquid Glass, or the app's frosted card with full screen corners
+// Whether the sky draws the glass: glass chosen, the sky engine chosen,
+// and a sky running that can (lenses.js); otherwise glisse does
+const useSkyGlass = () => {
+  const glass = useSetting(settings.fsSurface) === 'glass';
+  const engine = useSetting(settings.glassEngine);
+  const running = useSyncExternalStore(subscribeLensEngine, lensEngine, () => false);
+  return glass && engine === 'sky' && running;
+};
+
+// A panel: Liquid Glass, or the app's frosted card with full screen corners.
+// Glass the sky draws is a plain tinted box with a lens under it.
 const Surface = ({
   className, children, role = undefined, label = undefined, labelledBy = undefined,
 }) => {
   const glass = useSetting(settings.fsSurface) === 'glass';
-  const Tag = glass ? Glass : 'div';
+  const skyGlass = useSkyGlass();
+  const ref = useRef(null);
+  useEffect(() => (skyGlass && ref.current ? addLens(ref.current) : undefined), [skyGlass]);
+  const Tag = glass && !skyGlass ? Glass : 'div';
   return (
     <Tag
-      className={`${className} fs-surface`}
+      ref={Tag === 'div' ? ref : undefined}
+      className={`${className} fs-surface${skyGlass ? ' fs-lens' : ''}`}
       role={role}
       aria-label={label}
       aria-labelledby={labelledBy}
@@ -185,10 +206,17 @@ Place.propTypes = {
   date: PropTypes.string,
 };
 
-// The big reading: temperature, conditions, high and low
-const Reading = ({ weather = null, feels = null, compact = false }) => (
+// The big reading: temperature, conditions, high and low. The temperature
+// rolls up from the dashes as the view arrives.
+const Reading = ({
+  weather = null, feels = null, compact = false, ready = true,
+}) => (
   <div className={`fs-reading${compact ? ' is-compact' : ''}`}>
-    <p className="fs-temp">{deg(weather?.temperature)}</p>
+    <p className="fs-temp">
+      {ready && Number.isFinite(weather?.temperature)
+        ? <Odometer value={weather.temperature} suffix="°" arrive />
+        : deg(weather?.temperature)}
+    </p>
     <p className="fs-conditions">{weather?.conditions || ' '}</p>
     <p className="fs-hilo">
       {`H:${deg(weather?.high)}  L:${deg(weather?.low)}`}
@@ -202,11 +230,40 @@ Reading.propTypes = {
   weather: PropTypes.object,
   feels: PropTypes.number,
   compact: PropTypes.bool,
+  ready: PropTypes.bool,
+};
+
+// Opened from the details panel, the panel's glass first opens out to the
+// window, and the view arrives beneath it once it has.
+const useArrival = () => {
+  const grow = useRef(null);
+  const alive = useRef(false);
+  const [arrived, setArrived] = useState(false);
+  useLayoutEffect(() => {
+    alive.current = true;
+    if (!grow.current) {
+      const from = takeFullOrigin();
+      grow.current = from ? growToScreen(from.el, from.ready)
+        : { landed: Promise.resolve(), done: () => {} };
+    }
+    grow.current.landed.then(() => { if (alive.current) setArrived(true); });
+    return () => {
+      alive.current = false;
+      // (left before it landed: don't leave the glass behind; StrictMode's
+      // trial unmount comes straight back, so wait a tick to tell)
+      setTimeout(() => { if (!alive.current) grow.current.done(); }, 0);
+    };
+  }, []);
+  useEffect(() => {
+    if (arrived) grow.current.done();
+  }, [arrived]);
+  return arrived;
 };
 
 const FullScreen = ({
-  slideshow = false, city, cities, onPick, onExit,
+  slideshow = false, windowed = false, city, cities, onPick, onExit,
 }) => {
+  const arrived = useArrival();
   const dispatch = useDispatch();
   const style = useSetting(settings.fullscreenStyle);
   const every = Number(useSetting(settings.slideshowEvery));
@@ -218,8 +275,10 @@ const FullScreen = ({
   const zoom = useSetting(settings.glassZoom);
   const tint = useSetting(settings.glassTint);
   const { resolved: scheme } = useColorScheme();
-  // glass bends only when it's glass and bend isn't off
-  const bendSky = glass && bend !== 'off';
+  const skyGlass = useSkyGlass();
+  // glisse bends only when it's glass, bend isn't off, and the sky isn't
+  // drawing the glass itself
+  const bendSky = glass && !skyGlass && bend !== 'off';
   const allWeather = useSelector((state) => state.cities.weather);
   const weather = allWeather[city.id];
   const details = useSelector((state) => (
@@ -229,17 +288,29 @@ const FullScreen = ({
   const clock = useLocalClock(weather?.localTime, weather?.updatedAt);
   const date = longDate(details?.daily?.[0]?.date);
 
-  // hourly, daily and the detail tiles come with the city's details
+  // hourly, daily and the detail tiles come with the city's details (often
+  // already here from the panel: no refetch, nothing re-rendering mid-grow)
+  const haveDetails = Boolean(details);
   useEffect(() => {
-    dispatch(getWeatherDetails(city.id));
-  }, [dispatch, city.id]);
+    if (!haveDetails) dispatch(getWeatherDetails(city.id));
+  }, [dispatch, city.id, haveDetails]);
 
-  // the rest of the app steps aside while this is up
+  // the rest of the app steps aside while this is up (once it has arrived)
   useEffect(() => {
-    document.documentElement.dataset.fullView = '';
+    if (arrived) document.documentElement.dataset.fullView = '';
+  }, [arrived]);
+  // (on the way out only: StrictMode's trial unmount comes straight back,
+  // so wait a tick before leaving the browser's full screen)
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
     return () => {
-      delete document.documentElement.dataset.fullView;
-      exitFullscreen();
+      mounted.current = false;
+      setTimeout(() => {
+        if (mounted.current) return;
+        delete document.documentElement.dataset.fullView;
+        exitFullscreen();
+      }, 0);
     };
   }, []);
 
@@ -254,11 +325,23 @@ const FullScreen = ({
     return () => sky?.removeAttribute('data-glisse-backdrop');
   }, [bendSky]);
 
-  // leaving the browser's full screen (Esc) leaves this view too
+  // the sky's lenses follow the same levels
+  useEffect(() => {
+    setLensLook({
+      bend, frost, dispersion, zoom,
+    });
+  }, [bend, frost, dispersion, zoom]);
+
+  // leaving the browser's full screen (Esc) leaves this view too, once it
+  // was in it (Expand never is)
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
   useEffect(() => {
-    const change = () => { if (!document.fullscreenElement) exitRef.current(); };
+    let was = Boolean(document.fullscreenElement);
+    const change = () => {
+      if (document.fullscreenElement) was = true;
+      else if (was) exitRef.current();
+    };
     document.addEventListener('fullscreenchange', change);
     return () => document.removeEventListener('fullscreenchange', change);
   }, []);
@@ -321,8 +404,8 @@ const FullScreen = ({
       <Button
         size="lg"
         icon={<Minimize aria-hidden="true" />}
-        aria-label="Exit full screen"
-        title="Exit full screen (Esc)"
+        aria-label={windowed ? 'Close expanded view' : 'Exit full screen'}
+        title={windowed ? 'Close (Esc)' : 'Exit full screen (Esc)'}
         onClick={onExit}
       />
     </div>
@@ -334,6 +417,7 @@ const FullScreen = ({
       data-theme={glass && tint === 'glass' ? 'dark' : scheme}
       data-glisse-refraction={bendSky ? 'on' : 'off'}
       data-surface={glass ? 'glass' : 'frosted'}
+      data-engine={skyGlass ? 'sky' : 'browser'}
       data-tint={glass ? tint : 'theme'}
       data-scheme={scheme}
       data-bend={bend}
@@ -344,6 +428,7 @@ const FullScreen = ({
       aria-modal="true"
       aria-label={slideshow ? 'Slideshow of my locations' : `${city.name} full screen`}
       data-idle={idle || undefined}
+      data-arrived={arrived || undefined}
       data-dim={(dimAtNight && night) || undefined}
       style={{ '--drift-x': `${drift[0]}px`, '--drift-y': `${drift[1]}px` }}
     >
@@ -355,7 +440,7 @@ const FullScreen = ({
 
         {view === 'ambient' && (
           <>
-            <Reading weather={weather} feels={details?.heatindex} />
+            <Reading weather={weather} feels={details?.heatindex} ready={arrived} />
             {details?.hourly?.length > 0 && (
               <Surface className="fs-glass fs-next" role="region" labelledBy="fs-next-label">
                 <h2 className="fs-label" id="fs-next-label">Next 6 hours</h2>
@@ -367,7 +452,7 @@ const FullScreen = ({
 
         {view === 'studio' && (
           <div className="fs-studio">
-            <Reading weather={weather} feels={details?.heatindex} compact />
+            <Reading weather={weather} feels={details?.heatindex} ready={arrived} compact />
             {details && (
               <div className="fs-tiles">
                 <Surface className="fs-tile">
@@ -418,7 +503,7 @@ const FullScreen = ({
 
         {view === 'show' && (
           <>
-            <Reading weather={weather} feels={details?.heatindex} />
+            <Reading weather={weather} feels={details?.heatindex} ready={arrived} />
             <Surface className="fs-glass fs-list" role="navigation" label="My Locations">
               <h2 className="fs-label">My Locations</h2>
               <ul>
@@ -472,6 +557,7 @@ const FullScreen = ({
 
 FullScreen.propTypes = {
   slideshow: PropTypes.bool,
+  windowed: PropTypes.bool,
   city: cityShape.isRequired,
   cities: PropTypes.arrayOf(cityShape).isRequired,
   onPick: PropTypes.func.isRequired,

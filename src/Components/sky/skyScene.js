@@ -25,6 +25,10 @@ import createStarField from './celestial/starField';
 import createRain from './precipitation/rain';
 import createSnow from './precipitation/snow';
 import createGlass from './precipitation/glass';
+import createSkyLenses from './skyLenses';
+import {
+  lensLook, readLenses, setLensEngine, setLensRequest,
+} from './lenses';
 import { skyOrientation } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 
@@ -617,7 +621,9 @@ const boltGeometry = () => {
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
- * page's top half, so text over it can pick a readable colour.
+ * page's top half, so text over it can pick a readable colour, and its
+ * edges: { top, bottom } as [r, g, b] 0-255, the sky's colour along the
+ * screen's top and bottom rows, for what the browser paints beyond it.
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
@@ -737,6 +743,21 @@ export default function createSky(canvas, {
   front.add(rain.mesh);
   // and drops on the glass, over everything (precipitation/glass.js)
   const glass = createGlass();
+  // and the full screen's glass panels, bent by the sky itself (lenses.js)
+  const lenses = createSkyLenses(renderer);
+  let lensKey = '';
+  let lensList = [];
+  const readLensState = () => {
+    lensList = readLenses(canvas.getBoundingClientRect());
+    const look = lensLook();
+    const key = lensList.length
+      ? JSON.stringify([lensList.map((l) => [l.x, l.y, l.w, l.h, l.r].map(Math.round)), look])
+      : '';
+    const moved = key !== lensKey;
+    lensKey = key;
+    return moved;
+  };
+  const drawLenses = () => lenses.draw(lensList, lensLook(), canvas.clientHeight);
 
   // snow: lit flakes, swirling in the wind (precipitation/snow.js)
   const snow = createSnow();
@@ -948,7 +969,22 @@ export default function createSky(canvas, {
         n += 1;
       }
     });
-    onTone(sum / Math.max(1, n));
+    // the colour along the top and bottom rows (the target's rows run
+    // from the bottom), averaged as displayed
+    const edge = (y) => {
+      renderer.readRenderTargetPixels(shown, 0, y, w, 1, toneRows);
+      const c = [0, 0, 0];
+      let k = 0;
+      for (let x = 0; x < w; x += 4) {
+        const i = x * 4;
+        c[0] += toneRows[i];
+        c[1] += toneRows[i + 1];
+        c[2] += toneRows[i + 2];
+        k += 1;
+      }
+      return c.map((v) => Math.round(v / Math.max(1, k)));
+    };
+    onTone(sum / Math.max(1, n), { top: edge(shown.height - 1), bottom: edge(0) });
   };
 
   // the atmosphere's tables follow the sun, moon and haze (and skip the
@@ -1011,6 +1047,8 @@ export default function createSky(canvas, {
     present();
     renderer.render(front, camera);
     glass.render(renderer);
+    readLensState();
+    drawLenses();
   };
 
   const tick = (ms) => {
@@ -1034,10 +1072,13 @@ export default function createSky(canvas, {
     // screen redrawn when its texture changed (an undrawn frame keeps the
     // last picture on screen)
     const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
-    if (!fresh && !falling) return;
+    // (and a glass panel that moved, appeared or went needs its lens redrawn)
+    const moved = readLensState();
+    if (!fresh && !falling && !moved) return;
     present();
     if (falling) renderer.render(front, camera);
     glass.render(renderer);
+    drawLenses();
   };
 
   const resize = () => {
@@ -1067,6 +1108,20 @@ export default function createSky(canvas, {
       render();
     }
   };
+
+  // panels can use the sky's lenses now; a still sky (no frame loop)
+  // repaints when one comes or goes, from the sky it already drew (the
+  // clouds aren't marched again)
+  const repaint = () => {
+    if (frame || skyAge === Infinity) return;
+    present();
+    renderer.render(front, camera);
+    glass.render(renderer);
+    readLensState();
+    drawLenses();
+  };
+  setLensEngine(true);
+  setLensRequest(repaint);
 
   return {
     set(next, instant = false) {
@@ -1143,6 +1198,9 @@ export default function createSky(canvas, {
       rain.dispose();
       snow.dispose();
       glass.dispose();
+      lenses.dispose();
+      setLensRequest(null);
+      setLensEngine(false);
       skyTarget.dispose();
       atmosphere?.dispose();
       post?.dispose();

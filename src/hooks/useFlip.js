@@ -7,7 +7,20 @@ export default function useFlip(listRef, orderKey) {
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (!list) return;
+    if (!list) {
+      // on mount the list's ref is attached after this runs: note where
+      // everything starts a frame later, so the first change can glide too
+      const frame = requestAnimationFrame(() => {
+        const at = listRef.current;
+        if (!at) return;
+        const origin = at.getBoundingClientRect();
+        positions.current = new Map([...at.querySelectorAll(':scope > [data-key]')].map((el) => {
+          const rect = el.getBoundingClientRect();
+          return [el.dataset.key, { left: rect.left - origin.left, top: rect.top - origin.top }];
+        }));
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const origin = list.getBoundingClientRect();
     const items = [...list.querySelectorAll(':scope > [data-key]')];
@@ -31,5 +44,6 @@ export default function useFlip(listRef, orderKey) {
       }
     });
     positions.current = next;
+    return undefined;
   }, [listRef, orderKey]);
 }

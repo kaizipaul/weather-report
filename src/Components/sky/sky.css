@@ -21,6 +21,76 @@
   opacity: 1;
 }
 
+/* What the browser paints beyond the page (the bands under a phone's bars,
+   the gap past either end when it bounces) takes the sky's edge colours,
+   which skyEdges.js keeps up to date, gliding between readings. */
+html.has-sky {
+  background-color: var(--sky-edge-top, var(--bg));
+  transition: background-color 1.5s linear;
+}
+
+.sky-edge {
+  position: fixed;
+  left: 0;
+  z-index: -1;
+  display: none;
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+  transition: background-color 1.5s linear;
+}
+
+.has-sky .sky-edge {
+  display: block;
+}
+
+.sky-edge.is-top {
+  top: 0;
+  background-color: var(--sky-edge-top, transparent);
+}
+
+.sky-edge.is-bottom {
+  bottom: 0;
+  background-color: var(--sky-edge-bottom, transparent);
+}
+
+/* An open sheet and its backdrop sit in the top layer, over those
+   hairlines, so they carry their own: the backdrop's at the screen's
+   edges, the sheet's at its top once it reaches the top of the screen,
+   and at the screen's bottom (the lower point leaves 7dvh of it below). */
+.has-sky .sheet-backdrop::before,
+.has-sky .sheet-backdrop::after,
+.has-sky .sheet::before,
+.has-sky .sheet::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+}
+
+.has-sky .sheet-backdrop::before {
+  top: 0;
+  background-color: var(--sky-edge-top);
+}
+
+.has-sky .sheet-backdrop::after {
+  bottom: 0;
+  background-color: var(--sky-edge-bottom);
+}
+
+.has-sky .sheet::before {
+  top: 0;
+  background-color: var(--sky-edge-top);
+  opacity: var(--expand);
+}
+
+.has-sky .sheet::after {
+  bottom: calc((1 - var(--expand)) * 7dvh);
+  background-color: var(--sky-edge-bottom);
+}
+
 /* ---------- Frosted glass ----------
    While the sky runs, the surface tokens turn translucent, so every
    surface lets it through, and the big top-level surfaces frost what is
@@ -61,18 +131,42 @@
   background: transparent;
 }
 
-/* the backdrop under the sheet only dims a little, so the sky still glows through */
-.has-sky .sheet-backdrop {
-  background: rgb(0 0 0 / 18%);
-  transition: background-color 0.35s var(--ease-out);
+/* the card growing into the sheet wears the sheet's glass */
+.has-sky .sheet-ghost {
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+}
+
+/* hidden beneath the copy, the sheet blurs nothing: two blurs at once,
+   each redone every frame as the sky moves, made the grow stutter */
+:root.has-sky .sheet[data-ghosted] {
+  backdrop-filter: none;
 }
 
 /* As the sheet rises to fill the screen (--expand 0 → 1), its glass clears
    away and the city's sky shows through whole, while the page under it
-   steps aside. The cards inside take over the frosting, so they stay
-   readable over the sky. */
+   steps aside, frame by frame with the sheet and twice as fast as the glass
+   clears, so the page never shows through it. The sheet's own --expand
+   can't reach the page, so cityDrawer.jsx copies it to --sheet-expand on
+   the page's parts and the backdrop (not inherited: nothing beneath them
+   restyles each frame). The cards inside take over the frosting, so they
+   stay readable over the sky. */
+/* stylelint-disable csstree/validator -- @property's descriptors */
+@property --sheet-expand {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+/* stylelint-enable csstree/validator */
+
 .has-sky .app-shell > :not(.sky) {
-  transition: opacity 0.35s var(--ease-out);
+  opacity: clamp(0, 1 - var(--sheet-expand) * 2, 1);
+}
+
+/* the backdrop under the sheet only dims a little, so the sky still glows
+   through, and not at all at full screen */
+.has-sky .sheet-backdrop {
+  background: rgb(0 0 0 / calc(18% * (1 - var(--sheet-expand))));
 }
 
 /* (:root raises this above the shared glass rule for .sheet above) */
@@ -82,21 +176,26 @@
   box-shadow: none;
 }
 
-.has-sky .sheet[data-expanded] :is(.card, .pill-link, .pill-button, .sheet-close) {
-  backdrop-filter: var(--frost);
+/* The cards take over the frosting as the sheet's own glass clears, by
+   the same amount (--expand follows the spring, so it never pops): from
+   when it heads for the top or a finger takes it, until a moment after it
+   has come back down and their blur is gone. */
+.has-sky .sheet:is([data-frosted], [data-dragging]) :is(.card, .pill-link, .pill-button, .sheet-close) {
+  backdrop-filter: blur(calc(var(--expand) * 12px)) saturate(calc(1 + var(--expand) * 0.4));
 }
 
-/* with the frost gone, the text over the bare sky gets a soft halo */
-.has-sky .sheet[data-expanded] :is(.sheet-header, .hero) {
+/* with the frost gone, the text over the bare sky gets a soft halo (and
+   the hero takes the sky's tone, below) */
+.has-sky .sheet :is(.sheet-header, .hero) {
+  transition: text-shadow 0.35s var(--ease-out);
+}
+
+.has-sky .sheet .hero :where(*) {
+  transition: color 0.35s var(--ease-out);
+}
+
+.has-sky .sheet[data-snap-point='1'] :is(.sheet-header, .hero) {
   text-shadow: var(--halo);
-}
-
-.has-sky:has(.sheet[data-expanded]) .app-shell > :not(.sky) {
-  opacity: 0;
-}
-
-.has-sky:has(.sheet[data-expanded]) .sheet-backdrop {
-  background: transparent;
 }
 
 @media (min-width: 1024px) {
@@ -129,7 +228,7 @@
 :root.has-sky[data-sky-tone='dark'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='dark'] .sheet[data-expanded] .hero {
+:root.has-sky[data-sky-tone='dark'] .sheet[data-snap-point='1'] .hero {
   --text: #ebebeb;
   --text-strong: #fff;
   --text-muted: rgb(255 255 255 / 72%);
@@ -142,7 +241,7 @@
 :root.has-sky[data-sky-tone='light'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='light'] .sheet[data-expanded] .hero {
+:root.has-sky[data-sky-tone='light'] .sheet[data-snap-point='1'] .hero {
   --text: #2a2a2a;
   --text-strong: #0a0a0a;
   --text-muted: rgb(10 10 10 / 62%);

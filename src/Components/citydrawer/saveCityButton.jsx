@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '@ui-sdk/react/button';
 import { Check, Plus } from 'lucide-react';
 import { addCity, removeCity } from '../../Redux/cities/cities';
+import { sinkCard } from '../mycities/cardMotion';
 
 export const cityShape = PropTypes.shape({
   id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
@@ -23,7 +24,10 @@ const SaveCityButton = ({ city, compact = false }) => {
       className={`pill-button${saved ? '' : ' is-primary'}${compact ? ' is-compact' : ''}`}
       aria-pressed={saved}
       aria-label={saved ? `Saved to My Locations, remove ${city.name}` : `Add ${city.name} to My Locations`}
-      onClick={() => dispatch(saved ? removeCity(city.id) : addCity(city))}
+      onClick={() => {
+        if (!saved) dispatch(addCity(city));
+        else sinkCard(city.id).then(() => dispatch(removeCity(city.id)));
+      }}
     >
       {saved ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
       <span>{saved ? 'Saved' : `Add${compact ? '' : ' to My Locations'}`}</span>

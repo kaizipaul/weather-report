@@ -121,6 +121,23 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* On touch screens a drag is a swipe, not a selection: without this, a
+   long press or a drag across a card starts selecting text (and on iOS
+   opens the copy callout), which fights the scroll and the sheet. Fields
+   where people type stay selectable. */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  :is(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 a {
   color: inherit;
 }
@@ -333,13 +350,65 @@ svg.lucide:not(.wx-icon) {
   box-shadow: var(--pop-shadow);
   font-size: 0.8125rem;
   transform-origin: var(--transform-origin, top);
-  transition: opacity 0.15s, scale 0.2s var(--ease-out);
+
+  /* Opening, it springs out of its button: a quick fade, and a scale that
+     overshoots a touch and settles. Closing, it just tucks away, quickly
+     and without the bounce. */
+  transition:
+    opacity 0.14s ease-out,
+    scale 0.42s var(--menu-spring),
+    translate 0.42s var(--menu-spring);
+
+  --menu-spring: linear(0, 0.18 7%, 0.6 18%, 0.92 30%, 1.04 41%, 1.06 49%, 1.03 62%, 0.995 78%, 1);
 }
 
-.pop-menu[data-starting-style],
+.pop-menu[data-starting-style] {
+  opacity: 0;
+  scale: 0.86;
+}
+
+.pop-menu[data-starting-style][data-side='bottom'] { translate: 0 -6px; }
+.pop-menu[data-starting-style][data-side='top'] { translate: 0 6px; }
+.pop-menu[data-starting-style][data-side='left'] { translate: 6px 0; }
+.pop-menu[data-starting-style][data-side='right'] { translate: -6px 0; }
+
 .pop-menu[data-ending-style] {
   opacity: 0;
-  scale: 0.96;
+  scale: 0.95;
+  transition: opacity 0.12s ease-in, scale 0.12s ease-in, translate 0.12s ease-in;
+}
+
+/* the items follow it out, one after another */
+.pop-menu:not([data-ending-style]) > * {
+  animation: menu-item-in 0.26s var(--ease-out) backwards;
+}
+
+.pop-menu > :nth-child(2) { animation-delay: 25ms; }
+.pop-menu > :nth-child(3) { animation-delay: 50ms; }
+.pop-menu > :nth-child(4) { animation-delay: 75ms; }
+.pop-menu > :nth-child(n + 5) { animation-delay: 100ms; }
+
+@keyframes menu-item-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-menu,
+  .pop-menu[data-ending-style] {
+    transition: opacity 0.12s;
+  }
+
+  .pop-menu[data-starting-style] {
+    scale: 1;
+    translate: none;
+  }
+
+  .pop-menu > * {
+    animation: none;
+  }
 }
 
 .pop-menu [data-slot='menu-item'] {

@@ -149,7 +149,7 @@ export const LAND_COMMON = /* glsl */`
     // tall running along the rise for a few hundred metres, the trees
     // standing out of it
     float hedge = smoothstep(0.64, 0.68, landNoise(x * 4.3 + float(i) * 5.7 + uLandSeed * 2.0))
-                * (1.0 - uHills) * (1.0 - uSavanna);
+                * (1.0 - uHills) * (1.0 - uSavanna) * (1.0 - 0.85 * uMed);
     // (broken by gaps, gates between the fields: one every 150 m or so,
     // 6-10 m wide, now and then left out)
     float gc = x / 0.15;
@@ -559,7 +559,7 @@ export const LAND_SHADE = /* glsl */`
                 : vec3(0.14, 0.10, 0.07);                 // turned earth
       // (and with the season: in a dry one the crops are harvested to
       // stubble and the pasture burnt gold; only the odd plot stays green)
-      float sere = (1.0 - uGreen) * step(0.3, k) * step(k, 0.85) * step(0.2, fract(k * 13.7));
+      float sere = (1.0 - uGreen) * step(0.3, k) * step(k, 0.85) * step(mix(0.2, 0.06, uMed), fract(k * 13.7));
       crop = mix(crop, vec3(0.27, 0.205, 0.095), sere * 0.85);
       // (a darker margin where plots meet)
       float edge = smoothstep(0.0, 0.06, min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y)));
@@ -673,20 +673,26 @@ export const LAND_SHADE = /* glsl */`
     // winter rains. (Trees and vines drawn below; here their ground)
     float grove = 0.0, vine = 0.0;
     if (!face && uMed > 0.01) {
-      float zone = noise(gp * 1.1 + 50.0) * 0.8 + noise(gp * 4.0 + 13.0) * 0.2;
+      // (a ragged edge, not a ruled line: the grove's last trees
+      // straggling out into the grass)
+      float zone = noise(gp * 1.1 + 50.0) * 0.75 + noise(gp * 4.0 + 13.0) * 0.17 + noise(gp * 14.0 + 2.0) * 0.08;
       // (we stand at the edge of an olive grove: it fills the near ground
       // ahead, a few hundred metres, before the farms beyond)
       zone -= 0.35 * (1.0 - smoothstep(0.12, 0.35, length(gp)));
-      grove = smoothstep(0.47, 0.43, zone) * uMed;
+      grove = smoothstep(0.5, 0.42, zone) * uMed;
       vine = smoothstep(0.5, 0.53, zone) * smoothstep(0.64, 0.6, zone) * uMed;
       // (not right at our feet: we stand at a field's edge)
       float near = smoothstep(0.035, 0.05, length(gp));
       grove *= near; vine *= near * smoothstep(0.08, 0.14, length(gp));
-      vec3 soil = mix(vec3(0.26, 0.215, 0.145), vec3(0.25, 0.19, 0.12), smoothstep(0.4, 0.6, noise(gp * 2.0 + 3.0)));
+      // (the soil a warm ochre of a piece with the straw round it)
+      vec3 soil = mix(vec3(0.28, 0.215, 0.13), vec3(0.27, 0.2, 0.115), smoothstep(0.4, 0.6, noise(gp * 2.0 + 3.0)));
       // (furrows from the plough, a little darker, fine)
       soil *= 0.92 + 0.12 * mix(0.5, noise(gp * vec2(900.0, 90.0)), 1.0 - smoothstep(0.0005, 0.002, fp));
       vec3 underG = mix(soil, vec3(0.1, 0.13, 0.05), smoothstep(0.45, 0.85, uGreen) * 0.75);
-      alb = mix(alb, underG, max(grove, vine) * (1.0 - uSnowCover));
+      // (not all ploughed: under the old trees strips and patches of
+      // the dry grass are left, more toward the grove's edge)
+      float tilled = smoothstep(0.25, 0.65, noise(gp * 7.0 + 21.0) * 0.7 + noise(gp * 30.0 + 4.0) * 0.3 + 0.25 * grove);
+      alb = mix(alb, underG, max(grove * mix(0.35, 0.95, tilled), vine) * (1.0 - uSnowCover));
       // vines: rows two and a half metres apart, each a hedge of leaves on
       // its wire, the soil between; each vineyard its own way. Green from
       // May, gold and rust in October, bare stocks over winter
@@ -1041,8 +1047,8 @@ export const LAND_SHADE = /* glsl */`
         float edge = min(min(fq.x, 1.0 - fq.x), min(fq.y, 1.0 - fq.y));
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
-        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna);
-        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
+        float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna) * (1.0 - 0.45 * uMed);
+        place = max(margin * 0.9 * (1.0 - 0.7 * uMed), lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
               * (1.0 - max(grove, vine));
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
@@ -1057,7 +1063,7 @@ export const LAND_SHADE = /* glsl */`
       if (place > 0.01) {
         // km between bushes (out on the open ground, hawthorns and
         // elders, bigger and further apart than the hill scrub)
-        float cs = face ? 0.0028 : 0.007;
+        float cs = face ? 0.0028 : mix(0.007, 0.0042, uMed);
         // (on open ground the bushes are seen side-on: a bush shows about
         // as tall as it is wide, while the ground it stands on is squashed
         // to a sliver. So they are laid out in rings round the eye, each
@@ -1136,6 +1142,9 @@ export const LAND_SHADE = /* glsl */`
           ? (rock > 0.2 ? juniper : kn < 0.35 ? gorse : kn < 0.62 ? heather : kn < 0.82 ? broom : juniper)
           : (kn < 0.55 ? bramble : kn < 0.8 ? gorse : broom);
         bush = mix(bush, vec3(0.058, 0.066, 0.044), uMed * 0.7);     // maquis, grey-green
+        // (out on the plain, garrigue: rosemary, thyme, cistus; low, grey,
+        // dusty, near the straw's own tone)
+        if (onHill < 0.01) bush = mix(bush, vec3(0.1, 0.1, 0.07), uMed * 0.6);
         // (thorn scrub olive, the thicket's evergreens deeper)
         bush = mix(bush, kn < 0.5 ? vec3(0.072, 0.08, 0.038) : vec3(0.045, 0.068, 0.03), uSavanna * 0.85);
         // (the open ground's hawthorn and bramble are deciduous: they turn

@@ -990,6 +990,7 @@ export const LAND_SHADE = /* glsl */`
                      * sqrt(clamp((0.64 - hb) / 0.14, 0.0, 1.0) * 0.6 + 0.4);
             float inT = smoothstep(tw + pxx, tw - pxx, abs(x)) * smoothstep(0.66, 0.6, hb);
             float br = 0.0;
+            float dLeaf = 9.0;          // (to the outer half of the nearest limb)
             for (int b = 0; b < 7; b++) {
               float fb = float(b);
               float ang = (fb - 3.0) / 3.0;
@@ -1010,10 +1011,20 @@ export const LAND_SHADE = /* glsl */`
               float d = min(abs(x - xl - fk), abs(x - xl + fk)) / sqrt(1.0 + slope * slope);
               br = max(br, smoothstep(bw + pxx, max(bw - pxx, 0.0), d) * min(1.0, bw / pxx + 0.25)
                            * step(h0, hb) * step(hb, h1));
+              // (the leaves on the outer limbs and their forks, and a little
+              // over their tips)
+              float tipD = max(hb - h1, 0.0) * Hb * 0.45;
+              if (hb > h0 + 0.35 * (h1 - h0)) dLeaf = min(dLeaf, length(vec2(d, tipD)));
             }
             float leafy = smoothstep(0.4, 0.8, uGreen);
-            float crown = leafy * smoothstep(1.0, 0.8, length(vec2(x / (0.44 * bs), (hb - 0.86) / 0.13)))
-                        * smoothstep(0.42, 0.56, noise(vec2(x * 40.0, hb * 14.0) + id * 5.3));
+            // (in the rains a full crown: clumps of leaves along the outer
+            // limbs that run together into a broad, flat-topped dome, the
+            // sky through it here and there)
+            float lump = noise(vec2(x * 45.0, hb * 16.0) + id * 5.3);
+            float onLimbs = smoothstep(0.085 * bs, 0.035 * bs, dLeaf - (lump - 0.5) * 0.05 * bs);
+            float dome = smoothstep(1.0, 0.85, length(vec2(x / (0.46 * bs), (hb - 0.84) / 0.15)))
+                       * smoothstep(0.3, 0.42, lump);
+            float crown = leafy * max(onLimbs, dome);
             float c = max(max(inT, br), crown);
             if (c > cover) {
               cover = c;
@@ -1026,7 +1037,9 @@ export const LAND_SHADE = /* glsl */`
               vec3 bark = vec3(0.135, 0.12, 0.1)
                         * (0.5 + 0.35 * rnd + 0.35 * smoothstep(-1.0, 1.0, ux * sign(sunX + 1e-4))) * folds;
               bark = mix(bark, vec3(0.11, 0.1, 0.085), br * (1.0 - inT));
-              tcol = mix(bark, vec3(0.06, 0.08, 0.035), crown * (1.0 - max(inT, br) * 0.5));
+              // (the leaves dark below, lit on top)
+              vec3 leafB = mix(vec3(0.03, 0.045, 0.018), vec3(0.065, 0.095, 0.035), smoothstep(0.72, 0.98, hb));
+              tcol = mix(bark, leafB, crown * (1.0 - inT * 0.7));
             }
             continue;
           }

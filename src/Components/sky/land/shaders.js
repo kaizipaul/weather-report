@@ -513,6 +513,7 @@ export const LAND_SHADE = /* glsl */`
     // and the escarpments up to it, with more rain, green the year round,
     // deeper green toward the tops and the further heights, only muted to
     // olive in the dry season
+    float hiland = 0.0;      // (the highland farms' share, below)
     if (uSavanna > 0.01) {
       float flush = smoothstep(0.5, 0.72, noise(gp * 1.3 + 4.4)) * (face ? 0.35 : 0.7);
       float plat = face ? mix(0.35, 0.9, uHills) * mix(0.6, 1.0, smoothstep(0.0, 2.0, row))
@@ -523,6 +524,10 @@ export const LAND_SHADE = /* glsl */`
       vec3 flushG = mix(vec3(0.105, 0.125, 0.05), vec3(0.085, 0.145, 0.04), uGreen);
       olive = mix(olive, mix(flushG, plateauG, plat / max(plat + flush, 1e-3)),
                   min(plat + flush, 1.0) * uSavanna);
+      // the green heights farmed, as in the Kenyan highlands and Iringa,
+      // Mbeya and Morogoro: a patchwork over the plateau tops and the
+      // further heights, the steep lower slopes left to the bush
+      hiland = smoothstep(0.42, 0.75, plat) * smoothstep(0.35, 0.6, noise(gp * 0.8 + 12.0) + 0.25) * uSavanna;
     }
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
@@ -532,6 +537,8 @@ export const LAND_SHADE = /* glsl */`
     // (in the middle distance: close by, the wild grass at our feet)
     float plots = (face ? 0.85 * (1.0 - uHills) : mix(0.85, 0.3, uHills))
                 * smoothstep(0.4, 2.5, length(gp)) * (1.0 - 0.85 * uSavanna);
+    float plotsLow = plots;
+    plots = max(plots, hiland * 0.95);
     if (plots > 0.0) {
       vec2 pq = gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2;
       vec2 cell = floor(pq);
@@ -550,6 +557,22 @@ export const LAND_SHADE = /* glsl */`
       crop *= mix(0.75, 1.0, edge);
       float sharp = 1.0 - smoothstep(0.2, 0.7, fp * 2.4);
       vec3 avg = mix(vec3(0.17, 0.155, 0.075), vec3(0.24, 0.185, 0.09), (1.0 - uGreen) * 0.75);
+      // (the highlands' own: tea estates a bright even green all year;
+      // maize shambas green in the rains, dry stalks after; red earth
+      // turned for planting; dark woodlots of pine and eucalyptus; rough
+      // grazing)
+      if (hiland > plotsLow) {
+        vec3 maize = mix(vec3(0.2, 0.16, 0.075), vec3(0.1, 0.14, 0.045), uGreen);
+        vec3 hcrop = k < 0.22 ? vec3(0.055, 0.125, 0.03)                 // tea
+                   : k < 0.5 ? maize
+                   : k < 0.62 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
+                   : k < 0.78 ? vec3(0.03, 0.048, 0.026)                 // woodlot
+                   : mix(vec3(0.15, 0.14, 0.065), vec3(0.09, 0.13, 0.045), uGreen);         // grazing
+        // (tea and the woodlots are clipped dense: no darker margin)
+        hcrop *= (k < 0.22 || (k > 0.62 && k < 0.78)) ? 1.0 : mix(0.82, 1.0, edge);
+        crop = hcrop;
+        avg = mix(vec3(0.12, 0.12, 0.055), vec3(0.075, 0.11, 0.04), uGreen);
+      }
       alb = mix(alb, mix(avg, crop, sharp), plots);
     }
     // the savanna's red earth, bare between the grass clumps, more of it
@@ -836,7 +859,7 @@ export const LAND_SHADE = /* glsl */`
         float thick = (smoothstep(0.36, 0.64, noise(gp * 6.0 + 1.0)) * 0.7
                        + smoothstep(0.5, 0.7, noise(gp * 17.0 + 4.0)) * 0.25 + gully * 0.4)
                     * mix(0.45, 1.0, smoothstep(0.1, 0.7, down)) * (1.0 - 0.6 * rock);
-        place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna);
+        place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna) * (1.0 - 0.8 * hiland);
       }
       if (place > 0.01) {
         // km between bushes (out on the open ground, hawthorns and
@@ -1152,7 +1175,8 @@ export const LAND_SHADE = /* glsl */`
                   * uSavanna * (1.0 - rock)
                   // (thinning toward the tops, the ridges exposed and dry,
                   // grass there with a thorn here and there)
-                  * mix(0.12, 1.0, smoothstep(0.05, 0.65, down));
+                  * mix(0.12, 1.0, smoothstep(0.05, 0.65, down))
+                  * (1.0 - 0.85 * hiland);
       float hcov = 0.0;
       vec3 hcol = vec3(0.0);
       // (their shadows on the slope: a crown's height carried away from

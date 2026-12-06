@@ -1514,7 +1514,7 @@ export const LAND_SHADE = /* glsl */`
           float rowi = row0 + float(ky);
           if (landHash(rowi * 7.77 + 3.1) > 0.035 * uMed) continue;
           float rr = exp((rowi + 0.5) / sr);
-          if (rr < 0.12) continue;
+          if (rr < 0.06) continue;
           float xq = phi * rr / cs;
           // (the lane runs a few hundred metres, then stops)
           float laneX = xq * cs / rr;                       // (radians)
@@ -1551,6 +1551,88 @@ export const LAND_SHADE = /* glsl */`
               float side = smoothstep(-1.0, 1.0, X / max(w, 0.01) * sunX);
               tcol = mix(vec3(0.018, 0.03, 0.02), vec3(0.045, 0.065, 0.035), side * 0.8 + 0.2 * h)
                    * (0.85 + 0.3 * noise(vec2(X * 3.0, Y * 1.5) + id));
+            }
+          }
+        }
+      }
+      // (stone pines out on the plain, near enough to see: lone ones and
+      // little stands by the tracks and the field corners, 12-18 m tall,
+      // the umbrella 10-14 m across held on a bare trunk that forks under
+      // it into a few limbs; the bark orange-grey in plates)
+      {
+        float cs = 0.02;
+        float sr = EYE_KM / (cs * 0.45);
+        float yq = log(r) * sr;
+        float row0 = floor(yq);
+        for (int ky = -3; ky <= 1; ky++) {
+          float rowi = row0 + float(ky);
+          float rr = exp((rowi + 0.5) / sr);
+          if (rr < 0.05) continue;
+          float xq = phi * rr / cs;
+          float col0 = floor(xq);
+          for (int kx = -1; kx <= 1; kx++) {
+            vec2 id = vec2(col0 + float(kx), rowi);
+            float hp = landHash(id.x * 6.71 + id.y * 13.3 + 0.27);
+            // (where they grow: in stands, and none in the vines)
+            vec2 gFoot = vec2(cos(phi), sin(phi)) * rr;
+            float stand = smoothstep(0.55, 0.72, noise(vec2(id.x * cs / rr * 6.0, rowi * 0.05) + 90.0));
+            if (hp > (0.02 + 0.5 * stand) * uMed) continue;
+            vec2 jit = vec2(landHash(id.x * 2.9 + id.y * 8.1), landHash(id.y * 3.3 - id.x * 5.7));
+            vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.7, 0.6);
+            float X = q.x * cs * 1000.0;
+            float Y = (q.y + 0.4) * cs * 0.45 * 1000.0;
+            float Hm = mix(12.0, 18.0, fract(hp * 13.0 * 7.0));
+            float Rm = mix(5.0, 7.0, fract(hp * 19.0 * 7.0));
+            if (shLitP > 0.0) {
+              vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
+              vec2 S = shK * Hm * 0.00085;
+              float e = length((a - S) / vec2(Rm * 0.001, Rm * 0.0009));
+              float aaE = 0.6 * fp / (Rm * 0.001) + 0.03;
+              float sc = (1.0 - smoothstep(1.0 - aaE, 1.0 + aaE, e)) * 0.85 * min(1.0, 1.6 * Rm * 0.001 / max(fp, 1e-6));
+              float tt = clamp(dot(a, S * 0.8) / max(dot(S, S) * 0.64, 1e-12), 0.0, 1.0);
+              float dS = length(a - S * 0.8 * tt);
+              float aaS = 0.5 * fpw + 0.25 * fp * abs(S.y) / max(length(S), 1e-6) + 1e-6;
+              float st = (1.0 - smoothstep(0.0003 - aaS, 0.0003 + aaS, dS)) * min(1.0, 0.0003 / aaS + 0.05);
+              shad = max(shad, max(sc, st));
+            }
+            if (Y < -aaM || Y > Hm * 1.05) continue;
+            // the umbrella: flat beneath, a broad low dome above, lumpy
+            // along its top with the clumps at its branch ends, its rim
+            // ragged
+            float xr = X / Rm;
+            float lumpT = noise(vec2(X * 0.5, 0.0) + id * 2.3);
+            float rimN = noise(vec2(X * 0.8, Y * 0.8) + id * 4.1);
+            float bot = Hm * (0.64 + 0.04 * xr * xr);
+            float top = Hm * (1.0 - 0.13 * xr * xr * xr * xr + (lumpT - 0.5) * 0.08);
+            float inC = smoothstep(Rm + aaM, Rm - aaM, abs(X) + (rimN - 0.5) * 0.18 * Rm)
+                      * smoothstep(bot - aaM, bot + aaM, Y) * smoothstep(top + aaM, top - aaM, Y);
+            float holes = noise(vec2(X * 1.8, Y * 1.8) + id * 6.3);
+            inC *= mix(smoothstep(0.2, 0.3, holes + 0.25 * (abs(xr) - 0.5)), 0.92, smoothstep(0.2, 0.6, aaM));
+            // the trunk, leaning a little, forking into limbs that spread
+            // to the umbrella's underside
+            float lean = (fract(hp * 61.0) - 0.5) * 0.12;
+            float fk = Hm * (0.42 + 0.1 * fract(hp * 41.0));
+            float bh = clamp((Y - fk) / max(bot - fk, 0.5), 0.0, 1.0);
+            float tx = X - lean * Y;
+            float limb = 9.0;
+            for (int b = 0; b < 3; b++) {
+              float sp = (float(b) - 1.0) * 0.55 * Rm + (fract(hp * (3.1 + float(b) * 1.7)) - 0.5) * 0.3 * Rm;
+              limb = min(limb, abs(tx - sp * pow(bh, 0.8)));
+            }
+            float dT = Y < fk ? abs(tx) : limb;
+            float tw = Y < fk ? 0.28 : 0.16;
+            float inT = smoothstep(tw + aaM, max(tw - aaM, 0.0), dT) * min(1.0, tw / aaM + 0.05) * step(Y, bot + 0.3);
+            float c = max(inC, inT);
+            if (c > cover) {
+              cover = c;
+              float topL = smoothstep(bot, top, Y);
+              float side = smoothstep(-1.0, 1.0, xr * sunX);
+              vec3 leafP = mix(vec3(0.022, 0.036, 0.02), vec3(0.07, 0.095, 0.038), topL * 0.65 + side * 0.35);
+              leafP *= 0.85 + 0.3 * noise(vec2(X * 1.2, Y * 1.2) + id * 1.7);
+              vec3 barkP = mix(vec3(0.09, 0.065, 0.05), vec3(0.16, 0.11, 0.075),
+                               smoothstep(-1.0, 1.0, tx / max(tw, 0.05) * sunX));
+              barkP *= 0.85 + 0.3 * step(0.5, fract(Y * 1.5 + 0.3 * sin(tx * 9.0)));
+              tcol = mix(barkP, leafP, inC);
             }
           }
         }

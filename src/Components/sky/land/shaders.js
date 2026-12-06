@@ -514,6 +514,7 @@ export const LAND_SHADE = /* glsl */`
     // deeper green toward the tops and the further heights, only muted to
     // olive in the dry season
     float hiland = 0.0;      // (the highland farms' share, below)
+    float woodlot = 0.0;     // (their scattered pine and eucalyptus)
     if (uSavanna > 0.01) {
       float flush = smoothstep(0.5, 0.72, noise(gp * 1.3 + 4.4)) * (face ? 0.35 : 0.7);
       float plat = face ? mix(0.35, 0.9, uHills) * mix(0.6, 1.0, smoothstep(0.0, 2.0, row))
@@ -528,6 +529,11 @@ export const LAND_SHADE = /* glsl */`
       // Mbeya and Morogoro: a patchwork over the plateau tops and the
       // further heights, the steep lower slopes left to the bush
       hiland = smoothstep(0.42, 0.75, plat) * smoothstep(0.35, 0.6, noise(gp * 0.8 + 12.0) + 0.25) * uSavanna;
+      // (woodlots of pine and eucalyptus scattered over the heights,
+      // strung out along the ridges, not laid in a grid)
+      woodlot = smoothstep(0.64, 0.72, noise(gp * vec2(7.0, 3.5) + 21.0) + 0.12 * (1.0 - down)
+                                       + 0.08 * noise(gp * 30.0 + 3.0))
+              * smoothstep(0.3, 0.6, plat) * uSavanna;
     }
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
@@ -565,15 +571,48 @@ export const LAND_SHADE = /* glsl */`
         vec3 maize = mix(vec3(0.2, 0.16, 0.075), vec3(0.1, 0.14, 0.045), uGreen);
         vec3 hcrop = k < 0.22 ? vec3(0.055, 0.125, 0.03)                 // tea
                    : k < 0.5 ? maize
-                   : k < 0.62 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
-                   : k < 0.78 ? vec3(0.03, 0.048, 0.026)                 // woodlot
+                   : k < 0.66 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
                    : mix(vec3(0.15, 0.14, 0.065), vec3(0.09, 0.13, 0.045), uGreen);         // grazing
-        // (tea and the woodlots are clipped dense: no darker margin)
-        hcrop *= (k < 0.22 || (k > 0.62 && k < 0.78)) ? 1.0 : mix(0.82, 1.0, edge);
+        // (tea is clipped dense: no darker margin)
+        hcrop *= k < 0.22 ? 1.0 : mix(0.82, 1.0, edge);
         crop = hcrop;
         avg = mix(vec3(0.12, 0.12, 0.055), vec3(0.075, 0.11, 0.04), uGreen);
       }
       alb = mix(alb, mix(avg, crop, sharp), plots);
+    }
+    if (woodlot > 0.001) {
+      vec3 wl = mix(vec3(0.028, 0.045, 0.024), vec3(0.05, 0.058, 0.042),
+                    smoothstep(0.4, 0.6, noise(gp * 5.0 + 40.0)));      // pine, eucalyptus
+      wl *= 0.8 + 0.4 * mix(0.5, noise(gp * 150.0 + 7.0), 1.0 - smoothstep(0.004, 0.02, fp));
+      alb = mix(alb, wl, woodlot);
+    }
+    // sisal estates out on the savanna plains, as about Tanga and
+    // Morogoro: blocks a kilometre or two across, cleared of the bush,
+    // in straight rows of blue-grey rosettes with red earth between them;
+    // further off, only their tone
+    float sisal = 0.0;
+    if (!face && uSavanna > 0.01) {
+      vec2 ax = vec2(0.8, 0.6);
+      vec2 eq = vec2(dot(gp, ax), dot(gp, vec2(-ax.y, ax.x))) / 1.6;
+      vec2 ec = floor(eq), ef = fract(eq);
+      float he = landHash(ec.x * 11.3 + ec.y * 71.9 + uLandSeed + 3.0);
+      float inset = min(min(ef.x, 1.0 - ef.x), min(ef.y, 1.0 - ef.y));
+      sisal = step(he, 0.28) * smoothstep(0.04, 0.06, inset) * uSavanna
+            * smoothstep(0.08, 0.2, length(gp)) * (1.0 - uSnowCover);
+      if (sisal > 0.0) {
+        float pitch = 0.004;                      // km, row to row
+        float ru = fract(eq.y * 1.6 / pitch);
+        float plant = smoothstep(0.42, 0.3, abs(ru - 0.5));
+        float vis = 1.0 - smoothstep(0.2, 0.6, fp / pitch);
+        vec3 agave = mix(vec3(0.105, 0.125, 0.105), vec3(0.08, 0.115, 0.09), uGreen);
+        vec3 between = mix(vec3(0.2, 0.12, 0.065), vec3(0.14, 0.13, 0.06), uGreen);
+        // (a young block among the mature ones, the rosettes small)
+        float mature = step(0.08, he);
+        vec3 avgS = mix(between, agave, mix(0.35, 0.65, mature));
+        vec3 rows = mix(between, agave * (0.8 + 0.4 * smoothstep(0.42, 0.1, abs(ru - 0.5))),
+                        plant * mix(0.6, 1.0, mature));
+        alb = mix(alb, mix(avgS, rows, vis), sisal);
+      }
     }
     // the savanna's red earth, bare between the grass clumps, more of it
     // in a dry season
@@ -850,7 +889,7 @@ export const LAND_SHADE = /* glsl */`
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna);
-        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
+        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal);
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
       // clumps between the trees, banked along the gullies, thinner on
@@ -859,7 +898,7 @@ export const LAND_SHADE = /* glsl */`
         float thick = (smoothstep(0.36, 0.64, noise(gp * 6.0 + 1.0)) * 0.7
                        + smoothstep(0.5, 0.7, noise(gp * 17.0 + 4.0)) * 0.25 + gully * 0.4)
                     * mix(0.45, 1.0, smoothstep(0.1, 0.7, down)) * (1.0 - 0.6 * rock);
-        place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna) * (1.0 - 0.8 * hiland);
+        place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna) * (1.0 - 0.8 * max(hiland, woodlot));
       }
       if (place > 0.01) {
         // km between bushes (out on the open ground, hawthorns and
@@ -998,7 +1037,7 @@ export const LAND_SHADE = /* glsl */`
       float creek = smoothstep(0.52, 0.7, noise(vec2(dot(gp, fw) * 2.2, dot(gp, vec2(-fw.y, fw.x)) * 0.35) + 6.6));
       // (in loose groups with open grass between, not evenly spread)
       float grp = smoothstep(0.35, 0.75, noise(gp * 9.0 + 2.2));
-      float dens = (0.04 + 0.3 * grp + 0.9 * creek) * uSavanna;
+      float dens = (0.04 + 0.3 * grp + 0.9 * creek) * uSavanna * (1.0 - sisal);
       // (the grass greener along them, the water nearer)
       alb = mix(alb, vec3(0.08, 0.095, 0.04), creek * 0.55 * uSavanna * (1.0 - uSnowCover));
       float cover = 0.0;
@@ -1176,7 +1215,7 @@ export const LAND_SHADE = /* glsl */`
                   // (thinning toward the tops, the ridges exposed and dry,
                   // grass there with a thorn here and there)
                   * mix(0.12, 1.0, smoothstep(0.05, 0.65, down))
-                  * (1.0 - 0.85 * hiland);
+                  * (1.0 - 0.85 * hiland) * (1.0 - woodlot);
       float hcov = 0.0;
       vec3 hcol = vec3(0.0);
       // (their shadows on the slope: a crown's height carried away from

@@ -70,17 +70,19 @@ const LENS_FRAGMENT = /* glsl */`
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRadius;
     float depth = max(0.0, -sd);
     float bevel = min(uBevel, min(hb.x, hb.y));
-    // The bend's direction and depth come from the box with its corners
-    // rounded at least a bevel's width: the plain box's direction flips
-    // along each corner's diagonal, which shows as a crease.
+    // The bend's direction comes from the box with its corners rounded at
+    // least a bevel's width (the plain box's direction flips along each
+    // corner's diagonal, which shows as a crease); how far it bends comes
+    // from the real edge, so it follows the panel's own corner and dies
+    // away a bevel's width in (the rounder box's own edge cuts inside the
+    // corner, where everything would bend at full strength: a bulge).
     float rr = min(max(uRadius, bevel), min(hb.x, hb.y));
     vec2 qr = abs(p - c) - (hb - rr);
-    float sdr = length(max(qr, 0.0)) + min(max(qr.x, qr.y), 0.0) - rr;
     vec2 n = (qr.x > 0.0 || qr.y > 0.0)
       ? normalize(max(qr, 0.0)) * s
       : (qr.x > qr.y ? vec2(s.x, 0.0) : vec2(0.0, s.y));
     // 1 at the rim, easing to 0 a bevel's width in
-    float rim = clamp(1.0 + sdr / bevel, 0.0, 1.0);
+    float rim = clamp(1.0 - depth / bevel, 0.0, 1.0);
     float curve = rim * rim;
 
     // zoom toward the centre, then pull in the world beyond the rim

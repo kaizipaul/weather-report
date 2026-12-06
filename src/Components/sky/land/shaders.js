@@ -110,7 +110,10 @@ export const LAND_COMMON = /* glsl */`
                   // (an umbrella thorn 5-8 m tall; a baobab 10-16, twice it)
                   : kind == 3.0 ? mix(0.008, 0.013, h3) * mix(1.0, 0.62, uSavanna)
                   : kind == 4.0 ? mix(0.010, 0.016, h3)
-                  : mix(0.008, 0.016, h3 * h3)) * mix(1.0, 0.55, uHills);
+                  : mix(0.008, 0.016, h3 * h3))
+                  // (lower on hills, lest a ridge read as a toy; but not the
+                  // savanna's thorns and baobabs, which keep their real size)
+                  * mix(1.0, 0.55, uHills * (kind > 2.5 ? 1.0 - uSavanna : 1.0));
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
       // a round crown on a short trunk, its edge lumpy with boughs; a
@@ -973,7 +976,7 @@ export const LAND_SHADE = /* glsl */`
           if (!isB && hp > dens) continue;
           vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
-          float sz = 0.6 + 1.0 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
+          float sz = 0.6 + 0.8 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
           vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.9, 0.8);
           // now and then a baobab: 11-17 m, twice an umbrella thorn; a
           // grey-brown bottle of a trunk 4-6 m through, fluted, swelling to
@@ -1050,7 +1053,8 @@ export const LAND_SHADE = /* glsl */`
           float h = (q.y + 0.4) / Ht;
           if (h < 0.0 || h > 1.05) continue;
           // (twice as wide as tall, or more: an umbrella seen side on)
-          float R = 0.36 * sz * (0.9 + 0.25 * fract(hp * 17.0));
+          // (crowns 7-20 m across, 5-12 m tall)
+          float R = 0.3 * sz * (0.9 + 0.25 * fract(hp * 17.0));
           float x = q.x;
           float xr = x / R;
           // the canopy: a flat slab, a little domed, its rim drooping; in
@@ -1115,7 +1119,8 @@ export const LAND_SHADE = /* glsl */`
     // behind, which shows round them
     if (face && uSavanna > 0.01 && tree < 0.5 && ri < 3) {
       float kmPx = fp;                                   // km across a pixel
-      vec2 P = vec2(az * Ly.x, tanEl * Ly.x);
+      // (at the slope's own distance: its foot is nearer than its crest)
+      vec2 P = vec2(az, tanEl) * t;
       vec2 cell = vec2(0.03, 0.012);
       vec2 c0 = floor(P / cell);
       float aLeafH = smoothstep(0.3, 0.8, uGreen);

@@ -398,11 +398,28 @@ export const LAND_SHADE = /* glsl */`
   // the lakes of the north: the shield is pocked with them, scraped out
   // by the ice. A few here and there on the open ground, none at our feet
   // (1 open water, 0 land; its edge a shore)
+  // (a field: open water above 0.745, its shore from 0.725)
+  float landLakeK(vec2 g) {
+    float r = length(g);
+    // (the big lakes out on the open ground)
+    float k = (noise(g * 0.9 + 33.0) * 0.8 + noise(g * 4.0 + 7.0) * 0.2) * smoothstep(0.12, 0.25, r);
+    // (and close in, a few ponds and tarns, a hundred metres or so, one
+    // of them always in front of us, a little off to the side)
+    float near = 1.0 - smoothstep(0.5, 0.9, r);
+    float edge = noise(g * 40.0 + 5.0) * 0.6 + noise(g * 120.0 + 2.0) * 0.4;
+    float kP = (noise(g * 5.0 + 91.0) * 0.85 + edge * 0.15 - 0.02) * near;
+    vec2 fw = normalize(uCamFwd.xz + 1e-5);
+    vec2 sd = vec2(-fw.y, fw.x);
+    vec2 o = g - (fw * 0.24 - sd * 0.07);
+    float d = length(vec2(dot(o, fw) / 0.04, dot(o, sd) / 0.085));
+    float kG = 0.745 + 0.06 * (1.0 - d) + (edge - 0.5) * 0.03 + (noise(g * 14.0 + 21.0) - 0.5) * 0.07;
+    k = max(k, max(kP, kG) * smoothstep(0.035, 0.06, r));
+    return k;
+  }
   float landLake(vec2 g) {
     float bor = smoothstep(0.5, 0.8, uConifer) * (1.0 - uSavanna) * (1.0 - uMed);
     if (bor < 0.01) return 0.0;
-    float k = noise(g * 0.9 + 33.0) * 0.8 + noise(g * 4.0 + 7.0) * 0.2;
-    return smoothstep(0.735, 0.745, k) * bor * smoothstep(0.12, 0.25, length(g));
+    return smoothstep(0.735, 0.745, landLakeK(g)) * bor;
   }
   float gLake = 0.0;
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
@@ -781,8 +798,8 @@ export const LAND_SHADE = /* glsl */`
       // (snow over it all in winter, as elsewhere: drawn below)
       alb = mix(alb, mire, bor * 0.9);
       if (!face) {
-        float kL = noise(gp * 0.9 + 33.0) * 0.8 + noise(gp * 4.0 + 7.0) * 0.2;
-        float nearOk = smoothstep(0.12, 0.25, length(gp)) * bor;
+        float kL = landLakeK(gp);
+        float nearOk = bor * (1.0 - uSavanna) * (1.0 - uMed);
         // (a shore of granite and pale sand, boulders, a few metres)
         float shore = smoothstep(0.725, 0.735, kL) * nearOk;
         vec3 shoreC = mix(vec3(0.24, 0.21, 0.18), vec3(0.12, 0.11, 0.1), smoothstep(0.4, 0.6, noise(gp * 300.0)));
@@ -1121,7 +1138,7 @@ export const LAND_SHADE = /* glsl */`
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna) * (1.0 - 0.45 * uMed);
-        place = max(margin * 0.9 * (1.0 - 0.7 * uMed) * (1.0 - bor), lone * (1.0 - 0.6 * bor)) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
+        place = max(margin * 0.9 * (1.0 - 0.7 * uMed) * (1.0 - bor), lone * (1.0 - 0.6 * bor)) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal) * (1.0 - smoothstep(0.69, 0.72, face ? 0.0 : landLakeK(gp)) * bor)
               * (1.0 - max(grove, vine));
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
@@ -1775,12 +1792,16 @@ export const LAND_SHADE = /* glsl */`
         // (how thick they stand here: the open mire, a fringe, the forest)
         vec2 gT = vec2(cos(phi), sin(phi)) * rr;
         float forest = smoothstep(0.5, 0.7, noise(gT * 1.6 + 70.0) * 0.75 + noise(gT * 7.0 + 3.0) * 0.25 + 0.15 * smoothstep(0.2, 0.8, rr) - 0.35 * smoothstep(0.35, 0.08, rr));
-        float dens = mix(0.06, 0.85, forest) * bor * (1.0 - landLake(gT));
+        float dens = mix(0.06, 0.85, forest) * bor;
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = vec2(col0 + float(kx), rowi);
           float hp = landHash(id.x * 3.71 + id.y * 19.3 + 0.61);
           if (hp > dens) continue;
           vec2 jit = vec2(landHash(id.x * 5.9 + id.y * 2.7), landHash(id.y * 4.3 - id.x * 6.1));
+          // (none standing in the water: its foot, on the ground)
+          float phF = (id.x + 0.5 + (jit.x - 0.5) * 0.8) * cs / rr;
+          vec2 footW = (fw * cos(phF) + vec2(-fw.y, fw.x) * sin(phF)) * rr;
+          if (landLakeK(footW) > 0.725) continue;
           vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.8, 0.7);
           float X = q.x * cs * 1000.0;
           float Y = (q.y + 0.4) * cs * 0.45 * 1000.0;
@@ -2396,7 +2417,15 @@ export const LAND_SHADE = /* glsl */`
       vec3 refl = mix(skyRadiance(r), gLandDeck, smoothstep(0.25, 0.9, uCover) * 0.6);
       // (the far shore's trees and hills, dark in it, a band along the foot)
       float shoreH = 0.022 + 0.03 * uHills;
-      refl = mix(amb * vec3(0.04, 0.06, 0.045), refl * 0.7, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
+      refl = mix(amb * vec3(0.04, 0.06, 0.045), refl * 0.55, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
+      // (close by, the trees on the shore beyond mirrored upside down in
+      // the water before them: a dark ragged band along the far edge)
+      if (!face) {
+        vec2 fd = flatDir.xz;
+        float beyond = landLakeK(gp + fd * (0.012 + 0.012 * noise(vec2(az * 900.0, 0.0))));
+        float mirrorT = (1.0 - smoothstep(0.735, 0.75, beyond)) * (1.0 - smoothstep(0.004, 0.02, fp));
+        refl = mix(refl, amb * vec3(0.05, 0.07, 0.05), mirrorT * 0.85);
+      }
       vec3 body = vec3(0.008, 0.012, 0.01) * skyRadiance(up) * 2.2;
       vec3 wcol = mix(body, refl, fres);
       vec3 hv = normalize(-dir + L);

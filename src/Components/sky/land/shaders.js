@@ -658,7 +658,8 @@ export const LAND_SHADE = /* glsl */`
         // (an umbrella thorn: its canopy a thin, flat layer, thinnest at
         // its drooping rim; under it a short trunk forking into a fan of
         // three or four thin branches, the sky between them)
-        float under = 0.72 - 0.1 * tr.y * tr.y + 0.06;   // the canopy's underside
+        float aLeaf = smoothstep(0.3, 0.8, uGreen);
+        float under = 0.78 - 0.1 * tr.y * tr.y - 0.05 * aLeaf;   // the canopy's underside
         float fan = 9.0;
         float bh = clamp((tv - 0.18) / max(under - 0.18, 0.05), 0.0, 1.0);
         for (int b = 0; b < 4; b++) {
@@ -672,7 +673,9 @@ export const LAND_SHADE = /* glsl */`
         alb = mix(alb, vec3(0.05, 0.04, 0.035), tree * limb * (1.0 - canopy));
         // (the canopy as the acacias' out on the grass: dark below, olive
         // on top where the sun is on it)
-        vec3 cc = mix(vec3(0.03, 0.034, 0.018), vec3(0.075, 0.08, 0.035), smoothstep(under, 1.0, tv));
+        float ct = smoothstep(under, 1.0, tv);
+        vec3 cc = mix(mix(vec3(0.034, 0.034, 0.022), vec3(0.085, 0.08, 0.048), ct),
+                      mix(vec3(0.024, 0.04, 0.015), vec3(0.06, 0.1, 0.03), ct), aLeaf);
         alb = mix(alb, cc, tree * canopy * uSavanna);
       }
       // (what shows between the limbs: land, if any lies behind, the plain
@@ -1015,12 +1018,20 @@ export const LAND_SHADE = /* glsl */`
           // the canopy: a flat slab, a little domed, its rim drooping; in
           // one tier or two (the lower narrower), feathery at its edge
           float top = 1.0 - 0.1 * xr * xr - 0.08 * xr * xr * xr * xr;
-          float bot = 0.74 - 0.1 * xr * xr;
+          // (fuller in the rains: the canopy deeper, its holes closing)
+          float aLeaf = smoothstep(0.3, 0.8, uGreen);
+          float bot = 0.74 - 0.1 * xr * xr - 0.05 * aLeaf;
           float edge = noise(vec2(x * 50.0, h * 16.0) + id * 3.1);
           float pxx = max(fpw / cs, 0.002);
           float rim = abs(x) + (edge - 0.5) * 0.06 * R;
           float inC = smoothstep(R + pxx, R - pxx, rim)
                     * smoothstep(bot - 0.03, bot + 0.02, h) * smoothstep(top + 0.02, top - 0.02, h);
+          // (in the dry season thin: the sky and the limbs through its
+          // holes; a pixel spanning many sees their share)
+          float holes = noise(vec2(x * 90.0, h * 30.0) + id * 7.7);
+          float thin = mix(0.42, 0.08, aLeaf);
+          inC *= mix(smoothstep(thin - 0.06, thin + 0.06, holes), 1.0 - thin * 0.6,
+                     smoothstep(0.004, 0.012, pxx));
           if (fract(hp * 29.0) < 0.4) {
             float R2 = R * 0.6;
             float t2 = bot - 0.04, b2 = bot - 0.15 + 0.04 * xr * xr;
@@ -1048,8 +1059,10 @@ export const LAND_SHADE = /* glsl */`
             // (the canopy dark olive, its top catching the light; the limbs
             // near-black)
             // (dark underneath, the sun on the top, olive)
-            vec3 leafC = mix(vec3(0.03, 0.034, 0.018), vec3(0.075, 0.08, 0.035),
-                             smoothstep(bot, top, h));
+            // (grey-olive in the dry season, a fresher green in the rains)
+            vec3 leafC = mix(mix(vec3(0.034, 0.034, 0.022), vec3(0.085, 0.08, 0.048), smoothstep(bot, top, h)),
+                             mix(vec3(0.024, 0.04, 0.015), vec3(0.06, 0.1, 0.03), smoothstep(bot, top, h)),
+                             aLeaf);
             tcol = mix(vec3(0.04, 0.033, 0.028), leafC, inC);
           }
         }

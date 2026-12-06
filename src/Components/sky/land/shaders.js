@@ -1104,7 +1104,10 @@ export const LAND_SHADE = /* glsl */`
       vec2 c0 = floor(P / cell);
       float aLeafH = smoothstep(0.3, 0.8, uGreen);
       float densH = (0.12 + 0.5 * smoothstep(0.35, 0.75, noise(gp * 5.0 + 1.3)) + 0.3 * gully)
-                  * uSavanna * (1.0 - rock);
+                  * uSavanna * (1.0 - rock)
+                  // (thinning toward the tops, the ridges exposed and dry,
+                  // grass there with a thorn here and there)
+                  * mix(0.12, 1.0, smoothstep(0.05, 0.65, down));
       float hcov = 0.0;
       vec3 hcol = vec3(0.0);
       for (int ky = -3; ky <= 0; ky++) {

@@ -5,8 +5,13 @@
 //     dormant in winter; flowers in late spring
 //   - Mediterranean (~30–46°): green with the winter rains into spring,
 //     gold through the dry summer; flowers in spring, as in Tuscany
-//   - tropics (below ~23°): no winter; wet seasons green, dry ones gold,
-//     which the humidity tells better than the calendar; flowers with green
+//   - tropics (below ~23°): no winter; wet seasons green, dry ones gold.
+//     The rains follow the sun: they come a few weeks after it passes
+//     overhead, so near the equator twice a year (East Africa's long rains
+//     in March-May, short ones in October-December) and nearer the tropics
+//     once, in their summer (the Sahel's July-September). The air's
+//     humidity nudges it: a wet spell in a dry season, a dry one in the
+//     rains. Flowers with green
 // The south has its seasons half a year on. Returns { green, bloom }, 0–1.
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -31,7 +36,12 @@ export default function grassSeason({ lat = 0, day = 172, humidity = null } = {}
 
   const temperate = { green: 0.25 + 0.75 * wave(d, 175), bloom: pulse(d, 140, 30) };
   const med = { green: 0.15 + 0.85 * wave(d, 75), bloom: pulse(d, 110, 28) };
-  const tropic = { green: 0.1 + 0.9 * wet, bloom: 0.7 * wet };
+  // (the tropics by the calendar, not the north's day: the sun's
+  // declination some 25 days back, against the latitude)
+  const decl = 23.44 * Math.sin((TAU * (day - 25 - 80)) / 365);
+  const rains = Math.exp(-(((decl - lat) / 12) ** 2));
+  const tWet = clamp01(rains * 0.8 + (wet - 0.5) * 0.5 + 0.1);
+  const tropic = { green: 0.1 + 0.9 * tWet, bloom: 0.7 * tWet };
 
   const tm = smooth(44, 50, a); // Mediterranean → temperate
   const tr = smooth(28, 20, a); // → tropics

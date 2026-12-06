@@ -20,9 +20,18 @@ test('temperate winter is dull, summer green', () => {
   expect(grassSeason({ lat: 55, day: 190 }).green).toBeGreaterThan(0.9);
 });
 
-test('tropics follow the wet: humid is green, dry is gold', () => {
+test('tropics follow the rains: green in them, gold in the dry season', () => {
+  // (Dar es Salaam: the long rains in March-May, dry June-September)
   expect(grassSeason({ lat: -6.8, day: 80, humidity: 85 }).green).toBeGreaterThan(0.9);
-  expect(grassSeason({ lat: -6.8, day: 80, humidity: 35 }).green).toBeLessThan(0.15);
+  expect(grassSeason({ lat: -6.8, day: 225, humidity: 35 }).green).toBeLessThan(0.15);
+  // (and without the day's humidity, by the calendar alone)
+  expect(grassSeason({ lat: -3, day: 115 }).green).toBeGreaterThan(0.55);
+  expect(grassSeason({ lat: -3, day: 225 }).green).toBeLessThan(0.25);
+});
+
+test('the Sahel greens once, in its summer', () => {
+  expect(grassSeason({ lat: 13, day: 220 }).green).toBeGreaterThan(0.6);
+  expect(grassSeason({ lat: 13, day: 40 }).green).toBeLessThan(0.2);
 });
 
 test('without data: a middling year', () => {

@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
@@ -8,6 +10,7 @@ import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import { regionOf } from './cityPanel';
+import growFrom, { takeSheetOrigin } from './growFrom';
 import './cityDrawer.css';
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
@@ -35,6 +38,10 @@ const CityDrawer = ({ city = null, onClose }) => {
   const [revealedId, setRevealedId] = useState(null);
   const [snapPoint, setSnapPoint] = useState(SNAP_POINTS[0]);
   const scrollRef = useRef(null);
+  const sheetRef = useRef(null);
+  // opened from a card: the card grows into the sheet, which stays hidden
+  // as it slides in beneath until the card has landed in its place
+  const [growing, setGrowing] = useState(null);
   const full = snapPoint === SNAP_POINTS[1];
   const [frosted, setFrosted] = useState(false);
   const unfrost = useRef(0);
@@ -56,6 +63,29 @@ const CityDrawer = ({ city = null, onClose }) => {
     return () => clearTimeout(timer);
   }, [cityId]);
 
+  useLayoutEffect(() => {
+    if (cityId === null) return;
+    const card = takeSheetOrigin();
+    if (card && !matchMedia('(prefers-reduced-motion: reduce)').matches) setGrowing(card);
+  }, [cityId]);
+
+  useEffect(() => {
+    if (!growing) return undefined;
+    const grow = sheetRef.current && growFrom(growing, sheetRef.current, SNAP_POINTS[0]);
+    if (!grow) {
+      setGrowing(null);
+      return undefined;
+    }
+    let live = true;
+    grow.landed.then(() => {
+      if (live) setGrowing(null);
+      grow.done();
+    });
+    return () => {
+      live = false;
+    };
+  }, [growing]);
+
   const lower = () => {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     setSnapPoint(SNAP_POINTS[0]);
@@ -76,6 +106,8 @@ const CityDrawer = ({ city = null, onClose }) => {
       <DrawerContent
         className="sheet"
         initialFocus="content"
+        ref={sheetRef}
+        data-growing={growing ? '' : undefined}
         data-frosted={frosted || undefined}
         onPointerUp={settleFrost}
         onTouchEnd={settleFrost}

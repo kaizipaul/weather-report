@@ -61,6 +61,12 @@
   background: transparent;
 }
 
+/* the card growing into the sheet wears the sheet's glass */
+.has-sky .sheet-ghost {
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+}
+
 /* the backdrop under the sheet only dims a little, so the sky still glows through */
 .has-sky .sheet-backdrop {
   background: rgb(0 0 0 / 18%);

@@ -27,6 +27,7 @@
   border-radius: calc((1 - var(--expand)) * 24px) calc((1 - var(--expand)) * 24px) 0 0;
   background: var(--bg);
   box-shadow: var(--pop-shadow);
+  transition: opacity 0.16s;
 }
 
 /* beats ui-sdk's bottom-drawer defaults (height: fit-content; max-height: 85dvh) */
@@ -36,6 +37,35 @@
   padding: var(--status-bar) 0 0;
   border: 0;
   gap: 0;
+}
+
+/* Opened from a card, it stays hidden as it slides in while the card grows
+   into its place (growFrom.js), then shows where the card landed */
+.sheet[data-growing] {
+  opacity: 0;
+}
+
+.sheet-ghost {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--bg);
+  box-shadow: var(--pop-shadow);
+  pointer-events: none;
+}
+
+/* the card itself, lifted out of the list while its copy grows */
+.sheet-origin {
+  visibility: hidden;
+}
+
+.sheet-ghost-card {
+  position: absolute;
+  margin: 0;
+  box-shadow: none;
 }
 
 .sheet:focus-visible {

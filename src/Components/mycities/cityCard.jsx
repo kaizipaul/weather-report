@@ -13,6 +13,7 @@ import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 import tempGradient from '../../lib/tempScale';
+import { setSheetOrigin } from '../citydrawer/growFrom';
 
 // Today's low-high as a bar on a scale shared by all the cards, with a dot
 // at the current temperature.
@@ -58,7 +59,10 @@ const CityCard = ({
       <button
         type="button"
         className="city-card-open"
-        onClick={() => onOpen(city)}
+        onClick={(e) => {
+          setSheetOrigin(e.currentTarget.closest('.city-card'));
+          onOpen(city);
+        }}
         aria-current={selected ? 'true' : undefined}
         aria-label={`Open weather for ${city.name}`}
       />

@@ -758,15 +758,15 @@ export const LAND_SHADE = /* glsl */`
       moss = mix(moss, mix(vec3(0.19, 0.1, 0.045), vec3(0.22, 0.15, 0.05), noise(gp * 3.0)), autumnB * 0.7);
       vec3 heath = mix(vec3(0.075, 0.07, 0.05), vec3(0.12, 0.06, 0.045), autumnB);
       vec3 lichen = vec3(0.3, 0.3, 0.25);
-      vec3 mire = mix(moss, heath, smoothstep(0.5, 0.7, hum));
-      mire = mix(mire, lichen, smoothstep(0.7, 0.85, noise(gp * 160.0 + 5.0) * 0.5 + hum * 0.5) * 0.45);
+      vec3 mire = mix(moss, heath, face ? 0.4 + 0.5 * smoothstep(0.3, 0.6, hum) : smoothstep(0.5, 0.7, hum));
+      mire = mix(mire, lichen, smoothstep(0.7, 0.85, noise(gp * 160.0 + 5.0) * 0.5 + hum * 0.5) * (face ? 0.15 : 0.45));
       // (pools, dark, the sky faint in them)
       float pool = smoothstep(0.66, 0.7, noise(gp * 12.0 + 40.0)) * smoothstep(0.5, 0.3, hum) * (face ? 0.0 : 1.0);
       mire = mix(mire, vec3(0.035, 0.045, 0.06), pool * 0.85);
       // (the cotton grass: a white haze over the wet moss in high summer)
       float cotton = smoothstep(0.55, 0.75, uGreen) * (1.0 - autumnB) * smoothstep(0.5, 0.35, hum)
                    * smoothstep(0.5, 0.7, noise(gp * 40.0 + 6.0));
-      mire = mix(mire, vec3(0.34, 0.34, 0.31), cotton * 0.35 * (1.0 - pool));
+      mire = mix(mire, vec3(0.34, 0.34, 0.31), cotton * (face ? 0.0 : 0.35) * (1.0 - pool));
       // (snow over it all in winter, as elsewhere: drawn below)
       alb = mix(alb, mire, bor * 0.9);
     }
@@ -887,6 +887,23 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, vec3(0.3, 0.28, 0.24), lime * 0.8);
       rock = max(rock, lime * 0.6);
     }
+    // (the northern hills: the old shield breaking through, whalebacks of
+    // pink-grey granite scraped bare by the ice, black with lichen in
+    // streaks, most on the crests and shoulders; and the far fells bare
+    // above the trees, a brown heath of crowberry and lichen, rust in
+    // the autumn)
+    if (face && bor > 0.01) {
+      float gran = smoothstep(0.58, 0.72, noise(gp * 5.0 + 17.0) * 0.6 + noise(gp * 22.0 + 3.0) * 0.4
+                                          + (1.0 - smoothstep(0.1, 0.6, down)) * 0.12 - gully * 0.2)
+                 * bor * uHills * (1.0 - rock);
+      vec3 granite = mix(vec3(0.22, 0.19, 0.175), vec3(0.3, 0.27, 0.25), noise(gp * 90.0 + 2.0));
+      granite *= 1.0 - 0.55 * smoothstep(0.55, 0.75, noise(gp * vec2(40.0, 260.0) + 9.0));
+      alb = mix(alb, granite, gran * 0.9);
+      vec3 fell = mix(vec3(0.13, 0.115, 0.085), vec3(0.16, 0.085, 0.05), smoothstep(0.1, 0.6, uTurn));
+      fell = mix(fell, vec3(0.26, 0.25, 0.21), smoothstep(0.6, 0.8, noise(gp * 14.0 + 6.0)) * 0.5);
+      alb = mix(alb, fell, rock * bor * 0.75);
+      rock = max(rock, gran * 0.85);
+    }
     // the trees: dark foliage, cypress darker and bluer, each crown in
     // clumps of leaves (lit tufts, dark hollows) where a pixel holds them,
     // and rounded: lit on the sun's side, shaded below and on the other
@@ -992,6 +1009,9 @@ export const LAND_SHADE = /* glsl */`
       // (and over the hilltops, from the woods on the crest: one forest
       // running from the skyline down into the folds)
       if (ri < 2) lay += landGrove(ri, az) * (1.0 - smoothstep(0.05, 0.6, down)) * 0.7;
+      // (in the north the forest closes over nearly all, but for bogs in
+      // the hollows and the bare rock)
+      lay += bor * (0.22 + dry * 0.2 - 0.6 * smoothstep(0.66, 0.76, noise(gp * 4.5 + 51.0)) * smoothstep(0.65, 0.9, down));
       layW = lay;
       // (the boreal forest covers the hills but for bogs and bare tops)
       float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer)) + (0.5 - uWet) * 0.3;
@@ -1015,7 +1035,7 @@ export const LAND_SHADE = /* glsl */`
           if (dd < d) { d = dd; fc = o; tone = landHash(id.x * 9.7 + id.y * 2.3); }
         }
         // (spruce and fir among the broadleaves, by their share)
-        bool con = fract(tone * 13.1) < uConifer;
+        bool con = fract(tone * 13.1) < uConifer - bor * 0.9 * (smoothstep(0.42, 0.68, noise(gp * 5.0 + 13.0)) - 0.25);
         // (under fresh snow the crowns' own pattern is lost in it: white
         // on the boughs against dark gaps would draw every crown as a
         // cobble)
@@ -2037,6 +2057,93 @@ export const LAND_SHADE = /* glsl */`
         }
       }
       alb *= 1.0 - 0.8 * shad * shLit * (1.0 - hcov);
+      alb = mix(alb, hcol, hcov);
+      shrub = max(shrub, hcov);
+    }
+    // the northern hills' trees, standing up: spruce, a dark narrow spire
+    // eighteen metres or so with its tiers; pine, a tall clean stem and a
+    // small crown; birch. Close packed in the forest, their tips a saw
+    // along every edge, scattered out over the bogs and the granite
+    if (face && bor > 0.01 && tree < 0.5 && ri < 2) {
+      float kmPx = fp;
+      vec2 P = vec2(az, tanEl) * t;
+      vec2 cell = vec2(0.0065, 0.005);
+      vec2 c0 = floor(P / cell);
+      float densB = (0.1 + 0.8 * wood) * bor * (1.0 - 0.8 * rock) * uHills;
+      vec2 fwH = normalize(uCamFwd.xz + 1e-5);
+      vec3 sdH = normalize(uSunDir);
+      vec2 shOff = -vec2(dot(sdH.xz, vec2(-fwH.y, fwH.x)), dot(sdH.xz, fwH) * 0.36) / max(sdH.y, 0.12);
+      shOff *= min(1.0, 2.5 / max(length(shOff), 1e-4));
+      float shLit = smoothstep(0.0, 0.15, dot(n, sdH)) * smoothstep(-0.02, 0.06, sdH.y);
+      float sunXH = sign(dot(normalize(sdH.xz + 1e-5), vec2(-fwH.y, fwH.x)) + 1e-4);
+      float shad = 0.0, hcov = 0.0;
+      vec3 hcol = vec3(0.0);
+      float aa = kmPx * 0.7;
+      float autumnB = smoothstep(0.1, 0.6, uTurn);
+      float decid = smoothstep(0.42, 0.68, noise(gp * 5.0 + 13.0));
+      for (int ky = -4; ky <= 0; ky++) {
+        for (int kx = -1; kx <= 1; kx++) {
+          vec2 id = c0 + vec2(float(kx), float(ky));
+          float hp = landHash(id.x * 5.31 + id.y * 23.9 + float(ri) * 7.1 + 0.2);
+          if (hp > densB) continue;
+          vec2 jit = vec2(landHash(id.x * 3.1 + id.y * 7.7 + 4.0), landHash(id.y * 2.9 - id.x * 5.3 + 1.0));
+          vec2 foot = (id + 0.15 + 0.7 * jit) * cell;
+          float kh = fract(hp * 37.0);
+          // (0 spruce, 1 pine, 2 birch; birch and aspen in stands; pine on
+          // the dry rock)
+          float kind = kh < 0.6 * decid ? 2.0 : kh < 0.25 + 0.5 * rock ? 1.0 : 0.0;
+          float grow = mix(0.55, 1.0, wood) * mix(0.8, 1.15, fract(hp * 13.0));
+          float H = (kind == 0.0 ? 0.02 : kind == 1.0 ? 0.019 : 0.015) * grow;
+          float Rc = kind == 0.0 ? H * 0.11 : kind == 1.0 ? 0.002 : H * 0.22;
+          float dx = P.x - foot.x, dy = P.y - foot.y;
+          if (shLit > 0.0 && wood < 0.5) {
+            vec2 a = vec2(dx, dy);
+            vec2 seg = shOff * H * 0.8;
+            float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
+            float tw = Rc * (kind == 0.0 ? (1.0 - tt) : step(0.5, tt)) * 0.9 + 0.0002;
+            float s2 = smoothstep(tw + aa, max(tw - aa, 0.0), length(a - seg * tt)) * min(1.0, tw / aa + 0.05);
+            shad = max(shad, s2 * 0.8);
+          }
+          if (dy < 0.0 || dy > H) continue;
+          float hh = dy / H;
+          float c = 0.0, inC = 0.0;
+          vec3 cA, cB, bark = vec3(0.05, 0.04, 0.035);
+          float lum = noise(vec2(dx, dy) * 2500.0 + id * 3.3);
+          if (kind == 0.0) {
+            float tier = fract(dy * 900.0 + hp * 3.0);
+            float w = Rc * pow(max(1.0 - hh, 0.0), 0.9) * (0.75 + 0.35 * tier) * smoothstep(0.0, 0.08, hh);
+            inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.05);
+            c = inC;
+            cA = vec3(0.014, 0.024, 0.019); cB = vec3(0.04, 0.058, 0.038);
+          } else if (kind == 1.0) {
+            float d = length(vec2(dx / Rc, (hh - 0.82) / 0.16)) + (lum - 0.5) * 0.5;
+            inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d);
+            float tw = 0.00025;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.8);
+            c = max(inC, trunk);
+            cA = vec3(0.022, 0.034, 0.022); cB = vec3(0.055, 0.075, 0.038);
+            bark = vec3(0.2, 0.11, 0.06);
+          } else {
+            float d = length(vec2(dx / Rc, (hh - 0.6) / 0.42)) + (lum - 0.5) * 0.4;
+            inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d) * mix(1.0, 0.35, smoothstep(0.3, 0.9, uBare));
+            float tw = 0.0002;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.85);
+            c = max(inC, trunk);
+            cA = mix(vec3(0.045, 0.07, 0.022), vec3(0.24, 0.15, 0.02), autumnB);
+            cB = mix(vec3(0.09, 0.12, 0.04), vec3(0.44, 0.31, 0.03), autumnB);
+            // (an aspen here and there red-orange)
+            if (fract(hp * 91.0) < 0.2) { cA = mix(cA, vec3(0.2, 0.06, 0.02), autumnB); cB = mix(cB, vec3(0.38, 0.12, 0.03), autumnB); }
+            bark = vec3(0.3, 0.29, 0.27);
+          }
+          if (c > hcov) {
+            hcov = c;
+            float side = smoothstep(-1.0, 1.0, dx / max(Rc, 1e-4) * sunXH);
+            vec3 leaf = mix(cA, cB, clamp(hh * 0.4 + side * 0.6, 0.0, 1.0)) * (0.85 + 0.3 * lum);
+            hcol = mix(bark, leaf, inC / max(c, 1e-4));
+          }
+        }
+      }
+      alb *= 1.0 - 0.75 * shad * shLit * (1.0 - hcov);
       alb = mix(alb, hcol, hcov);
       shrub = max(shrub, hcov);
     }

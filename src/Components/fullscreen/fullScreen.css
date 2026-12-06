@@ -529,6 +529,30 @@
   margin-right: calc(var(--dial-gap) - var(--fs-panel-pad-x));
   aspect-ratio: 1 / 1;
 }
+
+/* Below the big-screen sizes (where the tiles are zoomed up), the wind
+   tile's words step down a size, so the dial gets more of the tile */
+@media (max-width: 1799px), (max-height: 999px) {
+  .fs-tile .wind-card > .tile-figure {
+    width: min(58cqw, calc(100cqh - var(--dial-gap) * 2));
+  }
+
+  .fs-tile .wind-card > .tile-value {
+    font-size: 1.5rem;
+  }
+
+  .fs-tile .wind-card .stat-suffix {
+    font-size: 0.8125rem;
+  }
+
+  .fs-tile .wind-card > .tile-sub {
+    font-size: 0.78rem;
+  }
+
+  .fs-tile .wind-card > .tile-note {
+    font-size: 0.75rem;
+  }
+}
 /* stylelint-enable unit-no-unknown */
 
 .fs-tile .compass-wrap,

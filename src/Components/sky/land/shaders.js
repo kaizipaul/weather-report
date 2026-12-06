@@ -598,14 +598,18 @@ export const LAND_SHADE = /* glsl */`
       float he = landHash(ec.x * 11.3 + ec.y * 71.9 + uLandSeed + 3.0);
       float inset = min(min(ef.x, 1.0 - ef.x), min(ef.y, 1.0 - ef.y));
       sisal = step(he, 0.28) * smoothstep(0.04, 0.06, inset) * uSavanna
-            * smoothstep(0.08, 0.2, length(gp)) * (1.0 - uSnowCover);
+            * smoothstep(0.45, 0.7, length(gp)) * (1.0 - uSnowCover);
       if (sisal > 0.0) {
         float pitch = 0.004;                      // km, row to row
-        float ru = fract(eq.y * 1.6 / pitch);
-        float plant = smoothstep(0.42, 0.3, abs(ru - 0.5));
-        float vis = 1.0 - smoothstep(0.2, 0.6, fp / pitch);
-        vec3 agave = mix(vec3(0.105, 0.125, 0.105), vec3(0.08, 0.115, 0.09), uGreen);
-        vec3 between = mix(vec3(0.2, 0.12, 0.065), vec3(0.14, 0.13, 0.06), uGreen);
+        float uu = eq.y * 1.6 / pitch;
+        float ru = fract(uu);
+        // (and plant by plant along the row)
+        float pv = fract(eq.x * 1.6 / 0.0025);
+        float plant = smoothstep(0.42, 0.28, abs(ru - 0.5)) * mix(1.0, smoothstep(0.5, 0.3, abs(pv - 0.5)), 0.5);
+        // (rows seen end-on stay sharp a long way; side-on they merge)
+        float vis = 1.0 - smoothstep(0.25, 0.6, fwidth(uu));
+        vec3 agave = mix(vec3(0.115, 0.145, 0.13), vec3(0.085, 0.13, 0.1), uGreen);
+        vec3 between = mix(vec3(0.21, 0.115, 0.06), vec3(0.15, 0.12, 0.06), uGreen);
         // (a young block among the mature ones, the rosettes small)
         float mature = step(0.08, he);
         vec3 avgS = mix(between, agave, mix(0.35, 0.65, mature));

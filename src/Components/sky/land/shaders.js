@@ -572,12 +572,28 @@ export const LAND_SHADE = /* glsl */`
       // grazing)
       if (hiland > plotsLow) {
         vec3 maize = mix(vec3(0.2, 0.16, 0.075), vec3(0.1, 0.14, 0.045), uGreen);
-        vec3 hcrop = k < 0.22 ? vec3(0.06, 0.145, 0.032)                 // tea
-                   : k < 0.5 ? maize
-                   : k < 0.66 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
+        // (sunflowers: sown with the rains, a sea of yellow heads as they
+        // end, then bare brown stalks and seed heads awaiting harvest; out
+        // of season, stubble)
+        float sunG = smoothstep(0.35, 0.75, uGreen);
+        float sunB = smoothstep(0.35, 0.6, uBloom) * sunG;
+        vec3 sunfl = mix(mix(vec3(0.17, 0.13, 0.075), vec3(0.08, 0.125, 0.04), sunG),
+                         vec3(0.42, 0.31, 0.03), sunB * 0.8);
+        // (banana groves: evergreen, glossy, in clumps a few metres across
+        // with dark shade between; their leaves tattered and yellowing a
+        // little in the dry season)
+        float bClump = smoothstep(0.35, 0.65, noise(gp * 260.0 + 19.0));
+        float bDetail = 1.0 - smoothstep(0.002, 0.007, fp);
+        vec3 banana = mix(vec3(0.045, 0.085, 0.03), vec3(0.068, 0.082, 0.034), (1.0 - uGreen) * 0.45);
+        banana *= mix(0.85, mix(0.55, 1.25, bClump), bDetail);
+        vec3 hcrop = k < 0.18 ? vec3(0.06, 0.145, 0.032)                 // tea
+                   : k < 0.4 ? maize
+                   : k < 0.52 ? sunfl
+                   : k < 0.64 ? banana
+                   : k < 0.74 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
                    : mix(vec3(0.15, 0.14, 0.065), vec3(0.09, 0.13, 0.045), uGreen);         // grazing
-        // (tea is clipped dense: no darker margin)
-        hcrop *= k < 0.22 ? 1.0 : mix(0.82, 1.0, edge);
+        // (tea and bananas are dense to their edges: no darker margin)
+        hcrop *= (k < 0.18 || (k > 0.52 && k < 0.64)) ? 1.0 : mix(0.82, 1.0, edge);
         crop = hcrop;
         avg = mix(vec3(0.12, 0.12, 0.055), vec3(0.075, 0.11, 0.04), uGreen);
       }

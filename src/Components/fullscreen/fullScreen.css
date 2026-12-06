@@ -505,7 +505,15 @@
 }
 
 .fs-tile .wind-card {
+  /* the words' column is as wide as the reading or the breeze, whichever
+     is longer (each on one line); the dial has the rest */
+  grid-template-columns: max-content minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr;
+  column-gap: 0.75rem;
+}
+
+.fs-tile .wind-card > .tile-sub {
+  white-space: nowrap;
 }
 
 .fs-tile .wind-card > .stat-card-title {
@@ -516,6 +524,9 @@
   grid-column: 1;
   grid-row: 4;
   align-self: end;
+
+  /* (wraps within the column rather than widening it) */
+  contain: inline-size;
 }
 
 /* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
@@ -526,6 +537,7 @@
   width: min(54cqw, calc(100cqh - var(--dial-gap) * 2));
   height: auto;
   margin-block: calc(var(--dial-gap) - var(--fs-panel-pad));
+  max-width: calc(100% + var(--fs-panel-pad-x) - var(--dial-gap));
   margin-right: calc(var(--dial-gap) - var(--fs-panel-pad-x));
   aspect-ratio: 1 / 1;
 }

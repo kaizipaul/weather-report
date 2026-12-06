@@ -83,7 +83,7 @@ export const LAND_COMMON = /* glsl */`
       // lumpy canopy along the crest, trees a fraction of the hill, never
       // spires that would make the ridge look like a toy)
       float cypress = step(mix(0.55, 0.85, grove), h2) * step(uHills, 0.5)
-                    * (1.0 - step(0.5, uSavanna));
+                    * (1.0 - step(0.5, uSavanna)) * (1.0 - step(0.5, uConifer));
       // the kind (z): 0 a round broadleaf, 1 a cypress, 2 a spruce or
       // fir, 3 a flat-topped tree (a stone pine by the Mediterranean, an
       // acacia on the savanna)
@@ -113,7 +113,7 @@ export const LAND_COMMON = /* glsl */`
                   : mix(0.008, 0.016, h3 * h3))
                   // (lower on hills, lest a ridge read as a toy; but not the
                   // savanna's thorns and baobabs, which keep their real size)
-                  * mix(1.0, 0.55, uHills * (kind > 2.5 ? 1.0 - uSavanna : 1.0));
+                  * mix(1.0, 0.55, uHills * (kind > 2.5 ? 1.0 - uSavanna : kind > 1.5 ? 1.0 - smoothstep(0.5, 0.8, uConifer) : 1.0));
       float u = (x - cx) / r;
       if (abs(u) >= 1.0) continue;
       // a round crown on a short trunk, its edge lumpy with boughs; a
@@ -132,10 +132,13 @@ export const LAND_COMMON = /* glsl */`
     // (on the hills, a wooded crest is one canopy, not a row of domes: the
     // crowns run together into a roof a few metres under their tops, with
     // only a little unevenness left above it, tapering at the wood's ends)
-    if (uHills > 0.01) {
-      float g = smoothstep(0.25, 0.75, landGrove(i, az)) * (1.0 - uSavanna);
-      float roof = g * 0.0058 * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
-                 * (0.9 + 0.1 * landNoise(x * 160.0)) * uHills;
+    // (and in the north the plain's rises carry the forest too: the taiga
+    // a dark saw-edged wall along every rise)
+    float roofOn = max(uHills, smoothstep(0.5, 0.8, uConifer));
+    if (roofOn > 0.01) {
+      float g = smoothstep(0.25, 0.75, landGrove(i, az) + 0.25 * smoothstep(0.5, 0.8, uConifer)) * (1.0 - uSavanna);
+      float roof = g * mix(0.0058, 0.016, smoothstep(0.5, 0.8, uConifer) * (1.0 - uHills)) * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
+                 * (0.9 + 0.1 * landNoise(x * 160.0)) * roofOn;
       // (a conifer forest's roof is a saw of spires, one every few metres)
       float saw = 1.0 - abs(fract(x / 0.004 + landNoise(x * 30.0)) * 2.0 - 1.0);
       roof *= mix(1.0, 0.55 + 0.9 * saw * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
@@ -542,7 +545,7 @@ export const LAND_SHADE = /* glsl */`
     // earth with soft edges; it averages out where a pixel spans several
     // (in the middle distance: close by, the wild grass at our feet)
     float plots = (face ? 0.85 * (1.0 - uHills) : mix(0.85, 0.3, uHills))
-                * smoothstep(0.4, 2.5, length(gp)) * (1.0 - 0.85 * uSavanna);
+                * smoothstep(0.4, 2.5, length(gp)) * (1.0 - 0.85 * uSavanna) * (1.0 - 0.9 * smoothstep(0.5, 0.8, uConifer));
     float plotsLow = plots;
     plots = max(plots, hiland * 0.95);
     if (plots > 0.0) {
@@ -742,6 +745,30 @@ export const LAND_SHADE = /* glsl */`
         alb = mix(alb, mix(farV, nearV, vis),
                   vine * (1.0 - uSnowCover));
       }
+    }
+    // the northern plain: a mire in a clearing of the taiga. Sphagnum
+    // moss, yellow-green and rusty red, rust and orange in the autumn;
+    // drier hummocks of dwarf heath and pale reindeer lichen; dark pools;
+    // in July the cotton grass white over it
+    float bor = smoothstep(0.5, 0.8, uConifer);
+    if (bor > 0.01) {
+      float hum = noise(gp * 22.0 + 3.0) * 0.6 + noise(gp * 70.0 + 9.0) * 0.4;
+      float autumnB = smoothstep(0.1, 0.6, uTurn);
+      vec3 moss = mix(vec3(0.15, 0.15, 0.06), vec3(0.15, 0.1, 0.055), smoothstep(0.5, 0.75, noise(gp * 4.0 + 1.0)) * 0.8);
+      moss = mix(moss, mix(vec3(0.19, 0.1, 0.045), vec3(0.22, 0.15, 0.05), noise(gp * 3.0)), autumnB * 0.7);
+      vec3 heath = mix(vec3(0.075, 0.07, 0.05), vec3(0.12, 0.06, 0.045), autumnB);
+      vec3 lichen = vec3(0.3, 0.3, 0.25);
+      vec3 mire = mix(moss, heath, smoothstep(0.5, 0.7, hum));
+      mire = mix(mire, lichen, smoothstep(0.7, 0.85, noise(gp * 160.0 + 5.0) * 0.5 + hum * 0.5) * 0.45);
+      // (pools, dark, the sky faint in them)
+      float pool = smoothstep(0.66, 0.7, noise(gp * 12.0 + 40.0)) * smoothstep(0.5, 0.3, hum) * (face ? 0.0 : 1.0);
+      mire = mix(mire, vec3(0.035, 0.045, 0.06), pool * 0.85);
+      // (the cotton grass: a white haze over the wet moss in high summer)
+      float cotton = smoothstep(0.55, 0.75, uGreen) * (1.0 - autumnB) * smoothstep(0.5, 0.35, hum)
+                   * smoothstep(0.5, 0.7, noise(gp * 40.0 + 6.0));
+      mire = mix(mire, vec3(0.34, 0.34, 0.31), cotton * 0.35 * (1.0 - pool));
+      // (snow over it all in winter, as elsewhere: drawn below)
+      alb = mix(alb, mire, bor * 0.9);
     }
     float sisal = 0.0;
     if (!face && uSavanna > 0.01) {
@@ -959,7 +986,7 @@ export const LAND_SHADE = /* glsl */`
     float wood = 0.0;
     float woodGap = 0.0, woodSharp = 0.0;
     float layW = 0.0;              // (the woods' lay, for the scrub at their edge)
-    if (face && tree < 0.5 && uHills > 0.01) {
+    if (face && tree < 0.5 && max(uHills, bor) > 0.01) {
       float lay = noise(gp * 1.6 + row * 4.3) * 0.55 + noise(gp * 6.0 + 1.7) * 0.25
                 + gully * 0.45 + smoothstep(0.2, 0.8, down) * 0.15 - dry * 0.2;
       // (and over the hilltops, from the woods on the crest: one forest
@@ -968,7 +995,7 @@ export const LAND_SHADE = /* glsl */`
       layW = lay;
       // (the boreal forest covers the hills but for bogs and bare tops)
       float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer)) + (0.5 - uWet) * 0.3;
-      wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * uHills
+      wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * max(uHills, bor)
            * (1.0 - uSavanna) * (1.0 - 0.3 * uMed);
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
@@ -1052,7 +1079,7 @@ export const LAND_SHADE = /* glsl */`
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna) * (1.0 - 0.45 * uMed);
-        place = max(margin * 0.9 * (1.0 - 0.7 * uMed), lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
+        place = max(margin * 0.9 * (1.0 - 0.7 * uMed) * (1.0 - bor), lone * (1.0 - 0.6 * bor)) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
               * (1.0 - max(grove, vine));
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
@@ -1666,6 +1693,134 @@ export const LAND_SHADE = /* glsl */`
         }
       }
       alb *= 1.0 - 0.75 * shad * shLitP;
+      alb = alb * (1.0 - cover) + tcol;
+      shrub = max(shrub, cover);
+    }
+    // the taiga's trees out on the mire and round it: black spruce,
+    // pencil-thin spires with their tiers of drooping boughs; Scots pine,
+    // a straight orange trunk under a small ragged crown, stunted to a few
+    // metres out on the wet moss; and birch, white-stemmed, an airy oval
+    // crown that turns gold in September. Sparse on the open mire, closing
+    // to forest at its edge. Laid out in rings round the eye, upright, each
+    // with its shadow, nearest drawn last
+    if (!face && bor > 0.01 && tree < 0.5) {
+      vec2 fw = normalize(uCamFwd.xz + 1e-6);
+      float r = max(length(gp), 0.01);
+      float phi = atan(dot(gp, vec2(-fw.y, fw.x)), dot(gp, fw));
+      float fpw = fp * max(-dir.y, 0.002) / level;
+      float aaM = fpw * 1000.0;
+      vec3 sdP = normalize(uSunDir);
+      vec2 sunB = vec2(dot(sdP.xz, fw), dot(sdP.xz, vec2(-fw.y, fw.x)));
+      vec2 gB = vec2(cos(phi), sin(phi));
+      vec2 shK = -vec2(dot(sunB, vec2(-gB.y, gB.x)), dot(sunB, gB)) / max(sdP.y, 0.1);
+      shK *= min(1.0, 3.0 / max(length(shK), 1e-4));
+      float shLitP = smoothstep(-0.02, 0.06, sdP.y) * (1.0 - uSnowCover * 0.5);
+      float sunX = sign(dot(normalize(sdP.xz + 1e-5), vec2(-fw.y, fw.x)) + 1e-4);
+      float cover = 0.0, shad = 0.0, depthT = 1e9;
+      vec3 tcol = vec3(0.0);
+      float cs = 0.008;
+      float sr = EYE_KM / (cs * 0.45);
+      float yq = log(r) * sr;
+      float row0 = floor(yq);
+      float autumnB = smoothstep(0.1, 0.6, uTurn);
+      float bareB = smoothstep(0.3, 0.9, uBare);
+      for (int ky = -6; ky <= 1; ky++) {
+        float rowi = row0 + float(ky);
+        float rr = exp((rowi + 0.5) / sr);
+        if (rr < 0.04) continue;
+        float xq = phi * rr / cs;
+        float col0 = floor(xq);
+        // (how thick they stand here: the open mire, a fringe, the forest)
+        vec2 gT = vec2(cos(phi), sin(phi)) * rr;
+        float forest = smoothstep(0.5, 0.7, noise(gT * 1.6 + 70.0) * 0.75 + noise(gT * 7.0 + 3.0) * 0.25 + 0.15 * smoothstep(0.2, 0.8, rr) - 0.35 * smoothstep(0.35, 0.08, rr));
+        float dens = mix(0.06, 0.85, forest) * bor;
+        for (int kx = -1; kx <= 1; kx++) {
+          vec2 id = vec2(col0 + float(kx), rowi);
+          float hp = landHash(id.x * 3.71 + id.y * 19.3 + 0.61);
+          if (hp > dens) continue;
+          vec2 jit = vec2(landHash(id.x * 5.9 + id.y * 2.7), landHash(id.y * 4.3 - id.x * 6.1));
+          vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.8, 0.7);
+          float X = q.x * cs * 1000.0;
+          float Y = (q.y + 0.4) * cs * 0.45 * 1000.0;
+          float kh = fract(hp * 37.0);
+          // (0 spruce, 1 pine, 2 birch; birch in its own stands)
+          float birchy = smoothstep(0.45, 0.65, noise(gT * 6.0 + 11.0));
+          float kind = kh < 0.25 + 0.5 * birchy ? 2.0 : kh < 0.55 + 0.3 * birchy ? 1.0 : 0.0;
+          // (out on the open mire stunted: a few metres)
+          float grow = mix(0.3, 1.0, forest) * mix(0.75, 1.15, fract(hp * 13.0));
+          float Hm = (kind == 0.0 ? 20.0 : kind == 1.0 ? 18.0 : 14.0) * grow;
+          float Wm = kind == 0.0 ? Hm * 0.17 : kind == 1.0 ? mix(3.0, 5.0, fract(hp * 7.0)) * grow : Hm * mix(0.42, 0.55, fract(hp * 11.0));
+          if (shLitP > 0.0) {
+            vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
+            vec2 S = shK * Hm * 0.001;
+            float tt = clamp(dot(a, S) / max(dot(S, S), 1e-12), 0.0, 1.0);
+            float wS = Wm * 0.0005 * (kind == 0.0 ? (1.0 - tt) : kind == 1.0 ? step(0.6, tt) : step(0.3, tt) * 0.8) + 0.00015;
+            float dS = length(a - S * tt);
+            float aaS = 0.5 * fpw + 0.25 * fp * abs(S.y) / max(length(S), 1e-6) + 1e-6;
+            shad = max(shad, (1.0 - smoothstep(wS - aaS, wS + aaS, dS)) * min(1.0, wS / aaS + 0.05)
+                             * (kind == 2.0 ? mix(0.4, 0.75, 1.0 - bareB) : 0.85));
+          }
+          if (Y < -aaM || Y > Hm * 1.02) continue;
+          float h = Y / Hm;
+          float c = 0.0, inC = 0.0;
+          vec3 col;
+          float lum = noise(vec2(X * 2.0, Y * 2.0) + id * 3.1);
+          if (kind == 0.0) {
+            // (a spire: its edge stepped with the tiers of boughs, each
+            // drooping, a short bare stem at its foot)
+            float tier = fract(Y / mix(0.9, 1.4, fract(hp * 5.0)) + hp * 3.0);
+            float w = Wm * 0.5 * pow(max(1.0 - h, 0.0), 0.9) * (0.7 + 0.4 * tier) * smoothstep(0.0, 0.06, h);
+            inC = smoothstep(w + aaM, max(w - aaM, 0.0), abs(X)) * min(1.0, w / aaM + 0.05);
+            c = inC;
+            float side = smoothstep(-1.0, 1.0, X / max(w, 0.05) * sunX);
+            col = mix(vec3(0.016, 0.026, 0.021), vec3(0.045, 0.065, 0.042), side * 0.7 + tier * 0.3) * (0.85 + 0.3 * lum);
+          } else if (kind == 1.0) {
+            // (the pine: a clean straight stem, the crown a few ragged
+            // clumps on top, flat-ish)
+            float cb = mix(0.5, 0.65, fract(hp * 9.0));
+            vec2 cc = vec2(0.0, mix(cb, 1.0, 0.55) * Hm);
+            float dC = length(vec2(X / (Wm * 0.5), (Y - cc.y) / ((1.0 - cb) * Hm * 0.55)))
+                     + (noise(vec2(X * 1.3, Y * 1.3) + id * 7.0) - 0.5) * 0.7;
+            inC = smoothstep(1.0 + aaM / Wm, 1.0 - aaM / Wm, dC)
+                * mix(smoothstep(0.25, 0.4, noise(vec2(X * 2.6, Y * 2.6) + id)), 0.9, smoothstep(0.1, 0.4, aaM));
+            float tw = 0.16 * grow + 0.04;
+            float trunk = smoothstep(tw + aaM, max(tw - aaM, 0.0), abs(X - 0.06 * sin(Y * 0.7 + hp * 9.0)))
+                        * min(1.0, tw / aaM + 0.05) * step(Y, cc.y);
+            c = max(inC, trunk);
+            float side = smoothstep(-1.0, 1.0, X / max(Wm * 0.5, 0.1) * sunX);
+            vec3 needles = mix(vec3(0.022, 0.035, 0.022), vec3(0.06, 0.08, 0.04), side * 0.6 + 0.4 * smoothstep(cb, 1.0, h));
+            vec3 bark = mix(vec3(0.1, 0.075, 0.06), vec3(0.24, 0.13, 0.07), smoothstep(0.3, 0.6, h))
+                      * mix(0.6, 1.1, smoothstep(-1.0, 1.0, X / tw * sunX));
+            col = mix(needles * (0.85 + 0.3 * lum), bark, trunk * (1.0 - inC) / max(c, 1e-4));
+          } else {
+            // (the birch: an airy oval of small leaves, gold in September,
+            // then twigs; a white stem marked black)
+            float dC = length(vec2(X / (Wm * 0.5), (h - 0.62) / 0.4)) + (lum - 0.5) * 0.4;
+            float leafy = 1.0 - bareB;
+            inC = smoothstep(1.0 + aaM / Wm, 1.0 - aaM / Wm, dC)
+                * mix(smoothstep(0.3, 0.45, noise(vec2(X * 3.5, Y * 3.5) + id * 2.0)), 0.8, smoothstep(0.08, 0.3, aaM))
+                * mix(0.3, 1.0, leafy);
+            float tw = 0.11 * grow + 0.03;
+            float trunk = smoothstep(tw + aaM, max(tw - aaM, 0.0), abs(X - 0.1 * sin(Y * 0.5 + hp * 5.0)))
+                        * min(1.0, tw / aaM + 0.05) * step(h, 0.85);
+            c = max(inC, trunk);
+            vec3 lv = mix(vec3(0.075, 0.11, 0.035), mix(vec3(0.42, 0.3, 0.025), vec3(0.38, 0.19, 0.03), fract(hp * 3.0) * 0.6), autumnB);
+            lv = mix(lv, vec3(0.09, 0.07, 0.065), bareB);
+            float side = smoothstep(-1.0, 1.0, X / max(Wm * 0.5, 0.1) * sunX);
+            lv *= mix(0.65, 1.1, side * 0.6 + 0.4 * h) * (0.85 + 0.3 * lum);
+            float marks = step(0.82, noise(vec2(X * 6.0, Y * 2.5) + id));
+            vec3 bark = mix(vec3(0.34, 0.33, 0.31), vec3(0.04, 0.035, 0.03), marks)
+                      * mix(0.55, 1.05, smoothstep(-1.0, 1.0, X / tw * sunX));
+            col = mix(lv, bark, trunk * (1.0 - inC) / max(c, 1e-4));
+          }
+          if (c > 0.002) {
+            vec3 colT = col * c;
+            if (rr < depthT) { tcol = colT + tcol * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+            else { tcol += colT * (1.0 - cover); cover += c * (1.0 - cover); }
+          }
+        }
+      }
+      alb *= 1.0 - 0.7 * shad * shLitP;
       alb = alb * (1.0 - cover) + tcol;
       shrub = max(shrub, cover);
     }

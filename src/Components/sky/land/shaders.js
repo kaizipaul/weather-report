@@ -1295,7 +1295,7 @@ export const LAND_SHADE = /* glsl */`
             // (the crown's: a flattened oval on the slope, a thin canopy
             // letting some light through)
             float Rs = (bao ? 0.008 : 0.0062) * sz;
-            float s1 = smoothstep(1.0, 0.75, length((a - seg) / vec2(Rs, Rs * 0.45)))
+            float s1 = smoothstep(1.0, 0.5, length((a - seg) / vec2(Rs * 1.05, Rs * 0.32))) * 0.85
                      * (bao ? mix(0.55, 0.9, aLeafH) : mix(0.82, 0.96, aLeafH));
             // (and the trunk's, from its foot to the crown's)
             float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
@@ -1324,16 +1324,24 @@ export const LAND_SHADE = /* glsl */`
             // far off)
             float R = 0.0062 * sz;
             float xr = dx / R;
-            float bot = 0.7 - 0.08 * xr * xr - 0.05 * aLeafH;
-            float top = 1.0 - 0.08 * xr * xr;
-            float crown = smoothstep(R + aa, R - aa, abs(dx)) * smoothstep(bot - 0.05, bot + 0.05, hh)
+            // (not a disc: a ragged rim, a lumpy top of a few clumps, the
+            // underside flat; leaning a little, as the wind sets them)
+            float lumpH = noise(vec2(xr * 2.2, 0.0) + id * 1.7);
+            float rimN = noise(vec2(xr * 3.0, hh * 4.0) + id * 2.9);
+            float bot = 0.7 - 0.06 * xr * xr - 0.05 * aLeafH + (fract(hp * 61.0) - 0.5) * 0.06 * xr;
+            float top = 1.0 - 0.12 * xr * xr + (lumpH - 0.5) * 0.16;
+            float rimX = abs(dx) + (rimN - 0.5) * 0.35 * R;
+            float crown = smoothstep(R + aa, R - aa, rimX) * smoothstep(bot - 0.05, bot + 0.05, hh)
                         * smoothstep(top + 0.05, top - 0.05, hh) * mix(0.75, 1.0, aLeafH);
             float tw = 0.0004 * sz;
             // (never quite lost: a crown on nothing reads as a floating disc)
             float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.4) * step(hh, bot);
             c = max(crown, trunk);
-            tc = mix(vec3(0.04, 0.035, 0.028),
-                     mix(vec3(0.05, 0.05, 0.03), vec3(0.04, 0.065, 0.022), aLeafH), crown);
+            // (dark beneath, the sun on its top, as the acacias on the plain)
+            float ctH = smoothstep(bot, top, hh);
+            vec3 leafH = mix(mix(vec3(0.03, 0.031, 0.02), vec3(0.08, 0.076, 0.045), ctH),
+                             mix(vec3(0.024, 0.042, 0.016), vec3(0.06, 0.098, 0.03), ctH), aLeafH);
+            tc = mix(vec3(0.04, 0.035, 0.028), leafH, crown);
           }
           if (c > hcov) { hcov = c; hcol = tc; }
         }

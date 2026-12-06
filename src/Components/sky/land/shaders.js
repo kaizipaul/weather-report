@@ -1092,6 +1092,68 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, tcol, cover);
       shrub = max(shrub, cover);
     }
+    // the savanna up the hillsides: umbrella thorns scattered over the
+    // slopes, now and then a lone baobab twice their height among them.
+    // Laid out on the face as we see it (along the skyline, and up it),
+    // so each stands upright whatever the slope; drawn over the ground
+    // behind, which shows round them
+    if (face && uSavanna > 0.01 && tree < 0.5 && ri < 3) {
+      float kmPx = fp;                                   // km across a pixel
+      vec2 P = vec2(az * Ly.x, tanEl * Ly.x);
+      vec2 cell = vec2(0.03, 0.012);
+      vec2 c0 = floor(P / cell);
+      float aLeafH = smoothstep(0.3, 0.8, uGreen);
+      float densH = (0.12 + 0.5 * smoothstep(0.35, 0.75, noise(gp * 5.0 + 1.3)) + 0.3 * gully)
+                  * uSavanna * (1.0 - rock);
+      float hcov = 0.0;
+      vec3 hcol = vec3(0.0);
+      for (int ky = -3; ky <= 0; ky++) {
+        for (int kx = -1; kx <= 1; kx++) {
+          vec2 id = c0 + vec2(float(kx), float(ky));
+          float hp = landHash(id.x * 3.13 + id.y * 27.7 + float(ri) * 9.1);
+          bool bao = fract(hp * 37.0) < 0.06;
+          if (!bao && hp > densH) continue;
+          vec2 jit = vec2(landHash(id.x * 5.7 + id.y * 2.9 + 1.0), landHash(id.y * 6.1 - id.x * 3.3 + 2.0));
+          vec2 foot = (id + 0.2 + 0.6 * jit) * cell;
+          float sz = 0.7 + 0.6 * fract(hp * 13.0);
+          float dx = P.x - foot.x, dy = P.y - foot.y;
+          float H = (bao ? 0.014 : 0.0075) * sz;         // km tall
+          if (dy < 0.0 || dy > H) continue;
+          float hh = dy / H;
+          float aa = kmPx * 0.7;
+          float c = 0.0;
+          vec3 tc;
+          if (bao) {
+            // (a fat trunk, then a crown of limbs: past a pixel or two, a
+            // ragged grey mass, leafed in the rains)
+            float tw = 0.0026 * sz * (1.0 + 0.12 * sin(hh * 4.0)) * (hh < 0.55 ? 1.0 : 0.7);
+            float trunk = smoothstep(tw + aa, tw - aa, abs(dx)) * step(hh, 0.62);
+            float cw = 0.008 * sz * smoothstep(0.45, 0.85, hh) * (1.0 - 0.3 * smoothstep(0.85, 1.0, hh));
+            float limbs = smoothstep(cw + aa, cw - aa, abs(dx)) * step(0.5, hh)
+                        * mix(0.45, 0.9, aLeafH) * (0.7 + 0.6 * noise(vec2(dx, dy) * 3000.0 + id));
+            c = max(trunk, min(limbs, 1.0));
+            tc = mix(vec3(0.12, 0.11, 0.09), vec3(0.055, 0.075, 0.032), aLeafH * (1.0 - trunk) * step(0.5, hh));
+          } else {
+            // (a flat crown on a thin trunk; the trunk a share of a pixel
+            // far off)
+            float R = 0.0062 * sz;
+            float xr = dx / R;
+            float bot = 0.7 - 0.08 * xr * xr - 0.05 * aLeafH;
+            float top = 1.0 - 0.08 * xr * xr;
+            float crown = smoothstep(R + aa, R - aa, abs(dx)) * smoothstep(bot - 0.05, bot + 0.05, hh)
+                        * smoothstep(top + 0.05, top - 0.05, hh) * mix(0.75, 1.0, aLeafH);
+            float tw = 0.0004 * sz;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.15) * step(hh, bot);
+            c = max(crown, trunk);
+            tc = mix(vec3(0.04, 0.035, 0.028),
+                     mix(vec3(0.05, 0.05, 0.03), vec3(0.04, 0.065, 0.022), aLeafH), crown);
+          }
+          if (c > hcov) { hcov = c; hcol = tc; }
+        }
+      }
+      alb = mix(alb, hcol, hcov);
+      shrub = max(shrub, hcov);
+    }
     // the snow lying on the land, built up over the past days
     // (land/snowCover.js). On the ground: a dusting first whitens it
     // evenly with the grass showing through, then drifts fill the gullies

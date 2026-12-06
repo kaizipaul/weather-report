@@ -589,6 +589,43 @@ export const LAND_SHADE = /* glsl */`
       wl *= 0.8 + 0.4 * mix(0.5, noise(gp * 150.0 + 7.0), 1.0 - smoothstep(0.004, 0.02, fp));
       alb = mix(alb, wl, woodlot);
     }
+    // terraces on the farmed heights, as about Mbeya and Iringa: benches
+    // following the contour, a few metres up each, a grassed riser below
+    // each lip. Each is shaped, not painted: the bench faces the sky, the
+    // riser the slope's way only steeper, so the light finds them as it
+    // finds the hills; and with the sun behind the hill each riser throws
+    // its shadow across the bench below, longer as the sun drops. Where a
+    // pixel spans several, only the slope's own tone
+    if (face && hiland > 0.01) {
+      vec2 nh = normalize(n.xz + 1e-5);              // (downhill, outward)
+      float terr = hiland * (1.0 - woodlot) * smoothstep(0.06, 0.2, 1.0 - n.y)
+                 * smoothstep(0.35, 0.55, noise(gp * 3.0 + 77.0) + 0.2) * (1.0 - uSnowCover);
+      float riseKm = 0.005;
+      float pxH = pix * t / riseKm;                  // a pixel, in terraces
+      float vis = terr * (1.0 - smoothstep(0.3, 0.85, pxH));
+      if (vis > 0.001) {
+        // (along the contour, wavering gently as the ground does)
+        float u = (bareTan - tanEl) * Ly.x / riseKm + (noise(gp * 5.0 + 3.3) - 0.5) * 1.6;
+        float f = fract(u);
+        float aaF = clamp(pxH * 0.6, 0.02, 0.5);
+        // (going down a step: the bench, then the riser at its lip)
+        float rf = 0.38;
+        float riser = smoothstep(1.0 - rf - aaF, 1.0 - rf + aaF, f) * (1.0 - smoothstep(1.0 - aaF, 1.0, f));
+        // (the riser's own shadow on the bench beneath it: none with the
+        // sun on the slope's face)
+        vec3 sdT = normalize(uSunDir);
+        float behindT = max(-dot(sdT.xz, nh), 0.0);
+        float sl = clamp(0.3 * behindT / max(sdT.y, 0.05), 0.0, 1.0 - rf);
+        float cast = (1.0 - smoothstep(sl - aaF, sl + aaF, f)) * (1.0 - riser) * step(0.0, sdT.y);
+        // (the lip of each bench: a bund of rank grass, darker)
+        float bund = smoothstep(1.0 - rf - 0.08 - aaF, 1.0 - rf - 0.02, f) * (1.0 - riser);
+        vec3 nB = normalize(mix(n, up, 0.75));
+        vec3 nR = normalize(vec3(nh.x, 0.3, nh.y));
+        n = normalize(mix(n, normalize(mix(nB, nR, riser)), vis));
+        alb = mix(alb, alb * vec3(0.62, 0.78, 0.6), max(riser * 0.7, bund * 0.5) * vis);
+        alb *= 1.0 - 0.72 * cast * vis;
+      }
+    }
     // sisal estates out on the savanna plains, as about Tanga and
     // Morogoro: blocks a kilometre or two across, cleared of the bush,
     // in straight rows of blue-grey rosettes with red earth between them;

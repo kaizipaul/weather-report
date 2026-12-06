@@ -497,3 +497,19 @@ Open:
 - **Blizzard:** the nearest out-of-focus flakes streak as flat dashes; they should be soft smudges (snow.js: scale the gale's streak down by the flake's blur).
 - **Twinkle and toward/away motion** only show live (test frames freeze time); worth a short recording once.
 - Not yet rendered: the extreme-snow plain at noon after the relief was steepened (7658680), and a blizzard over the plain.
+
+## 27. Flora by climate
+
+The same plain and hills, dressed by their climate and season instead of a scene per region. land/flora.js gives, from the latitude and the date (later the city's own climate record, see below): the conifers' share, a Mediterranean land, a savanna, the broadleaves' autumn (turn, bare) and the climate's wetness. Debug: ?flora=boreal|temperate|med|savanna, ?turn=, ?bare=, ?wet=.
+- **Scrub.** Gorse, broom, heather, bramble, juniper, maquis and savanna olive: on the hills between the woods and the grass, on the plain along the field margins and alone in the meadow. On open ground each bush is laid out in rings round the eye, so it stands upright from a fixed camera instead of lying flat on the ground.
+- **Kinds of tree.** Skyline trees by kind: broadleaf, cypress, black spruce (a stepped spire), flat-top (stone pine, umbrella thorn) and baobab. A wooded crest is one canopy roof (a saw of spires in a conifer forest), not a row of domes.
+- **Autumn.** Broadleaves turn gold, orange, rust and red from mid-September, fall through November and stay bare until April; the Mediterranean's are evergreen, the tropics' have no autumn, and in the boreal forest only the aspens and birches turn (gold).
+- **Wet and dry.** A dry climate: paler, thinner grass, bare ground, more scrub and less wood; a wet one: lusher grass, fuller woods.
+- **Savanna** (built from a photograph of umbrella thorns over golden grass):
+  - Umbrella thorns stand in the grass at our feet, laid out in rings like the bushes: twice as wide as tall, a trunk a third of the way up, then three or four limbs bowing out to a flat, slightly domed canopy with a drooping rim, some in two tiers. Loose groups with open grass between, thick along the watercourses (bands of greener grass across the view).
+  - On the skyline they match those on the grass in size (5–8 m), canopy and colour, lit from above. Between their limbs: the ground at their foot where land lies behind (the plain or a hill), the sky only on the skyline itself.
+  - Baobabs, lone giants: at most one to a block of a dozen tree spots, the thorn cleared round it. 11–17 m (twice an acacia), a fluted grey-brown trunk 4–6 m through, round-shaded, limbs reaching out then up and forking into a crown two or three times the trunk's width; bare in the dry season, a full crown of leaves in the rains.
+  - On hillsides: thorns scattered up the slopes (thicker in the gullies, thinning toward the tops), a lone baobab among them now and then, laid out on the face as we see it so each stands upright on any slope; no forest under them, the scrub thin.
+  - The seasons: the rains follow the sun overhead (land/season.js), twice a year near the equator (March–May, October–December), once nearer the tropics (the Sahel's July–September), the day's humidity a nudge. In the rains the grass, the low rises and the canopies green, the acacias deeper and fuller; in the dry season the canopies thin and grey-olive, the grass golden.
+
+Next: the climate from the city's own record (Open-Meteo's archive: twelve months of temperature and rain, soil moisture) in place of the latitude, for saved cities only; never the viewer's own location.

@@ -958,7 +958,16 @@ export const LAND_SHADE = /* glsl */`
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = vec2(col0 + float(kx), rowi);
           float hp = landHash(id.x * 2.71 + id.y * 31.3 + 0.19);
-          if (hp > dens) continue;
+          // (the baobabs lone giants: at most one to a block of a dozen
+          // spots, the ground round it cleared of thorn)
+          vec2 blk = floor(id / vec2(4.0, 3.0));
+          float hB = landHash(blk.x * 3.9 + blk.y * 17.3 + 0.71);
+          vec2 bpos = blk * vec2(4.0, 3.0)
+                    + floor(vec2(landHash(blk.x * 6.1 + blk.y * 2.3), landHash(blk.y * 4.7 - blk.x * 1.1)) * vec2(3.99, 2.99));
+          bool hasB = hB < 0.2 * uSavanna;
+          bool isB = hasB && id.x == bpos.x && id.y == bpos.y;
+          if (hasB && !isB && abs(id.x - bpos.x) <= 1.0 && abs(id.y - bpos.y) <= 1.0) continue;
+          if (!isB && hp > dens) continue;
           vec2 jit = vec2(landHash(id.x * 4.9 + id.y * 1.7), landHash(id.y * 8.3 - id.x * 2.9));
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
           float sz = 0.6 + 1.0 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
@@ -969,7 +978,7 @@ export const LAND_SHADE = /* glsl */`
           // that reach out near flat before they climb and fork, two or
           // three times the trunk's width; bare in the dry season, a thin
           // green crown on them in the rains
-          if (fract(hp * 71.0) < 0.07) {
+          if (isB) {
             float bs = 0.85 + 0.35 * fract(hp * 13.0);
             float Hb = 1.45 * bs;
             float hb = (q.y + 0.4) / Hb;

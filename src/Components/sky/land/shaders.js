@@ -739,7 +739,7 @@ export const LAND_SHADE = /* glsl */`
         float leafy = smoothstep(0.4, 0.8, uGreen);
         float crown = tv >= 0.62 ? max(fork, leafy * 0.85) : 0.0;
         seeThru = tree * (trunk ? 0.0 : 1.0 - crown);
-        vec3 bark = vec3(0.17, 0.14, 0.12) * (0.8 + 0.3 * smoothstep(-tw, tw, tr.y));
+        vec3 bark = vec3(0.17, 0.138, 0.105) * (0.8 + 0.3 * smoothstep(-tw, tw, tr.y));
         alb = mix(alb, mix(bark, vec3(0.07, 0.09, 0.04), leafy * step(0.62, tv) * (1.0 - fork * 0.5)), tree);
       } else if (tr.z > 2.5) {
         // (an umbrella thorn: its canopy a thin, flat layer, thinnest at
@@ -787,6 +787,9 @@ export const LAND_SHADE = /* glsl */`
       // (an acacia's flat canopy faces the sky, as the ground does: lit
       // as those out on the grass are)
       if (tr.z > 2.5 && tr.z < 3.5) tn = normalize(mix(tn, up, 0.8 * uSavanna));
+      // (a baobab's round trunk, far off, half to the sky: its shaded side
+      // lit warm by the grass round it too, never a cold blue cut-out)
+      if (tr.z > 3.5) tn = normalize(mix(tn, up, 0.55));
       n = normalize(mix(n, tn, tree));
       gully *= 1.0 - tree;
       rock *= 1.0 - tree;
@@ -1046,6 +1049,16 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, vec3(0.08, 0.095, 0.04), creek * 0.55 * uSavanna * (1.0 - uSnowCover));
       float cover = 0.0;
       vec3 tcol = vec3(0.0);
+      // (the sun in the eye's frame, ahead and across, for their shadows)
+      vec3 sdP = normalize(uSunDir);
+      vec2 sunB = vec2(dot(sdP.xz, fw), dot(sdP.xz, vec2(-fw.y, fw.x)));
+      vec2 gB = vec2(cos(phi), sin(phi));
+      // (each shadow's reach per km of height: away from the sun, along the
+      // ground radially and across; held to three heights at a low sun)
+      vec2 shK = -vec2(dot(sunB, vec2(-gB.y, gB.x)), dot(sunB, gB)) / max(sdP.y, 0.1);
+      shK *= min(1.0, 3.0 / max(length(shK), 1e-4));
+      float shLitP = smoothstep(-0.02, 0.06, sdP.y) * (1.0 - uSnowCover * 0.5);
+      float shadP = 0.0;
       for (int ky = -2; ky <= 1; ky++) {
         float rowi = row0 + float(ky);
         float rr = exp((rowi + 0.5) / sr);
@@ -1068,6 +1081,29 @@ export const LAND_SHADE = /* glsl */`
           // (x across, in tree spacings; h up the tree, 0 its foot, 1 its top)
           float sz = 0.6 + 0.8 * pow(landHash(id.x * 9.1 + id.y * 4.3), 1.5);
           vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.9, 0.8);
+          // its shadow on the grass round its foot: worked on the ground
+          // itself (km across, km out from the eye), where the crown's
+          // shadow is round, then seen squashed as the ground is; a leafy
+          // crown's dense, a bare one's a thin lace of limbs, and the trunk's
+          // a bar from the foot to it
+          if (shLitP > 0.0) {
+            float bsS = 0.85 + 0.35 * fract(hp * 13.0);
+            float hKm = (isB ? 1.45 * bsS : 0.85 * sz) * 0.45 * cs;
+            float rKm = (isB ? 0.42 * bsS : 0.3 * sz) * cs;
+            vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
+            vec2 S = shK * hKm * (isB ? 0.8 : 0.88);
+            float e = length((a - S) / vec2(rKm, rKm * 0.9));
+            float aaE = fwidth(e) + 0.02;
+            float leafS = isB ? mix(0.3, 0.85, smoothstep(0.4, 0.8, uGreen))
+                              : mix(0.62, 0.9, smoothstep(0.3, 0.8, uGreen));
+            float sc = (1.0 - smoothstep(1.0 - aaE, 1.0 + aaE, e)) * leafS;
+            float tt = clamp(dot(a, S * 0.75) / max(dot(S, S) * 0.5625, 1e-12), 0.0, 1.0);
+            float twK = (isB ? 0.1 * bsS : 0.016 * sz) * cs;
+            float dT = length(a - S * 0.75 * tt);
+            float aaT = fwidth(dT) + 1e-6;
+            float st = (1.0 - smoothstep(twK - aaT, twK + aaT, dT)) * min(1.0, twK / aaT + 0.2);
+            shadP = max(shadP, max(sc, st));
+          }
           // now and then a baobab: 11-17 m, twice an umbrella thorn; a
           // grey-brown bottle of a trunk 4-6 m through, fluted, swelling to
           // its middle and rounding at its shoulder into a crown of limbs
@@ -1130,9 +1166,11 @@ export const LAND_SHADE = /* glsl */`
               float ux = clamp(x / max(tw, 1e-4), -1.0, 1.0);
               float rnd = sqrt(max(1.0 - ux * ux, 0.0));
               float folds = 1.0 + 0.12 * sin(ux * 9.0 + hp * 20.0) * smoothstep(0.3, 0.1, pxx / tw0);
-              vec3 bark = vec3(0.135, 0.12, 0.1)
-                        * (0.5 + 0.35 * rnd + 0.35 * smoothstep(-1.0, 1.0, ux * sign(sunX + 1e-4))) * folds;
-              bark = mix(bark, vec3(0.11, 0.1, 0.085), br * (1.0 - inT));
+              // (a warm grey, coppery where the sun is on it)
+              float lit = smoothstep(-1.0, 1.0, ux * sign(sunX + 1e-4));
+              vec3 bark = mix(vec3(0.13, 0.112, 0.092), vec3(0.165, 0.13, 0.095), lit)
+                        * (0.42 + 0.3 * rnd + 0.45 * lit) * folds;
+              bark = mix(bark, vec3(0.115, 0.095, 0.075), br * (1.0 - inT));
               // (the leaves dark below, lit on top)
               vec3 leafB = mix(vec3(0.03, 0.045, 0.018), vec3(0.065, 0.095, 0.035), smoothstep(0.72, 0.98, hb));
               tcol = mix(bark, leafB, crown * (1.0 - inT * 0.7));
@@ -1199,6 +1237,8 @@ export const LAND_SHADE = /* glsl */`
           }
         }
       }
+      // (shade: lit by the sky alone)
+      alb *= 1.0 - 0.78 * shadP * shLitP;
       alb = mix(alb, tcol, cover);
       shrub = max(shrub, cover);
     }

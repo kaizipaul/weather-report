@@ -67,18 +67,30 @@
   backdrop-filter: blur(12px);
 }
 
-/* the backdrop under the sheet only dims a little, so the sky still glows through */
-.has-sky .sheet-backdrop {
-  background: rgb(0 0 0 / 18%);
-  transition: background-color 0.35s var(--ease-out);
-}
-
 /* As the sheet rises to fill the screen (--expand 0 → 1), its glass clears
    away and the city's sky shows through whole, while the page under it
-   steps aside. The cards inside take over the frosting, so they stay
-   readable over the sky. */
+   steps aside, frame by frame with the sheet and twice as fast as the glass
+   clears, so the page never shows through it. The sheet's own --expand
+   can't reach the page, so cityDrawer.jsx copies it to --sheet-expand on
+   the page's parts and the backdrop (not inherited: nothing beneath them
+   restyles each frame). The cards inside take over the frosting, so they
+   stay readable over the sky. */
+/* stylelint-disable csstree/validator -- @property's descriptors */
+@property --sheet-expand {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+/* stylelint-enable csstree/validator */
+
 .has-sky .app-shell > :not(.sky) {
-  transition: opacity 0.35s var(--ease-out);
+  opacity: clamp(0, 1 - var(--sheet-expand) * 2, 1);
+}
+
+/* the backdrop under the sheet only dims a little, so the sky still glows
+   through, and not at all at full screen */
+.has-sky .sheet-backdrop {
+  background: rgb(0 0 0 / calc(18% * (1 - var(--sheet-expand))));
 }
 
 /* (:root raises this above the shared glass rule for .sheet above) */
@@ -108,14 +120,6 @@
 
 .has-sky .sheet[data-snap-point='1'] :is(.sheet-header, .hero) {
   text-shadow: var(--halo);
-}
-
-.has-sky:has(.sheet[data-snap-point='1']) .app-shell > :not(.sky) {
-  opacity: 0;
-}
-
-.has-sky:has(.sheet[data-snap-point='1']) .sheet-backdrop {
-  background: transparent;
 }
 
 @media (min-width: 1024px) {

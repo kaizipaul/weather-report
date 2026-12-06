@@ -90,6 +90,33 @@ const CityDrawer = ({ city = null, onClose }) => {
     };
   }, [growing]);
 
+  // Mirrors the sheet's --drawer-expand onto the page beneath it (see
+  // sky.css), each frame while it's open and for a moment after it closes
+  // (one loop at a time: a city opened meanwhile takes it over)
+  const mirror = useRef({ frame: 0, stopAt: Infinity, last: -1 });
+  useEffect(() => {
+    if (cityId === null) return undefined;
+    const m = mirror.current;
+    const write = (e) => {
+      if (e === m.last) return;
+      m.last = e;
+      document.querySelectorAll('.app-shell > :not(.sky), .sheet-backdrop')
+        .forEach((el) => el.style.setProperty('--sheet-expand', e));
+    };
+    const tick = (now) => {
+      const sheet = sheetRef.current;
+      const raw = sheet ? parseFloat(getComputedStyle(sheet).getPropertyValue('--drawer-expand')) : 0;
+      write(Math.round(Math.min(1, (raw || 0) * 1.1) * 1000) / 1000);
+      if (now < m.stopAt) m.frame = requestAnimationFrame(tick);
+      else write(0);
+    };
+    cancelAnimationFrame(m.frame);
+    m.stopAt = Infinity;
+    m.frame = requestAnimationFrame(tick);
+    return () => { m.stopAt = performance.now() + 800; };
+  }, [cityId]);
+  useEffect(() => () => cancelAnimationFrame(mirror.current.frame), []);
+
   const close = () => {
     const card = cardFor(cityId);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

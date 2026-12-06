@@ -724,7 +724,11 @@ export const LAND_SHADE = /* glsl */`
         float topH = 1.0 - smoothstep(hw - 0.05, hw + 0.03, fr);
         vec3 hedgeC = vrow * mix(0.72, 1.12, topH);
         vec3 nearV = mix(alb, hedgeC, onH);
-        vec3 farV = mix(alb, vrow * mix(0.72, 0.95, hw / max(cov, 0.01)), cov);
+        // (and where they merge, the rows still show as long streaks of
+        // stronger and weaker vines running their way)
+        vec2 rd = vec2(-ax.y, ax.x);
+        float streak = noise(vec2(dot(gp, rd) * 25.0, dot(gp, ax) * 160.0) + hb * 40.0);
+        vec3 farV = mix(alb, vrow * mix(0.72, 0.95, hw / max(cov, 0.01)) * (0.85 + 0.3 * streak), cov);
         alb = mix(alb, mix(farV, nearV, vis),
                   vine * (1.0 - uSnowCover));
       }
@@ -1633,6 +1637,96 @@ export const LAND_SHADE = /* glsl */`
       }
       // (shade: lit by the sky alone)
       alb *= 1.0 - 0.82 * shad * shLit * (1.0 - hcov);
+      alb = mix(alb, hcol, hcov);
+      shrub = max(shrub, hcov);
+    }
+    // the Mediterranean hills' trees, standing up out of the maquis:
+    // holm oaks, dark round domes, most of them; stone pines, their
+    // umbrellas held high on bare trunks, more of them toward the ridges;
+    // and the odd cypress. Thickest in the gullies and low down, thinning
+    // to the bare limestone above. Laid out on the face as the savanna's
+    // are, each upright, each with its shadow on the slope
+    if (face && uMed > 0.01 && tree < 0.5 && ri < 3) {
+      float kmPx = fp;
+      vec2 P = vec2(az, tanEl) * t;
+      vec2 cell = vec2(0.022, 0.01);
+      vec2 c0 = floor(P / cell);
+      float densM = (0.08 + 0.45 * smoothstep(0.4, 0.7, noise(gp * 4.0 + 7.7)) + 0.35 * gully)
+                  * uMed * (1.0 - rock) * mix(0.25, 1.0, smoothstep(0.0, 0.5, down));
+      vec2 fwH = normalize(uCamFwd.xz + 1e-5);
+      vec3 sdH = normalize(uSunDir);
+      vec2 shOff = -vec2(dot(sdH.xz, vec2(-fwH.y, fwH.x)), dot(sdH.xz, fwH) * 0.36) / max(sdH.y, 0.12);
+      shOff *= min(1.0, 2.5 / max(length(shOff), 1e-4));
+      float shLit = smoothstep(0.0, 0.15, dot(n, sdH)) * smoothstep(-0.02, 0.06, sdH.y);
+      float sunXH = sign(dot(normalize(sdH.xz + 1e-5), vec2(-fwH.y, fwH.x)) + 1e-4);
+      float shad = 0.0, hcov = 0.0;
+      vec3 hcol = vec3(0.0);
+      float aa = kmPx * 0.7;
+      for (int ky = -3; ky <= 1; ky++) {
+        for (int kx = -1; kx <= 1; kx++) {
+          vec2 id = c0 + vec2(float(kx), float(ky));
+          float hp = landHash(id.x * 4.13 + id.y * 21.7 + float(ri) * 5.3 + 0.6);
+          if (hp > densM) continue;
+          vec2 jit = vec2(landHash(id.x * 3.7 + id.y * 5.9 + 1.0), landHash(id.y * 2.1 - id.x * 6.3 + 2.0));
+          vec2 foot = (id + 0.2 + 0.6 * jit) * cell;
+          float sz = 0.75 + 0.5 * fract(hp * 13.0);
+          float kh = fract(hp * 37.0);
+          // (0 holm oak, 1 stone pine, 2 cypress)
+          float kind = kh < 0.22 + 0.25 * (1.0 - down) ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
+          float H = (kind == 1.0 ? 0.014 : kind == 2.0 ? 0.015 : 0.008) * sz;
+          float Rc = (kind == 1.0 ? 0.0055 : kind == 2.0 ? 0.0011 : 0.0042) * sz;
+          float dx = P.x - foot.x, dy = P.y - foot.y;
+          if (shLit > 0.0) {
+            vec2 a = vec2(dx, dy);
+            vec2 seg = shOff * H * (kind == 1.0 ? 0.85 : 0.65);
+            float s1 = smoothstep(1.0, 0.5, length((a - seg) / vec2(Rc * 1.05, Rc * 0.32))) * 0.85;
+            float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
+            float tw = (kind == 0.0 ? 0.0005 : 0.0004) * sz;
+            float s2 = smoothstep(tw + aa, max(tw - aa, 0.0), length(a - seg * tt)) * min(1.0, tw / aa + 0.2);
+            shad = max(shad, max(s1, s2));
+          }
+          if (dy < 0.0 || dy > H) continue;
+          float hh = dy / H;
+          float c = 0.0, inC = 0.0;
+          vec3 cA, cB;
+          float lum = noise(vec2(dx, dy) * 2500.0 + id * 3.3);
+          if (kind == 1.0) {
+            // (the umbrella: a broad flat dome on the top third, its rim
+            // ragged, a slightly leaning bare trunk under it)
+            float xr = dx / Rc;
+            float bot = 0.66 + 0.06 * xr * xr;
+            float top = 1.0 - 0.14 * xr * xr + (lum - 0.5) * 0.08;
+            inC = smoothstep(Rc + aa, Rc - aa, abs(dx) + (lum - 0.5) * 0.25 * Rc)
+                * smoothstep(bot - 0.04, bot + 0.04, hh) * smoothstep(top + 0.04, top - 0.04, hh);
+            float lean = (fract(hp * 61.0) - 0.5) * 0.25 * Rc;
+            float tw = 0.00045 * sz;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx - lean * hh)) * min(1.0, tw / aa + 0.4)
+                        * step(hh, bot + 0.02);
+            c = max(inC, trunk);
+            cA = vec3(0.028, 0.045, 0.024); cB = vec3(0.065, 0.088, 0.036);
+          } else if (kind == 2.0) {
+            float w = Rc * pow(max(1.0 - hh, 0.0), 0.75) * smoothstep(-0.05, 0.25, hh);
+            inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.35);
+            c = inC;
+            cA = vec3(0.018, 0.032, 0.02); cB = vec3(0.042, 0.06, 0.032);
+          } else {
+            // (the holm oak: a dense round crown, lumpy, near to the ground)
+            float d = length(vec2(dx / Rc, (hh - 0.55) / 0.45)) + (lum - 0.5) * 0.3;
+            inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d);
+            float tw = 0.0005 * sz;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.3) * step(hh, 0.3);
+            c = max(inC, trunk);
+            cA = vec3(0.03, 0.038, 0.025); cB = vec3(0.068, 0.078, 0.042);
+          }
+          if (c > hcov) {
+            hcov = c;
+            float side = smoothstep(-1.0, 1.0, dx / Rc * sunXH);
+            vec3 leaf = mix(cA, cB, clamp(hh * 0.6 + side * 0.4, 0.0, 1.0)) * (0.85 + 0.3 * lum);
+            hcol = mix(vec3(0.06, 0.05, 0.042), leaf, inC);
+          }
+        }
+      }
+      alb *= 1.0 - 0.8 * shad * shLit * (1.0 - hcov);
       alb = mix(alb, hcol, hcov);
       shrub = max(shrub, hcov);
     }

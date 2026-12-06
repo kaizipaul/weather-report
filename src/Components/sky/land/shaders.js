@@ -1449,23 +1449,38 @@ export const LAND_SHADE = /* glsl */`
                                * min(1.0, 1.6 * Rm * 0.001 / max(fp, 1e-6)));
             }
             if (Y < -aaM || Y > Hm * 1.1) continue;
-            // the crown: a lumpy ball, wider than tall, its top a few domes
-            float cy = Hm * 0.62, ry = Hm * 0.4;
-            float lumpO = noise(vec2(X * 0.9, Y * 0.9) + id * 3.7);
-            float dC = length(vec2(X / Rm, (Y - cy) / ry)) + (lumpO - 0.5) * 0.45;
-            float inC = smoothstep(1.0 + aaM / Rm, 1.0 - aaM / Rm, dC);
+            // the crown: not a ball, a cluster of four or five lobes, each a
+            // limb's own mass of leaves, spread wider than tall, with dark
+            // hollows and the light coming through between them
+            float cy = Hm * 0.6;
+            float dC = 9.0, lobeId = 0.0;
+            for (int L = 0; L < 5; L++) {
+              float fl = float(L);
+              float hl = fract(hp * (11.3 + fl * 7.7));
+              vec2 lc = vec2((fl - 2.0) * 0.42 * Rm + (hl - 0.5) * 0.5 * Rm,
+                             cy + (0.5 - abs(fl - 2.0) * 0.22) * Hm * 0.3 + (fract(hl * 5.1) - 0.5) * 0.3 * Hm);
+              vec2 lr = vec2(Rm * mix(0.42, 0.62, fract(hl * 3.7)), Hm * mix(0.2, 0.28, fract(hl * 9.3)));
+              float dl = length((vec2(X, Y) - lc) / lr);
+              if (dl < dC) { dC = dl; lobeId = fl; }
+            }
+            float lumpO = noise(vec2(X * 1.6, Y * 1.6) + id * 3.7);
+            dC += (lumpO - 0.5) * 0.35;
+            float aaL = aaM / (Rm * 0.5);
+            float inC = smoothstep(1.0 + aaL, 1.0 - aaL, dC);
             // (holes through it, the sky or the grove beyond; where a pixel
             // holds many, their share)
-            float holes = noise(vec2(X * 2.2, Y * 2.2) + id * 9.1);
-            inC *= mix(smoothstep(0.22, 0.34, holes), 0.85, smoothstep(0.15, 0.5, aaM));
-            // the trunk: short, twisted, often two stems
+            float holes = noise(vec2(X * 3.2, Y * 3.2) + id * 9.1);
+            inC *= mix(smoothstep(0.24, 0.36, holes + 0.15 * (dC - 0.6)), 0.85, smoothstep(0.12, 0.4, aaM));
+            float ry = Hm * 0.4;
+            // the trunk: thick, short, twisted and hollowed, often two or
+            // three stems parting to the lobes
             float lean = (fract(hp * 31.0) - 0.5) * 0.5;
-            float tx = X - lean * Y - 0.15 * sin(Y * 2.5 + hp * 10.0);
-            float tw = 0.22 * sz + 0.06 * Y;
-            float split = step(0.5, fract(hp * 23.0)) * smoothstep(0.6, 1.6, Y) * 0.35 * Y;
-            float dT = min(abs(tx - split), abs(tx + split));
+            float tx = X - lean * Y - 0.2 * sin(Y * 2.2 + hp * 10.0);
+            float tw = (0.3 + 0.1 * sin(Y * 3.0 + hp * 7.0)) * sz;
+            float split = step(0.35, fract(hp * 23.0)) * smoothstep(0.5, 1.8, Y) * 0.45 * Y;
+            float dT = min(abs(tx - split), abs(tx + split * 0.8));
             float inT = smoothstep(tw + aaM, max(tw - aaM, 0.0), dT) * min(1.0, tw / aaM + 0.25)
-                      * step(Y, cy);
+                      * step(Y, cy - Hm * 0.05);
             float c = max(inC, inT);
             if (c > cover) {
               cover = c;
@@ -1473,10 +1488,15 @@ export const LAND_SHADE = /* glsl */`
               // leaves; dark in the crown's heart and underneath)
               float topL = smoothstep(cy - ry * 0.6, cy + ry, Y);
               float side = smoothstep(-1.0, 1.0, X / Rm * sunX);
-              float sil = smoothstep(0.55, 0.8, noise(vec2(X * 4.0, Y * 4.0) + id * 2.2));
-              vec3 leafO = mix(vec3(0.045, 0.052, 0.036), vec3(0.1, 0.108, 0.078), topL * 0.6 + side * 0.4);
-              leafO = mix(leafO, vec3(0.13, 0.135, 0.11), sil * 0.35 * (1.0 - smoothstep(0.15, 0.5, aaM)));
-              leafO *= 0.85 + 0.3 * lumpO;
+              float sil = smoothstep(0.55, 0.8, noise(vec2(X * 5.0, Y * 5.0) + id * 2.2));
+              // (each lobe lit on its top and sun side, dark in its heart
+              // and where it meets its neighbours)
+              float rim = smoothstep(0.35, 0.95, dC);
+              float lobeL = clamp(topL * 0.5 + side * 0.35 + (1.0 - rim) * 0.15, 0.0, 1.0);
+              vec3 leafO = mix(vec3(0.032, 0.04, 0.026), vec3(0.1, 0.11, 0.072), lobeL);
+              leafO *= mix(1.0, 0.75, smoothstep(0.8, 1.0, dC) * (1.0 - topL));
+              leafO = mix(leafO, vec3(0.135, 0.145, 0.115), sil * 0.4 * lobeL * (1.0 - smoothstep(0.15, 0.5, aaM)));
+              leafO *= 0.85 + 0.3 * lumpO + 0.06 * (fract(lobeId * 0.37 + hp) - 0.5);
               vec3 bark = mix(vec3(0.07, 0.062, 0.052), vec3(0.11, 0.1, 0.085), smoothstep(-1.0, 1.0, tx / tw * sunX));
               tcol = mix(bark, leafO, inC);
             }

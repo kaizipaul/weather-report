@@ -528,7 +528,7 @@ export const LAND_SHADE = /* glsl */`
       // the green heights farmed, as in the Kenyan highlands and Iringa,
       // Mbeya and Morogoro: a patchwork over the plateau tops and the
       // further heights, the steep lower slopes left to the bush
-      hiland = smoothstep(0.42, 0.75, plat) * smoothstep(0.35, 0.6, noise(gp * 0.8 + 12.0) + 0.25) * uSavanna;
+      hiland = smoothstep(0.3, 0.6, plat) * smoothstep(0.35, 0.6, noise(gp * 0.8 + 12.0) + 0.25) * uSavanna;
       // (woodlots of pine and eucalyptus scattered over the heights,
       // strung out along the ridges, not laid in a grid)
       woodlot = smoothstep(0.64, 0.72, noise(gp * vec2(7.0, 3.5) + 21.0) + 0.12 * (1.0 - down)
@@ -569,7 +569,7 @@ export const LAND_SHADE = /* glsl */`
       // grazing)
       if (hiland > plotsLow) {
         vec3 maize = mix(vec3(0.2, 0.16, 0.075), vec3(0.1, 0.14, 0.045), uGreen);
-        vec3 hcrop = k < 0.22 ? vec3(0.055, 0.125, 0.03)                 // tea
+        vec3 hcrop = k < 0.22 ? vec3(0.06, 0.145, 0.032)                 // tea
                    : k < 0.5 ? maize
                    : k < 0.66 ? mix(vec3(0.21, 0.1, 0.055), vec3(0.15, 0.1, 0.05), uGreen)   // red earth
                    : mix(vec3(0.15, 0.14, 0.065), vec3(0.09, 0.13, 0.045), uGreen);         // grazing
@@ -972,7 +972,8 @@ export const LAND_SHADE = /* glsl */`
         // so it holds its own further off than a pattern painted on the
         // ground would; between the pixel's width and its depth)
         float fpB = face ? fp : fp * sinT;
-        float sharp = 1.0 - smoothstep(0.3, 1.0, fpB / cs);
+        // (on a slope, given up sooner: a bush a pixel across sparkles)
+        float sharp = 1.0 - (face ? smoothstep(0.12, 0.55, fpB / cs) : smoothstep(0.3, 1.0, fpB / cs));
         shrub = mix(place * (face ? 0.5 : 0.2), dome, sharp);
         shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
         // the kinds, by patch (a patch is one kind, as scrub grows)
@@ -1093,14 +1094,16 @@ export const LAND_SHADE = /* glsl */`
             vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
             vec2 S = shK * hKm * (isB ? 0.8 : 0.88);
             float e = length((a - S) / vec2(rKm, rKm * 0.9));
-            float aaE = fwidth(e) + 0.02;
+            // (softened by the pixel's footprint on the ground, deep as it
+            // is across; a shadow smaller than that fades to its share)
+            float aaE = 0.6 * fp / rKm + 0.03;
             float leafS = isB ? mix(0.3, 0.85, smoothstep(0.4, 0.8, uGreen))
                               : mix(0.62, 0.9, smoothstep(0.3, 0.8, uGreen));
-            float sc = (1.0 - smoothstep(1.0 - aaE, 1.0 + aaE, e)) * leafS;
+            float sc = (1.0 - smoothstep(1.0 - aaE, 1.0 + aaE, e)) * leafS * min(1.0, 1.6 * rKm / max(fp, 1e-6));
             float tt = clamp(dot(a, S * 0.75) / max(dot(S, S) * 0.5625, 1e-12), 0.0, 1.0);
             float twK = (isB ? 0.1 * bsS : 0.016 * sz) * cs;
             float dT = length(a - S * 0.75 * tt);
-            float aaT = fwidth(dT) + 1e-6;
+            float aaT = 0.5 * fpw + 0.25 * fp * abs(S.y) / max(length(S), 1e-6) + 1e-6;
             float st = (1.0 - smoothstep(twK - aaT, twK + aaT, dT)) * min(1.0, twK / aaT + 0.2);
             shadP = max(shadP, max(sc, st));
           }

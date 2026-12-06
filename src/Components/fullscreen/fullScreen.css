@@ -594,12 +594,16 @@
   backdrop-filter: blur(22px) saturate(1.5);
 }
 
-/* Glass the sky draws (sky/lenses.js): the bending, frost and rim light are
-   painted by the sky under this box, so the box itself only tints, with
-   no backdrop filter for the browser to run */
+/* Glass the sky draws (sky/lenses.js): the sky paints all of it under
+   this box, the tint and the edge included, so the box is clear. (Were
+   the browser to paint the tint, its corner and the sky's could land a
+   device pixel apart on a scaled screen, a sliver at every corner.) The
+   tint is handed over in column-rule-color, which never shows. */
 .fs[data-engine='sky'] .fs-lens {
-  background-color: var(--lg-glass);
+  column-rule-color: var(--lg-glass);
   color: var(--lg-foreground);
+  background: none;
+  box-shadow: none;
 }
 
 .fs[data-tint='theme'][data-scheme='light'] .fs-surface {

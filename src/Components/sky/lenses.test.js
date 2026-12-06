@@ -2,7 +2,7 @@ import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  addLens, lensEngine, readLenses, resetLenses, setLensEngine, subscribeLensEngine,
+  addLens, lensEngine, parseTint, readLenses, resetLenses, setLensEngine, subscribeLensEngine,
 } from './lenses';
 
 const box = (left, top, width, height) => {
@@ -26,11 +26,11 @@ afterEach(() => {
 describe('lenses', () => {
   it('reads each panel relative to the canvas, radius capped at half its size', () => {
     addLens(box(10, 20, 300, 60));
-    expect(readLenses({ ...frame, left: 5, top: 10 })).toEqual([
-      {
-        x: 5, y: 10, w: 300, h: 60, r: 30,
-      },
-    ]);
+    const [lens] = readLenses({ ...frame, left: 5, top: 10 });
+    expect(lens).toMatchObject({
+      x: 5, y: 10, w: 300, h: 60, r: 30,
+    });
+    expect(lens.tint).toHaveLength(4);
   });
 
   it('leaves out removed, detached and off-screen panels', () => {
@@ -51,5 +51,18 @@ describe('lenses', () => {
     expect(lensEngine()).toBe(true);
     setLensEngine(false);
     expect(seen).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('parseTint', () => {
+  it('reads rgb() and rgba() in either syntax, alpha 1 when missing', () => {
+    expect(parseTint('rgba(110, 110, 110, 0.28)')).toEqual([110 / 255, 110 / 255, 110 / 255, 0.28]);
+    expect(parseTint('rgb(255 255 255 / 0.45)')).toEqual([1, 1, 1, 0.45]);
+    expect(parseTint('rgb(0, 0, 0)')).toEqual([0, 0, 0, 1]);
+  });
+
+  it('falls back to clear grey glass for anything else', () => {
+    expect(parseTint('')).toHaveLength(4);
+    expect(parseTint('color(srgb 1 1 1)')[3]).toBe(0.28);
   });
 });

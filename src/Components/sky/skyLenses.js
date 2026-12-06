@@ -52,6 +52,7 @@ const LENS_FRAGMENT = /* glsl */`
   uniform vec4 uRect;
   uniform vec2 uRes;
   uniform float uRadius, uBevel, uBend, uZoom, uDisp, uFrost, uDpr;
+  uniform vec4 uTint;
 
   vec3 look(vec2 px) {
     vec2 uv = clamp(px / uRes, vec2(0.0), vec2(1.0));
@@ -97,6 +98,10 @@ const LENS_FRAGMENT = /* glsl */`
 
     // glass lifts the colour a little (as glisse's saturate(1.5) does)
     col = mix(vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))), col, 1.5);
+
+    // the glass's tint, over what shows through (as the panel's CSS
+    // background would lie over it)
+    col = mix(col, uTint.rgb, uTint.a);
 
     // a hairline of light round the rim, brighter where it faces the top left
     float line = smoothstep(1.4 * uDpr, 0.0, depth);
@@ -161,6 +166,7 @@ export default function createSkyLenses(renderer) {
       uDisp: { value: 0 },
       uFrost: { value: 0 },
       uDpr: { value: 1 },
+      uTint: { value: new Vector4(0.43, 0.43, 0.43, 0.28) },
     },
   });
   const lensScene = new Scene();
@@ -223,10 +229,11 @@ export default function createSkyLenses(renderer) {
         renderer.setRenderTarget(null);
       }
       list.forEach(({
-        x, y, w, h, r,
+        x, y, w, h, r, tint,
       }) => {
         u.uRect.value.set(x * dpr, (cssHeight - y - h) * dpr, w * dpr, h * dpr);
         u.uRadius.value = r * dpr;
+        u.uTint.value.set(...tint);
         u.uBevel.value = Math.max(1, depth * Math.min(w, h) * dpr);
         renderer.render(lensScene, camera);
       });

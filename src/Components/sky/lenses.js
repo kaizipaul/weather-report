@@ -66,13 +66,22 @@ export const subscribeLensEngine = (fn) => {
   return () => listeners.delete(fn);
 };
 
-const radiusOf = (el, w, h) => {
-  const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-  return Math.min(r, w / 2, h / 2);
+// The glass's tint, which the lens paints too (so the corner is one
+// shape, not the lens's and the browser's laid one over the other). The
+// panel names it in column-rule-color, which never shows but is always
+// computed to a plain rgb()/rgba(), light-dark() included.
+const CLEAR = [0.43, 0.43, 0.43, 0.28];
+export const parseTint = (text) => {
+  const m = /rgba?\(([^)]+)\)/.exec(text || '');
+  if (!m) return CLEAR;
+  const n = m[1].split(/[\s,/]+/).filter(Boolean).map(parseFloat);
+  if (n.length < 3 || n.some(Number.isNaN)) return CLEAR;
+  return [n[0] / 255, n[1] / 255, n[2] / 255, n.length > 3 ? n[3] : 1];
 };
 
 // Where each lens is, in CSS pixels from the top left of `frame` (the sky
-// canvas's box): [{ x, y, w, h, r }]. Hidden or off-screen panels are left
+// canvas's box), with its corner radius and tint as [r, g, b, a] 0-1:
+// [{ x, y, w, h, r, tint }]. Hidden or off-screen panels are left
 // out.
 export const readLenses = (frame) => {
   const out = [];
@@ -82,12 +91,15 @@ export const readLenses = (frame) => {
     if (b.width < 1 || b.height < 1) return;
     if (b.right < frame.left || b.left > frame.right) return;
     if (b.bottom < frame.top || b.top > frame.bottom) return;
+    const style = getComputedStyle(el);
+    const r = parseFloat(style.borderTopLeftRadius) || 0;
     out.push({
       x: b.left - frame.left,
       y: b.top - frame.top,
       w: b.width,
       h: b.height,
-      r: radiusOf(el, b.width, b.height),
+      r: Math.min(r, b.width / 2, b.height / 2),
+      tint: parseTint(style.columnRuleColor),
     });
   });
   return out;

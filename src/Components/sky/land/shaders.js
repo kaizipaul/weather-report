@@ -674,10 +674,13 @@ export const LAND_SHADE = /* glsl */`
     float grove = 0.0, vine = 0.0;
     if (!face && uMed > 0.01) {
       float zone = noise(gp * 1.1 + 50.0) * 0.8 + noise(gp * 4.0 + 13.0) * 0.2;
+      // (we stand at the edge of an olive grove: it fills the near ground
+      // ahead, a few hundred metres, before the farms beyond)
+      zone -= 0.35 * (1.0 - smoothstep(0.12, 0.35, length(gp)));
       grove = smoothstep(0.47, 0.43, zone) * uMed;
       vine = smoothstep(0.5, 0.53, zone) * smoothstep(0.64, 0.6, zone) * uMed;
       // (not right at our feet: we stand at a field's edge)
-      float near = smoothstep(0.03, 0.06, length(gp));
+      float near = smoothstep(0.035, 0.05, length(gp));
       grove *= near; vine *= near * smoothstep(0.08, 0.14, length(gp));
       vec3 soil = mix(vec3(0.26, 0.215, 0.145), vec3(0.25, 0.19, 0.12), smoothstep(0.4, 0.6, noise(gp * 2.0 + 3.0)));
       // (furrows from the plough, a little darker, fine)
@@ -1666,15 +1669,19 @@ export const LAND_SHADE = /* glsl */`
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = c0 + vec2(float(kx), float(ky));
           float hp = landHash(id.x * 4.13 + id.y * 21.7 + float(ri) * 5.3 + 0.6);
-          if (hp > densM) continue;
+          if (hp > densM + 0.35 * uMed * smoothstep(0.5, 0.7, noise(gp * 6.0 + 31.0)) * (1.0 - rock)) continue;
           vec2 jit = vec2(landHash(id.x * 3.7 + id.y * 5.9 + 1.0), landHash(id.y * 2.1 - id.x * 6.3 + 2.0));
           vec2 foot = (id + 0.2 + 0.6 * jit) * cell;
           float sz = 0.75 + 0.5 * fract(hp * 13.0);
           float kh = fract(hp * 37.0);
           // (0 holm oak, 1 stone pine, 2 cypress)
-          float kind = kh < 0.22 + 0.25 * (1.0 - down) ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
-          float H = (kind == 1.0 ? 0.014 : kind == 2.0 ? 0.015 : 0.008) * sz;
-          float Rc = (kind == 1.0 ? 0.0055 : kind == 2.0 ? 0.0011 : 0.0042) * sz;
+          // (the pines in stands, pinetas along the ridges and shoulders)
+          float pineta = smoothstep(0.45, 0.65, noise(gp * 6.0 + 31.0)) * (0.4 + 0.6 * (1.0 - down));
+          float kind = kh < 0.12 + 0.6 * pineta ? 1.0 : kh > 0.93 ? 2.0 : 0.0;
+          // (a stone pine 16-22 m tall, its umbrella 13-17 m across: the
+          // biggest thing on the hill)
+          float H = (kind == 1.0 ? 0.019 : kind == 2.0 ? 0.015 : 0.008) * (kind == 1.0 ? mix(0.85, 1.15, fract(hp * 13.0)) : sz);
+          float Rc = (kind == 1.0 ? 0.0075 * mix(0.88, 1.13, fract(hp * 19.0)) : kind == 2.0 ? 0.0011 : 0.0042 * sz);
           float dx = P.x - foot.x, dy = P.y - foot.y;
           if (shLit > 0.0) {
             vec2 a = vec2(dx, dy);
@@ -1694,8 +1701,11 @@ export const LAND_SHADE = /* glsl */`
             // (the umbrella: a broad flat dome on the top third, its rim
             // ragged, a slightly leaning bare trunk under it)
             float xr = dx / Rc;
-            float bot = 0.66 + 0.06 * xr * xr;
-            float top = 1.0 - 0.14 * xr * xr + (lum - 0.5) * 0.08;
+            // (thick: a third of its height, lumpy along its top in the
+            // clumps of its branch ends, flat beneath)
+            float lumpT = noise(vec2(xr * 3.0, 0.0) + id * 2.3);
+            float bot = 0.62 + 0.04 * xr * xr;
+            float top = 1.0 - 0.1 * xr * xr * xr * xr + (lumpT - 0.5) * 0.1;
             inC = smoothstep(Rc + aa, Rc - aa, abs(dx) + (lum - 0.5) * 0.25 * Rc)
                 * smoothstep(bot - 0.04, bot + 0.04, hh) * smoothstep(top + 0.04, top - 0.04, hh);
             float lean = (fract(hp * 61.0) - 0.5) * 0.25 * Rc;
@@ -1703,7 +1713,7 @@ export const LAND_SHADE = /* glsl */`
             float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx - lean * hh)) * min(1.0, tw / aa + 0.4)
                         * step(hh, bot + 0.02);
             c = max(inC, trunk);
-            cA = vec3(0.028, 0.045, 0.024); cB = vec3(0.065, 0.088, 0.036);
+            cA = vec3(0.026, 0.042, 0.022); cB = vec3(0.075, 0.1, 0.04);
           } else if (kind == 2.0) {
             float w = Rc * pow(max(1.0 - hh, 0.0), 0.75) * smoothstep(-0.05, 0.25, hh);
             inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.35);

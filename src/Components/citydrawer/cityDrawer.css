@@ -47,13 +47,16 @@
 
 .sheet-ghost {
   position: fixed;
-  inset: auto;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
   margin: 0;
   padding: 0;
   overflow: hidden;
   border: 0;
   background: var(--bg);
-  box-shadow: var(--pop-shadow);
   pointer-events: none;
 }
 

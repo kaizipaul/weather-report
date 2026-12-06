@@ -500,7 +500,9 @@ export const LAND_SHADE = /* glsl */`
     // year, a wet land's lusher)
     dry = clamp(dry + (0.5 - uWet) * 0.55, 0.0, 1.0);
     // (the savanna's low rises as golden as the plain round them)
-    if (face) dry = mix(dry, max(dry, 0.8 - 0.3 * gully), uSavanna * (1.0 - uHills));
+    // (in the dry season: in the rains they green with it)
+    if (face) dry = mix(dry, max(dry, 0.8 - 0.3 * gully),
+                        uSavanna * (1.0 - uHills) * (1.0 - smoothstep(0.3, 0.8, uGreen)));
     gold = mix(gold, vec3(0.31, 0.2, 0.07), (1.0 - max(uMed, uSavanna)) * 0.6);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
     vec3 alb = mix(olive, gold, dry);

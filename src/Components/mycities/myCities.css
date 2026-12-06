@@ -22,7 +22,57 @@
   gap: 0.4rem;
   margin-right: 0.375rem;
   font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.refresh-text {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+/* "Updated" folds away a few seconds after fresh readings land: its
+   column closes from its full width to nothing as it fades */
+.refresh-word {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 0.5s var(--ease-out),
+    opacity 0.3s ease;
+}
+
+.refresh-word > span {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.refresh-status[data-spelled] .refresh-word {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+/* a new age rolls up into place */
+.refresh-age {
+  display: inline-block;
+  animation: refresh-age-in 0.4s var(--ease-out);
+}
+
+@keyframes refresh-age-in {
+  from {
+    opacity: 0;
+    translate: 0 0.5em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-word {
+    transition: none;
+  }
+
+  .refresh-age {
+    animation: none;
+  }
 }
 
 /* Phones: Add and Refresh as one pill, split by a hairline */

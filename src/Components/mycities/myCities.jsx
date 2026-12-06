@@ -74,8 +74,8 @@ const MyCities = () => {
   const full = isDesktop && cities.length > 0 ? params.get('full') : null;
   const openFull = (mode, city = selected || cities[0], from = null) => {
     if (!city) return;
-    if (mode !== 'window') enterFullscreen();
-    setFullOrigin(from);
+    // the window fills the screen first; then the panel opens out
+    setFullOrigin(from, mode === 'window' ? undefined : enterFullscreen());
     setParams({ city: String(city.id), full: mode });
   };
   // Leaving: out of the browser's full screen first, then the view's glass

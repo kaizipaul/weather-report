@@ -27,25 +27,27 @@ const whole = () => {
 // The panel the view was opened from, for a moment only.
 let origin = null;
 
-export const setFullOrigin = (el) => {
-  origin = el ? { el, at: performance.now() } : null;
+// `ready` resolves once the window is ready for it (in full screen, say).
+export const setFullOrigin = (el, ready = Promise.resolve()) => {
+  origin = el ? { el, ready, at: performance.now() } : null;
 };
 
 export const takeFullOrigin = () => {
   const o = origin;
   origin = null;
   if (!o || !o.el.isConnected || performance.now() - o.at > 3000 || reduced()) return null;
-  return o.el;
+  return o;
 };
 
 // Opens a copy of the panel's glass out to the window, its contents fading
-// as it goes, from the frame after next (so the view mounting beneath has
-// painted). `landed` resolves once it fills the window; `done` then melts
-// it away over the view.
-export default function growToScreen(panel) {
+// as it goes: once `ready`, from the frame after next (so the view mounting
+// beneath has painted, and the panel is measured in the window as it now
+// is). `landed` resolves once it fills the window; `done` then melts it
+// away over the view.
+export default function growToScreen(panel, ready = Promise.resolve()) {
   let ghost = null;
   let gone = false;
-  const landed = twoFrames().then(() => {
+  const landed = ready.then(twoFrames).then(() => {
     if (gone || !panel.isConnected) return;
     const from = panel.getBoundingClientRect();
     const made = makeGhost(panel, from);

@@ -242,8 +242,9 @@ const useArrival = () => {
   useLayoutEffect(() => {
     alive.current = true;
     if (!grow.current) {
-      const panel = takeFullOrigin();
-      grow.current = panel ? growToScreen(panel) : { landed: Promise.resolve(), done: () => {} };
+      const from = takeFullOrigin();
+      grow.current = from ? growToScreen(from.el, from.ready)
+        : { landed: Promise.resolve(), done: () => {} };
     }
     grow.current.landed.then(() => { if (alive.current) setArrived(true); });
     return () => {

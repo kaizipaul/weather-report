@@ -1131,7 +1131,18 @@ export const LAND_SHADE = /* glsl */`
                   * mix(0.12, 1.0, smoothstep(0.05, 0.65, down));
       float hcov = 0.0;
       vec3 hcol = vec3(0.0);
-      for (int ky = -3; ky <= 0; ky++) {
+      // (their shadows on the slope: a crown's height carried away from
+      // the sun, across the view by the sun's side, up or down the slope
+      // by whether it is behind us or beyond the hills, foreshortened by a
+      // slope of some 20 degrees; none where the slope itself is in shade)
+      vec2 fwH = normalize(uCamFwd.xz + 1e-5);
+      vec3 sdH = normalize(uSunDir);
+      vec2 shOff = -vec2(dot(sdH.xz, vec2(-fwH.y, fwH.x)), dot(sdH.xz, fwH) * 0.36) / max(sdH.y, 0.12);
+      // (a low sun's longer than the cells searched: held to 2.5 heights)
+      shOff *= min(1.0, 2.5 / max(length(shOff), 1e-4));
+      float shLit = smoothstep(0.0, 0.15, dot(n, sdH)) * smoothstep(-0.02, 0.06, sdH.y);
+      float shad = 0.0;
+      for (int ky = -3; ky <= 1; ky++) {
         for (int kx = -1; kx <= 1; kx++) {
           vec2 id = c0 + vec2(float(kx), float(ky));
           float hp = landHash(id.x * 3.13 + id.y * 27.7 + float(ri) * 9.1);
@@ -1142,6 +1153,21 @@ export const LAND_SHADE = /* glsl */`
           float sz = 0.7 + 0.6 * fract(hp * 13.0);
           float dx = P.x - foot.x, dy = P.y - foot.y;
           float H = (bao ? 0.014 : 0.0075) * sz;         // km tall
+          if (shLit > 0.0) {
+            vec2 a = vec2(dx, dy);
+            vec2 seg = shOff * H * (bao ? 0.75 : 0.85);
+            // (the crown's: a flattened oval on the slope, a thin canopy
+            // letting some light through)
+            float Rs = (bao ? 0.008 : 0.0062) * sz;
+            float s1 = smoothstep(1.0, 0.75, length((a - seg) / vec2(Rs, Rs * 0.45)))
+                     * (bao ? mix(0.45, 0.85, aLeafH) : mix(0.7, 0.92, aLeafH));
+            // (and the trunk's, from its foot to the crown's)
+            float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
+            float tw = (bao ? 0.0024 : 0.0004) * sz;
+            float s2 = smoothstep(tw + kmPx * 0.7, max(tw - kmPx * 0.7, 0.0), length(a - seg * tt))
+                     * min(1.0, tw / (kmPx * 0.7) + 0.2);
+            shad = max(shad, max(s1, s2));
+          }
           if (dy < 0.0 || dy > H) continue;
           float hh = dy / H;
           float aa = kmPx * 0.7;
@@ -1175,6 +1201,8 @@ export const LAND_SHADE = /* glsl */`
           if (c > hcov) { hcov = c; hcol = tc; }
         }
       }
+      // (shade: lit by the sky alone)
+      alb *= 1.0 - 0.6 * shad * shLit * (1.0 - hcov);
       alb = mix(alb, hcol, hcov);
       shrub = max(shrub, hcov);
     }

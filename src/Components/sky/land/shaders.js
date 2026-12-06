@@ -598,18 +598,29 @@ export const LAND_SHADE = /* glsl */`
     // pixel spans several, only the slope's own tone
     if (face && hiland > 0.01) {
       vec2 nh = normalize(n.xz + 1e-5);              // (downhill, outward)
+      // (farm by farm, on the shambas' own grid: each terraced or not as
+      // its owner chose, with its own step and its own start)
+      vec2 tq = gp * 7.5 + vec2(noise(gp * 2.19), noise(gp * 2.19 + 5.0)) * 1.2;
+      vec2 tc = floor(tq);
+      float f1 = landHash(tc.x * 7.31 + tc.y * 113.7 + uLandSeed + 41.0);
+      float f2 = fract(f1 * 37.3), f3 = fract(f1 * 91.7), f4 = fract(f1 * 13.1);
+      // (a soft edge where one farm meets the next, a pixel or so)
+      vec2 tf = fract(tq);
+      float inFarm = smoothstep(0.0, 0.04, min(min(tf.x, 1.0 - tf.x), min(tf.y, 1.0 - tf.y)));
       float terr = hiland * (1.0 - woodlot) * smoothstep(0.06, 0.2, 1.0 - n.y)
-                 * smoothstep(0.35, 0.55, noise(gp * 3.0 + 77.0) + 0.2) * (1.0 - uSnowCover);
-      float riseKm = 0.005;
+                 * step(f1, 0.62) * mix(0.6, 1.0, inFarm) * (1.0 - uSnowCover);
+      float riseKm = mix(0.0032, 0.0075, f2);
       float pxH = pix * t / riseKm;                  // a pixel, in terraces
       float vis = terr * (1.0 - smoothstep(0.3, 0.85, pxH));
       if (vis > 0.001) {
         // (along the contour, wavering gently as the ground does)
-        float u = (bareTan - tanEl) * Ly.x / riseKm + (noise(gp * 5.0 + 3.3) - 0.5) * 1.6;
+        float u = (bareTan - tanEl) * Ly.x / riseKm + f3 * 7.0
+                + (noise(gp * mix(3.0, 8.0, f4) + 3.3 + f1 * 20.0) - 0.5) * mix(0.8, 2.4, f4);
         float f = fract(u);
         float aaF = clamp(pxH * 0.6, 0.02, 0.5);
-        // (going down a step: the bench, then the riser at its lip)
-        float rf = 0.38;
+        // (going down a step: the bench, then the riser at its lip; a
+        // steep farm's risers taller against narrower benches)
+        float rf = mix(0.3, 0.48, f3);
         float riser = smoothstep(1.0 - rf - aaF, 1.0 - rf + aaF, f) * (1.0 - smoothstep(1.0 - aaF, 1.0, f));
         // (the riser's own shadow on the bench beneath it: none with the
         // sun on the slope's face)

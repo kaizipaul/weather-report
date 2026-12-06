@@ -973,8 +973,10 @@ export const LAND_SHADE = /* glsl */`
         // ground would; between the pixel's width and its depth)
         float fpB = face ? fp : fp * sinT;
         // (on a slope, given up sooner: a bush a pixel across sparkles)
-        float sharp = 1.0 - (face ? smoothstep(0.12, 0.55, fpB / cs) : smoothstep(0.3, 1.0, fpB / cs));
-        shrub = mix(place * (face ? 0.5 : 0.2), dome, sharp);
+        float sharp = 1.0 - (face ? smoothstep(0.2, 0.8, fpB / cs) : smoothstep(0.3, 1.0, fpB / cs));
+        // (far off, a thicket's share of the slope: dark and clumped, as
+        // its patches run, not a smooth wash)
+        shrub = mix(place * (face ? mix(0.5, 0.8, uSavanna) : 0.2), dome, sharp);
         shrubDome = mix(0.5, smoothstep(1.0, 0.3, d), sharp);
         // the kinds, by patch (a patch is one kind, as scrub grows)
         float kn = noise(gp * 1.7 + 17.0);
@@ -1171,7 +1173,7 @@ export const LAND_SHADE = /* glsl */`
               float folds = 1.0 + 0.12 * sin(ux * 9.0 + hp * 20.0) * smoothstep(0.3, 0.1, pxx / tw0);
               // (a warm grey, coppery where the sun is on it)
               float lit = smoothstep(-1.0, 1.0, ux * sign(sunX + 1e-4));
-              vec3 bark = mix(vec3(0.13, 0.112, 0.092), vec3(0.165, 0.13, 0.095), lit)
+              vec3 bark = mix(vec3(0.14, 0.108, 0.08), vec3(0.18, 0.135, 0.09), lit)
                         * (0.42 + 0.3 * rnd + 0.45 * lit) * folds;
               bark = mix(bark, vec3(0.115, 0.095, 0.075), br * (1.0 - inT));
               // (the leaves dark below, lit on top)
@@ -1314,9 +1316,9 @@ export const LAND_SHADE = /* glsl */`
             float trunk = smoothstep(tw + aa, tw - aa, abs(dx)) * step(hh, 0.62);
             float cw = 0.008 * sz * smoothstep(0.45, 0.85, hh) * (1.0 - 0.3 * smoothstep(0.85, 1.0, hh));
             float limbs = smoothstep(cw + aa, cw - aa, abs(dx)) * step(0.5, hh)
-                        * mix(0.45, 0.9, aLeafH) * (0.7 + 0.6 * noise(vec2(dx, dy) * 3000.0 + id));
+                        * mix(0.25, 0.9, aLeafH) * (0.7 + 0.6 * noise(vec2(dx, dy) * 3000.0 + id));
             c = max(trunk, min(limbs, 1.0));
-            tc = mix(vec3(0.12, 0.11, 0.09), vec3(0.055, 0.075, 0.032), aLeafH * (1.0 - trunk) * step(0.5, hh));
+            tc = mix(vec3(0.11, 0.092, 0.072), vec3(0.055, 0.075, 0.032), aLeafH * (1.0 - trunk) * step(0.5, hh));
           } else {
             // (a flat crown on a thin trunk; the trunk a share of a pixel
             // far off)
@@ -1327,7 +1329,8 @@ export const LAND_SHADE = /* glsl */`
             float crown = smoothstep(R + aa, R - aa, abs(dx)) * smoothstep(bot - 0.05, bot + 0.05, hh)
                         * smoothstep(top + 0.05, top - 0.05, hh) * mix(0.75, 1.0, aLeafH);
             float tw = 0.0004 * sz;
-            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.15) * step(hh, bot);
+            // (never quite lost: a crown on nothing reads as a floating disc)
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.4) * step(hh, bot);
             c = max(crown, trunk);
             tc = mix(vec3(0.04, 0.035, 0.028),
                      mix(vec3(0.05, 0.05, 0.03), vec3(0.04, 0.065, 0.022), aLeafH), crown);

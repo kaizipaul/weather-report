@@ -60,6 +60,15 @@
 
   /* a soft shade at the bottom and top, so white type holds on bright skies */
   background: linear-gradient(180deg, rgb(0 0 0 / 22%), transparent 28% 60%, rgb(0 0 0 / 28%));
+}
+
+/* Opened from the panel, the view waits beneath the panel's glass as it
+   opens out to the window (fullOrigin.js), then arrives as it melts away */
+.fs:not([data-arrived]) {
+  visibility: hidden;
+}
+
+.fs[data-arrived] {
   animation: fs-in 0.5s var(--ease-out);
 }
 
@@ -687,3 +696,31 @@
 .fs[data-tint='theme'][data-scheme='dark'] .fs-surface {
   color-scheme: dark;
 }
+
+/* ---------- Arriving ----------
+   As in the details: the temperature rolls up from its dashes, the words
+   fade in, then the panels surface one by one, as from under water
+   (detailspage.css). The glass fades on its own, never as part of a
+   fading box, which would turn it clear. */
+.fs-temp .odometer {
+  margin-block: -0.125em;
+}
+
+.fs-temp .odometer-dash::before {
+  height: max(3px, 0.03em);
+}
+
+.fs[data-arrived] :is(.fs-place, .fs-controls > *, .fs-conditions, .fs-hilo) {
+  animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
+}
+
+.fs[data-arrived] :is(.fs-next, .fs-tile, .fs-band, .fs-list, .fs-footer > *) {
+  --surface-delay: calc(0.7s + var(--n, 0) * 90ms);
+
+  animation: surface 0.9s var(--surface-delay) var(--ease-out) backwards;
+}
+
+.fs[data-arrived] .fs-tile:nth-child(2) { --n: 1; }
+.fs[data-arrived] .fs-tile:nth-child(3) { --n: 2; }
+.fs[data-arrived] .fs-tile:nth-child(4) { --n: 3; }
+.fs[data-arrived] :is(.fs-band, .fs-footer > *) { --n: 4; }

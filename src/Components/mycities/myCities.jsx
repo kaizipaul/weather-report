@@ -11,7 +11,8 @@ import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
 import { LocationsMenu, LocationsPill } from './locationControls';
 import FullScreen from '../fullscreen/lazyFullScreen';
-import { enterFullscreen } from '../../lib/fullscreen';
+import { enterFullscreen, isBrowserFullscreen } from '../../lib/fullscreen';
+import { setFullOrigin } from '../fullscreen/fullOrigin';
 import EmptyCities from './emptyCities';
 import CityDrawer from '../citydrawer/lazyCityDrawer';
 import CityPanel from '../citydrawer/cityPanel';
@@ -67,11 +68,14 @@ const MyCities = () => {
   const close = () => setParams({}, { replace: true });
 
   // Full screen (desktop): ?full=1 shows the open city in the style chosen
-  // in Settings; ?full=show is the slideshow, which moves ?city along.
+  // in Settings; ?full=window the same within the window (Expand), without
+  // the browser's full screen; ?full=show is the slideshow, which moves
+  // ?city along. `from` is the panel it grows out of, if any.
   const full = isDesktop && cities.length > 0 ? params.get('full') : null;
-  const openFull = (mode, city = selected || cities[0]) => {
+  const openFull = (mode, city = selected || cities[0], from = null) => {
     if (!city) return;
-    enterFullscreen();
+    if (mode !== 'window') enterFullscreen();
+    setFullOrigin(from);
     setParams({ city: String(city.id), full: mode });
   };
   const exitFull = () => setParams(
@@ -79,17 +83,22 @@ const MyCities = () => {
     { replace: true },
   );
 
-  // F opens the city full screen, Shift+F the slideshow (not while typing)
+  // F opens the city full screen, Shift+F the slideshow, E expands it to
+  // the window (not while typing)
   const shortcut = useRef(openFull);
   shortcut.current = openFull;
   useEffect(() => {
     if (!isDesktop) return undefined;
     const key = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.code !== 'KeyF') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !['KeyF', 'KeyE'].includes(e.code)) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       if (new URLSearchParams(window.location.search).get('full')) return;
+      if (e.code === 'KeyE' && (e.shiftKey || isBrowserFullscreen())) return;
       e.preventDefault();
-      shortcut.current(e.shiftKey ? 'show' : '1');
+      const panel = document.querySelector('.split-detail .city-panel');
+      if (e.code === 'KeyE') shortcut.current('window', undefined, panel);
+      else if (e.shiftKey) shortcut.current('show');
+      else shortcut.current('1', undefined, panel);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -138,7 +147,8 @@ const MyCities = () => {
               <CityPanel
                 key={selected.id}
                 city={selected}
-                onFullScreen={() => openFull('1', selected)}
+                onFullScreen={(panel) => openFull('1', selected, panel)}
+                onExpand={(panel) => openFull('window', selected, panel)}
               />
             </div>
           )}
@@ -149,6 +159,7 @@ const MyCities = () => {
       {full && selected && (
         <FullScreen
           slideshow={full === 'show'}
+          windowed={full === 'window'}
           city={selected}
           cities={cities}
           onPick={(city) => setParams({ city: String(city.id), full }, { replace: true })}

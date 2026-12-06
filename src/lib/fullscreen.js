@@ -12,3 +12,22 @@ export const exitFullscreen = () => {
   if (!document.fullscreenElement || !document.exitFullscreen) return;
   document.exitFullscreen().catch(() => {});
 };
+
+// Whether the browser fills the screen: by the page's request, or the
+// browser's own (F11, the green button), which only display-mode tells.
+const FULL_QUERY = '(display-mode: fullscreen)';
+
+export const isBrowserFullscreen = () => Boolean(document.fullscreenElement)
+  || Boolean(window.matchMedia?.(FULL_QUERY).matches);
+
+export const subscribeFullscreen = (fn) => {
+  const query = window.matchMedia?.(FULL_QUERY);
+  document.addEventListener('fullscreenchange', fn);
+  query?.addEventListener?.('change', fn);
+  window.addEventListener('resize', fn);
+  return () => {
+    document.removeEventListener('fullscreenchange', fn);
+    query?.removeEventListener?.('change', fn);
+    window.removeEventListener('resize', fn);
+  };
+};

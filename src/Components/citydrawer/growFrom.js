@@ -16,18 +16,18 @@ export const takeSheetOrigin = () => {
 export const cardFor = (id) => (id === null ? null
   : document.querySelector(`.city-card[data-key="${CSS.escape(String(id))}"]`));
 
-const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
+export const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 // the way back starts gently, as it turns round from the swipe that let go
 const BACK_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)';
 export const GROW_MS = 480;
 const BACK_MS = 520;
 
-const inset = (box, vw, vh, r) => `inset(${box.top}px ${vw - box.right}px ${vh - box.bottom}px ${box.left}px round ${r})`;
+export const inset = (box, vw, vh, r) => `inset(${box.top}px ${vw - box.right}px ${vh - box.bottom}px ${box.left}px round ${r})`;
 
 // A copy of the sheet's glass over the whole screen, in the top layer over
 // the drawer, with a copy of `card` where the card is. Its clip-path draws
 // the moving shape, so it can reach anywhere on screen.
-const makeGhost = (card, to) => {
+export const makeGhost = (card, to) => {
   const ghost = document.createElement('div');
   if (typeof ghost.showPopover !== 'function') return null;
   ghost.className = 'sheet-ghost';
@@ -43,6 +43,9 @@ const makeGhost = (card, to) => {
   ghost.append(copy);
   document.body.append(ghost);
   ghost.showPopover();
+  // a copy is a still: its own arrival (rolling digits, surfacing cards)
+  // would replay from the start
+  copy.getAnimations({ subtree: true }).forEach((a) => a.finish());
   return { ghost, copy };
 };
 

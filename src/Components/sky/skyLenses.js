@@ -53,6 +53,7 @@ const LENS_FRAGMENT = /* glsl */`
   uniform vec2 uRes;
   uniform float uRadius, uBevel, uBend, uZoom, uDisp, uFrost, uDpr;
   uniform vec4 uTint;
+  uniform float uAlpha;
 
   vec3 look(vec2 px) {
     vec2 uv = clamp(px / uRes, vec2(0.0), vec2(1.0));
@@ -112,7 +113,7 @@ const LENS_FRAGMENT = /* glsl */`
 
     // antialiased edge
     float cover = clamp(0.5 - sd, 0.0, 1.0);
-    gl_FragColor = vec4(col, cover);
+    gl_FragColor = vec4(col, cover * uAlpha);
   }
 `;
 
@@ -167,6 +168,7 @@ export default function createSkyLenses(renderer) {
       uFrost: { value: 0 },
       uDpr: { value: 1 },
       uTint: { value: new Vector4(0.43, 0.43, 0.43, 0.28) },
+      uAlpha: { value: 1 },
     },
   });
   const lensScene = new Scene();
@@ -229,11 +231,12 @@ export default function createSkyLenses(renderer) {
         renderer.setRenderTarget(null);
       }
       list.forEach(({
-        x, y, w, h, r, tint,
+        x, y, w, h, r, tint, alpha = 1,
       }) => {
         u.uRect.value.set(x * dpr, (cssHeight - y - h) * dpr, w * dpr, h * dpr);
         u.uRadius.value = r * dpr;
         u.uTint.value.set(...tint);
+        u.uAlpha.value = alpha;
         u.uBevel.value = Math.max(1, depth * Math.min(w, h) * dpr);
         renderer.render(lensScene, camera);
       });

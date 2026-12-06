@@ -31,6 +31,17 @@ describe('lenses', () => {
       x: 5, y: 10, w: 300, h: 60, r: 30,
     });
     expect(lens.tint).toHaveLength(4);
+    expect(lens.alpha).toBe(1);
+  });
+
+  it('fades with its panel, and leaves out a transparent one', () => {
+    const half = box(0, 0, 100, 100);
+    half.style.opacity = '0.5';
+    addLens(half);
+    const none = box(0, 0, 100, 100);
+    none.style.opacity = '0';
+    addLens(none);
+    expect(readLenses(frame).map((l) => l.alpha)).toEqual([0.5]);
   });
 
   it('leaves out removed, detached and off-screen panels', () => {

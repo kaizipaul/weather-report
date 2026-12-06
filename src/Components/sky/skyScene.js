@@ -621,7 +621,9 @@ const boltGeometry = () => {
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
- * page's top half, so text over it can pick a readable colour.
+ * page's top half, so text over it can pick a readable colour, and its
+ * edges: { top, bottom } as [r, g, b] 0-255, the sky's colour along the
+ * screen's top and bottom rows, for what the browser paints beyond it.
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
@@ -967,7 +969,22 @@ export default function createSky(canvas, {
         n += 1;
       }
     });
-    onTone(sum / Math.max(1, n));
+    // the colour along the top and bottom rows (the target's rows run
+    // from the bottom), averaged as displayed
+    const edge = (y) => {
+      renderer.readRenderTargetPixels(shown, 0, y, w, 1, toneRows);
+      const c = [0, 0, 0];
+      let k = 0;
+      for (let x = 0; x < w; x += 4) {
+        const i = x * 4;
+        c[0] += toneRows[i];
+        c[1] += toneRows[i + 1];
+        c[2] += toneRows[i + 2];
+        k += 1;
+      }
+      return c.map((v) => Math.round(v / Math.max(1, k)));
+    };
+    onTone(sum / Math.max(1, n), { top: edge(shown.height - 1), bottom: edge(0) });
   };
 
   // the atmosphere's tables follow the sun, moon and haze (and skip the

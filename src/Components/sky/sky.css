@@ -21,6 +21,39 @@
   opacity: 1;
 }
 
+/* What the browser paints beyond the page (the bands under a phone's bars,
+   the gap past either end when it bounces) takes the sky's edge colours,
+   which skyEdges.js keeps up to date, gliding between readings. */
+html.has-sky {
+  background-color: var(--sky-edge-top, var(--bg));
+  transition: background-color 1.5s linear;
+}
+
+.sky-edge {
+  position: fixed;
+  left: 0;
+  z-index: -1;
+  display: none;
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+  transition: background-color 1.5s linear;
+}
+
+.has-sky .sky-edge {
+  display: block;
+}
+
+.sky-edge.is-top {
+  top: 0;
+  background-color: var(--sky-edge-top, transparent);
+}
+
+.sky-edge.is-bottom {
+  bottom: 0;
+  background-color: var(--sky-edge-bottom, transparent);
+}
+
 /* ---------- Frosted glass ----------
    While the sky runs, the surface tokens turn translucent, so every
    surface lets it through, and the big top-level surfaces frost what is

@@ -5,6 +5,7 @@ import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
 import { sunPosition } from './celestial/sunPosition';
 import { applyTone } from './textTone';
+import { applyEdges, clearEdges } from './skyEdges';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import { useSkyLab, withLab, lookOverrides } from './weatherState';
@@ -104,7 +105,10 @@ const Sky = () => {
           tier,
           gradeMode: debug.grade,
           flash: debug.flash,
-          onTone: (lum) => applyTone(lum),
+          onTone: (lum, edges) => {
+            applyTone(lum);
+            if (edges) applyEdges(edges);
+          },
         });
       } catch {
         return; // no WebGL after all
@@ -146,6 +150,7 @@ const Sky = () => {
         canvas.removeEventListener('webglcontextrestored', restored);
         document.documentElement.classList.remove('has-sky');
         delete document.documentElement.dataset.skyTone;
+        clearEdges();
         sky.dispose();
         skyRef.current = null;
       };
@@ -241,12 +246,17 @@ const Sky = () => {
   }, [ready, south, clock, labMoon]);
 
   return (
-    <canvas
-      key={generation}
-      ref={canvasRef}
-      className={`sky${ready ? ' is-ready' : ''}`}
-      aria-hidden="true"
-    />
+    <>
+      <canvas
+        key={generation}
+        ref={canvasRef}
+        className={`sky${ready ? ' is-ready' : ''}`}
+        aria-hidden="true"
+      />
+      {/* hairlines in the sky's edge colours, for Safari to tint its bars */}
+      <div className="sky-edge is-top" aria-hidden="true" />
+      <div className="sky-edge is-bottom" aria-hidden="true" />
+    </>
   );
 };
 

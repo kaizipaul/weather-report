@@ -1,4 +1,6 @@
-import React, { Suspense, useCallback, useEffect } from 'react';
+import React, {
+  Suspense, useCallback, useEffect, useRef,
+} from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { Route, Routes, useParams } from 'react-router-dom';
 import NavBar from './Components/navbar/navBar';
@@ -10,6 +12,7 @@ import {
 import WeatherDetails from './Components/detailspage/lazyDetails';
 import Sky from './Components/sky/sky';
 import SkyLab from './Components/sky/lab/skyLab';
+import usePageTransition from './hooks/usePageTransition';
 import useAutoRefresh, { REFRESH_MS } from './hooks/useAutoRefresh';
 import { getCityWeather } from './Redux/cities/cities';
 import { getWeatherDetails } from './Redux/weatherdetails/detailsPage';
@@ -22,6 +25,8 @@ function DetailsRoute() {
 function App() {
   const dispatch = useDispatch();
   const store = useStore();
+  const pageRef = useRef(null);
+  const shown = usePageTransition(pageRef);
 
   // every few minutes, refresh every saved city and the open details
   const refreshAll = useCallback(() => {
@@ -52,10 +57,10 @@ function App() {
       <Sidebar />
       <div className="app-body">
         <NavBar />
-        <main className="app-main">
+        <main className="app-main" ref={pageRef}>
           {/* the pages are usually preloaded by the time they're opened */}
           <Suspense fallback={null}>
-            <Routes>
+            <Routes location={shown}>
               <Route path="/" element={<MyCities />} />
               <Route path="/details/:id" element={<DetailsRoute />} />
               <Route path="/search" element={<Search />} />

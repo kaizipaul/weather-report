@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import CityCard from './cityCard';
 import { SortableList } from './sortable';
 import useFlip from '../../hooks/useFlip';
+import { useSurfacing } from './cardMotion';
 import { reorderCities } from '../../Redux/cities/cities';
 import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
@@ -22,6 +23,7 @@ const Cards = ({
   order, cities, listRef, selectedId, onOpen,
 }) => {
   useFlip(listRef, order.join(','));
+  useSurfacing(order.join(','));
   const byId = new Map(cities.map((c) => [String(c.id), c]));
   // one temperature scale for every card, so the range bars line up
   const weather = useSelector((state) => state.cities.weather);

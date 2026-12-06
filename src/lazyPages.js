@@ -11,6 +11,12 @@ const loaders = {
   details: loadDetails,
 };
 
+// The code for the page at `path`, so a transition can wait for it.
+export const loadPage = (path) => {
+  const name = path.split('/')[1];
+  return (loaders[name] ? loaders[name]() : Promise.resolve()).catch(() => {});
+};
+
 export const Search = lazy(loaders.search);
 export const About = lazy(loaders.about);
 export const Settings = lazy(loaders.settings);

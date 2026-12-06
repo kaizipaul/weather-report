@@ -14,6 +14,7 @@ import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 import tempGradient from '../../lib/tempScale';
 import { setSheetOrigin } from '../citydrawer/growFrom';
+import { sinkCard } from './cardMotion';
 
 // Today's low-high as a bar on a scale shared by all the cards, with a dot
 // at the current temperature.
@@ -117,7 +118,7 @@ const CityCard = ({
       <Menu
         onAction={(value) => {
           if (value === 'open') onOpen(city);
-          if (value === 'remove') dispatch(removeCity(city.id));
+          if (value === 'remove') sinkCard(city.id).then(() => dispatch(removeCity(city.id)));
         }}
       >
         <MenuTrigger className="icon-button city-card-menu" aria-label={`More options for ${city.name}`}>

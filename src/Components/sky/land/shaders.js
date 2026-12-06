@@ -531,7 +531,7 @@ export const LAND_SHADE = /* glsl */`
       hiland = smoothstep(0.3, 0.6, plat) * smoothstep(0.35, 0.6, noise(gp * 0.8 + 12.0) + 0.25) * uSavanna;
       // (woodlots of pine and eucalyptus scattered over the heights,
       // strung out along the ridges, not laid in a grid)
-      woodlot = smoothstep(0.64, 0.72, noise(gp * vec2(7.0, 3.5) + 21.0) + 0.12 * (1.0 - down)
+      woodlot = smoothstep(0.7, 0.76, noise(gp * vec2(18.0, 9.0) + 21.0) + 0.1 * (1.0 - down)
                                        + 0.08 * noise(gp * 30.0 + 3.0))
               * smoothstep(0.3, 0.6, plat) * uSavanna;
     }
@@ -546,7 +546,10 @@ export const LAND_SHADE = /* glsl */`
     float plotsLow = plots;
     plots = max(plots, hiland * 0.95);
     if (plots > 0.0) {
-      vec2 pq = gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2;
+      // (the highland shambas small, a few hundred metres at most: a
+      // finer grid than the lowland's fields)
+      float pS = hiland > plotsLow ? 7.5 : 2.4;
+      vec2 pq = gp * pS + vec2(noise(gp * 0.7 * pS / 2.4), noise(gp * 0.7 * pS / 2.4 + 5.0)) * 1.2;
       vec2 cell = floor(pq);
       vec2 fc = fract(pq);
       float k = landHash(cell.x * 7.31 + cell.y * 113.7 + uLandSeed);
@@ -561,7 +564,7 @@ export const LAND_SHADE = /* glsl */`
       // (a darker margin where plots meet)
       float edge = smoothstep(0.0, 0.06, min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y)));
       crop *= mix(0.75, 1.0, edge);
-      float sharp = 1.0 - smoothstep(0.2, 0.7, fp * 2.4);
+      float sharp = 1.0 - smoothstep(0.2, 0.7, fp * pS);
       vec3 avg = mix(vec3(0.17, 0.155, 0.075), vec3(0.24, 0.185, 0.09), (1.0 - uGreen) * 0.75);
       // (the highlands' own: tea estates a bright even green all year;
       // maize shambas green in the rains, dry stalks after; red earth

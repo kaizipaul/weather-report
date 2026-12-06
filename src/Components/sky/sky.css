@@ -54,6 +54,43 @@ html.has-sky {
   background-color: var(--sky-edge-bottom, transparent);
 }
 
+/* An open sheet and its backdrop sit in the top layer, over those
+   hairlines, so they carry their own: the backdrop's at the screen's
+   edges, the sheet's at its top once it reaches the top of the screen,
+   and at the screen's bottom (the lower point leaves 7dvh of it below). */
+.has-sky .sheet-backdrop::before,
+.has-sky .sheet-backdrop::after,
+.has-sky .sheet::before,
+.has-sky .sheet::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+}
+
+.has-sky .sheet-backdrop::before {
+  top: 0;
+  background-color: var(--sky-edge-top);
+}
+
+.has-sky .sheet-backdrop::after {
+  bottom: 0;
+  background-color: var(--sky-edge-bottom);
+}
+
+.has-sky .sheet::before {
+  top: 0;
+  background-color: var(--sky-edge-top);
+  opacity: var(--expand);
+}
+
+.has-sky .sheet::after {
+  bottom: calc((1 - var(--expand)) * 7dvh);
+  background-color: var(--sky-edge-bottom);
+}
+
 /* ---------- Frosted glass ----------
    While the sky runs, the surface tokens turn translucent, so every
    surface lets it through, and the big top-level surfaces frost what is

@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
+import { vi } from 'vitest';
 import RefreshStatus, { SPELLED_MS, age, ageInFull } from './refreshStatus';
 
 const MIN = 60000;

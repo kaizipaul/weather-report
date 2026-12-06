@@ -508,6 +508,22 @@ export const LAND_SHADE = /* glsl */`
                         uSavanna * (1.0 - uHills) * (1.0 - smoothstep(0.3, 0.8, uGreen)));
     gold = mix(gold, vec3(0.31, 0.2, 0.07), (1.0 - max(uMed, uSavanna)) * 0.6);
     olive = mix(olive, vec3(0.075, 0.15, 0.035), smoothstep(0.5, 1.0, uGreen));
+    // East Africa: the plains tawny and gold, swept with short-grass
+    // flushes of fresh green where rain or a burn has passed; the plateau
+    // and the escarpments up to it, with more rain, green the year round,
+    // deeper green toward the tops and the further heights, only muted to
+    // olive in the dry season
+    if (uSavanna > 0.01) {
+      float flush = smoothstep(0.5, 0.72, noise(gp * 1.3 + 4.4)) * (face ? 0.35 : 0.7);
+      float plat = face ? mix(0.35, 0.9, uHills) * mix(0.6, 1.0, smoothstep(0.0, 2.0, row))
+                        * mix(1.0, 0.55, down) : 0.0;
+      dry = mix(dry, dry * mix(0.6, 0.3, uGreen), flush * uSavanna);
+      dry = mix(dry, dry * mix(0.3, 0.1, uGreen), plat * uSavanna);
+      vec3 plateauG = mix(vec3(0.085, 0.105, 0.045), vec3(0.055, 0.1, 0.032), uGreen);
+      vec3 flushG = mix(vec3(0.105, 0.125, 0.05), vec3(0.085, 0.145, 0.04), uGreen);
+      olive = mix(olive, mix(flushG, plateauG, plat / max(plat + flush, 1e-3)),
+                  min(plat + flush, 1.0) * uSavanna);
+    }
     vec3 alb = mix(olive, gold, dry);
     alb = mix(alb, scrub, smoothstep(0.62, 0.85, noise(gp * 3.3 + 9.0)) * 0.6 + gully * 0.25);
     // on the open ground, and most of all on a plain: a patchwork of
@@ -802,8 +818,6 @@ export const LAND_SHADE = /* glsl */`
         place = mix(place, max(place, smoothstep(0.42, 0.68, noise(gp * 4.0 + 8.0)) * 0.9), uMed * (1.0 - rock));
         // (the savanna's hillsides open grass under their thorns: a bush
         // here and there, fewer toward the tops)
-        place = mix(place, smoothstep(0.45, 0.75, noise(gp * 6.0 + 1.0)) * 0.22
-                           * mix(0.3, 1.0, smoothstep(0.1, 0.7, down)), uSavanna);
       } else if (!face || uHills < 0.5) {
         // (the plots' own grid: a margin where two meet, broken by gates
         // and gaps)
@@ -814,6 +828,15 @@ export const LAND_SHADE = /* glsl */`
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna);
         place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face));
+      }
+      // (the savanna's slopes: thick thorn scrub and evergreen thicket in
+      // clumps between the trees, banked along the gullies, thinner on
+      // the exposed tops but never gone)
+      if (face && uSavanna > 0.01) {
+        float thick = (smoothstep(0.36, 0.64, noise(gp * 6.0 + 1.0)) * 0.7
+                       + smoothstep(0.5, 0.7, noise(gp * 17.0 + 4.0)) * 0.25 + gully * 0.4)
+                    * mix(0.45, 1.0, smoothstep(0.1, 0.7, down)) * (1.0 - 0.6 * rock);
+        place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna);
       }
       if (place > 0.01) {
         // km between bushes (out on the open ground, hawthorns and
@@ -894,7 +917,8 @@ export const LAND_SHADE = /* glsl */`
           ? (rock > 0.2 ? juniper : kn < 0.35 ? gorse : kn < 0.62 ? heather : kn < 0.82 ? broom : juniper)
           : (kn < 0.55 ? bramble : kn < 0.8 ? gorse : broom);
         bush = mix(bush, vec3(0.058, 0.066, 0.044), uMed * 0.7);     // maquis, grey-green
-        bush = mix(bush, vec3(0.078, 0.082, 0.04), uSavanna * 0.8);   // thorn scrub, olive
+        // (thorn scrub olive, the thicket's evergreens deeper)
+        bush = mix(bush, kn < 0.5 ? vec3(0.072, 0.08, 0.038) : vec3(0.045, 0.068, 0.03), uSavanna * 0.85);
         // (the open ground's hawthorn and bramble are deciduous: they turn
         // and fall with the woods, if a little behind them)
         if (onHill < 0.01) bush = mix(bush, leafYear(bush, fract(tone * 5.3)), 0.7);
@@ -1160,7 +1184,7 @@ export const LAND_SHADE = /* glsl */`
             // letting some light through)
             float Rs = (bao ? 0.008 : 0.0062) * sz;
             float s1 = smoothstep(1.0, 0.75, length((a - seg) / vec2(Rs, Rs * 0.45)))
-                     * (bao ? mix(0.45, 0.85, aLeafH) : mix(0.7, 0.92, aLeafH));
+                     * (bao ? mix(0.55, 0.9, aLeafH) : mix(0.82, 0.96, aLeafH));
             // (and the trunk's, from its foot to the crown's)
             float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
             float tw = (bao ? 0.0024 : 0.0004) * sz;
@@ -1202,7 +1226,7 @@ export const LAND_SHADE = /* glsl */`
         }
       }
       // (shade: lit by the sky alone)
-      alb *= 1.0 - 0.6 * shad * shLit * (1.0 - hcov);
+      alb *= 1.0 - 0.82 * shad * shLit * (1.0 - hcov);
       alb = mix(alb, hcol, hcov);
       shrub = max(shrub, hcov);
     }

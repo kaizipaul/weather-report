@@ -18,9 +18,9 @@ export const cardFor = (id) => (id === null ? null
 
 export const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 // the way back starts gently, as it turns round from the swipe that let go
-const BACK_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)';
+export const BACK_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)';
 export const GROW_MS = 480;
-const BACK_MS = 520;
+export const BACK_MS = 520;
 
 export const inset = (box, vw, vh, r) => `inset(${box.top}px ${vw - box.right}px ${vh - box.bottom}px ${box.left}px round ${r})`;
 

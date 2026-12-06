@@ -31,3 +31,19 @@ export const subscribeFullscreen = (fn) => {
     window.removeEventListener('resize', fn);
   };
 };
+
+// Leaves the browser's full screen, resolving once the window has its own
+// size back (at once if it wasn't full screen).
+export const leaveFullscreen = () => new Promise((resolve) => {
+  if (!document.fullscreenElement || !document.exitFullscreen) {
+    resolve();
+    return;
+  }
+  const done = () => {
+    document.removeEventListener('fullscreenchange', done);
+    resolve();
+  };
+  document.addEventListener('fullscreenchange', done);
+  document.exitFullscreen().catch(done);
+  setTimeout(done, 1000);
+});

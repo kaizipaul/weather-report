@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
 import { useSearchParams } from 'react-router-dom';
@@ -11,8 +11,8 @@ import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
 import { LocationsMenu, LocationsPill } from './locationControls';
 import FullScreen from '../fullscreen/lazyFullScreen';
-import { enterFullscreen, isBrowserFullscreen } from '../../lib/fullscreen';
-import { setFullOrigin } from '../fullscreen/fullOrigin';
+import { enterFullscreen, isBrowserFullscreen, leaveFullscreen } from '../../lib/fullscreen';
+import { setFullOrigin, shrinkToPanel } from '../fullscreen/fullOrigin';
 import EmptyCities from './emptyCities';
 import CityDrawer from '../citydrawer/lazyCityDrawer';
 import CityPanel from '../citydrawer/cityPanel';
@@ -78,10 +78,35 @@ const MyCities = () => {
     setFullOrigin(from);
     setParams({ city: String(city.id), full: mode });
   };
-  const exitFull = () => setParams(
-    selected ? { city: String(selected.id) } : {},
-    { replace: true },
-  );
+  // Leaving: out of the browser's full screen first, then the view's glass
+  // covers it and, once the view is gone beneath, closes into the panel.
+  const closing = useRef(false);
+  const shrink = useRef(null);
+  const exitFull = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const close = () => {
+      closing.current = false;
+      setParams(selected ? { city: String(selected.id) } : {}, { replace: true });
+    };
+    leaveFullscreen().then(() => {
+      const panel = document.querySelector('.split-detail .city-panel');
+      const back = panel && shrinkToPanel(panel);
+      if (!back) {
+        close();
+        return;
+      }
+      back.covered.then(() => {
+        shrink.current = back;
+        close();
+      });
+    });
+  };
+  useLayoutEffect(() => {
+    if (full || !shrink.current) return;
+    shrink.current.start();
+    shrink.current = null;
+  }, [full]);
 
   // F opens the city full screen, Shift+F the slideshow, E expands it to
   // the window (not while typing)

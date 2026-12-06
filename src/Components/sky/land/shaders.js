@@ -616,14 +616,14 @@ export const LAND_SHADE = /* glsl */`
         vec3 sdT = normalize(uSunDir);
         float behindT = max(-dot(sdT.xz, nh), 0.0);
         float sl = clamp(0.3 * behindT / max(sdT.y, 0.05), 0.0, 1.0 - rf);
-        float cast = (1.0 - smoothstep(sl - aaF, sl + aaF, f)) * (1.0 - riser) * step(0.0, sdT.y);
+        float castT = (1.0 - smoothstep(sl - aaF, sl + aaF, f)) * (1.0 - riser) * step(0.0, sdT.y);
         // (the lip of each bench: a bund of rank grass, darker)
         float bund = smoothstep(1.0 - rf - 0.08 - aaF, 1.0 - rf - 0.02, f) * (1.0 - riser);
         vec3 nB = normalize(mix(n, up, 0.75));
         vec3 nR = normalize(vec3(nh.x, 0.3, nh.y));
         n = normalize(mix(n, normalize(mix(nB, nR, riser)), vis));
         alb = mix(alb, alb * vec3(0.62, 0.78, 0.6), max(riser * 0.7, bund * 0.5) * vis);
-        alb *= 1.0 - 0.72 * cast * vis;
+        alb *= 1.0 - 0.72 * castT * vis;
       }
     }
     // sisal estates out on the savanna plains, as about Tanga and

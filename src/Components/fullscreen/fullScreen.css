@@ -492,17 +492,24 @@
 }
 
 /* The wind tile's dial is its picture, sized from the tile itself (a
-   size container), not from what the title and note rows leave: it takes
-   the right side from under the title to the bottom edge, reaching a
-   little into the tile's padding, as big as the height allows and at
-   most a little over half the width. The reading, the breeze and the
-   gusts stack on the left. */
+   size container), not from what the title and note rows leave. It is
+   centred in the tile's height with the same gap above, below and to its
+   right, so it sits squarely in its corner; it reaches up beside the
+   title, which is short and on the left. As big as the height allows,
+   at most a little over half the width (so it never meets the text).
+   The reading, the breeze and the gusts stack on the left. */
 .fs-tile:has(> .wind-card) {
+  --dial-gap: calc(var(--fs-panel-pad) * 0.6);
+
   container-type: size;
 }
 
 .fs-tile .wind-card {
   grid-template-rows: auto auto auto 1fr;
+}
+
+.fs-tile .wind-card > .stat-card-title {
+  grid-column: 1;
 }
 
 .fs-tile .wind-card > .tile-note {
@@ -513,12 +520,13 @@
 
 /* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
 .fs-tile .wind-card > .tile-figure {
-  grid-row: 2 / -1;
-  align-self: end;
+  grid-row: 1 / -1;
+  align-self: center;
   justify-self: end;
-  width: min(54cqw, calc(100cqh - var(--fs-panel-pad) * 1.6 - 1.5em));
+  width: min(54cqw, calc(100cqh - var(--dial-gap) * 2));
   height: auto;
-  margin: 0 calc(var(--fs-panel-pad-x) * -0.45) calc(var(--fs-panel-pad) * -0.55) 0;
+  margin-block: calc(var(--dial-gap) - var(--fs-panel-pad));
+  margin-right: calc(var(--dial-gap) - var(--fs-panel-pad-x));
   aspect-ratio: 1 / 1;
 }
 /* stylelint-enable unit-no-unknown */

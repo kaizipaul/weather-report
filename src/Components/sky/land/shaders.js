@@ -667,6 +667,43 @@ export const LAND_SHADE = /* glsl */`
     // Morogoro: blocks a kilometre or two across, cleared of the bush,
     // in straight rows of blue-grey rosettes with red earth between them;
     // further off, only their tone
+    // the Mediterranean plain's farming (Andalusia, Tuscany, the Greek
+    // lowlands): olive groves, vineyards, wheat between; the ground under
+    // them ploughed pale in the dry summer, green with weeds after the
+    // winter rains. (Trees and vines drawn below; here their ground)
+    float grove = 0.0, vine = 0.0;
+    if (!face && uMed > 0.01) {
+      float zone = noise(gp * 1.1 + 50.0) * 0.8 + noise(gp * 4.0 + 13.0) * 0.2;
+      grove = smoothstep(0.47, 0.43, zone) * uMed;
+      vine = smoothstep(0.5, 0.53, zone) * smoothstep(0.64, 0.6, zone) * uMed;
+      // (not right at our feet: we stand at a field's edge)
+      float near = smoothstep(0.03, 0.06, length(gp));
+      grove *= near; vine *= near * smoothstep(0.08, 0.14, length(gp));
+      vec3 soil = mix(vec3(0.25, 0.2, 0.135), vec3(0.27, 0.17, 0.1), smoothstep(0.4, 0.6, noise(gp * 2.0 + 3.0)));
+      // (furrows from the plough, a little darker, fine)
+      soil *= 0.92 + 0.12 * mix(0.5, noise(gp * vec2(900.0, 90.0)), 1.0 - smoothstep(0.0005, 0.002, fp));
+      vec3 underG = mix(soil, vec3(0.1, 0.13, 0.05), smoothstep(0.45, 0.85, uGreen) * 0.75);
+      alb = mix(alb, underG, max(grove, vine) * (1.0 - uSnowCover));
+      // vines: rows two and a half metres apart, each a hedge of leaves on
+      // its wire, the soil between; each vineyard its own way. Green from
+      // May, gold and rust in October, bare stocks over winter
+      if (vine > 0.0) {
+        vec2 vc = floor(gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2);
+        float ang = landHash(vc.x * 3.7 + vc.y * 19.1 + 4.0) * 3.14159;
+        vec2 ax = vec2(cos(ang), sin(ang));
+        float uu = dot(gp, ax) / 0.0025;
+        float fr = fract(uu);
+        float hedge = smoothstep(0.32, 0.2, abs(fr - 0.5));
+        float vis = 1.0 - smoothstep(0.25, 0.6, fwidth(uu));
+        vec3 vleaf = mix(vec3(0.07, 0.1, 0.035), uTurn > 0.5 * fract(vc.x * 0.37) + 0.25
+                         ? vec3(0.22, 0.075, 0.04) : vec3(0.26, 0.18, 0.05), smoothstep(0.1, 0.6, uTurn));
+        float leafed = 1.0 - smoothstep(0.3, 0.9, uBare);
+        vec3 vrow = mix(vec3(0.12, 0.1, 0.08), vleaf, leafed);          // (bare: the stocks)
+        float share = mix(0.12, 0.5, leafed);
+        alb = mix(alb, mix(mix(alb, vrow, share), mix(alb, vrow, hedge * mix(0.35, 1.0, leafed)), vis),
+                  vine * (1.0 - uSnowCover));
+      }
+    }
     float sisal = 0.0;
     if (!face && uSavanna > 0.01) {
       vec2 ax = vec2(0.8, 0.6);
@@ -973,7 +1010,8 @@ export const LAND_SHADE = /* glsl */`
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna);
-        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal);
+        place = max(margin * 0.9, lone) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal)
+              * (1.0 - max(grove, vine));
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
       // clumps between the trees, banked along the gullies, thinner on
@@ -1321,6 +1359,151 @@ export const LAND_SHADE = /* glsl */`
       }
       // (shade: lit by the sky alone)
       alb *= 1.0 - 0.78 * shadP * shLitP;
+      alb = mix(alb, tcol, cover);
+      shrub = max(shrub, cover);
+    }
+    // the Mediterranean plain's trees. Olives in their groves, planted in
+    // rows some nine metres apart, every one a squat gnarled trunk under a
+    // round, ragged, see-through crown of grey-green leaves silvered on
+    // their undersides, four to six metres tall. And lanes of cypress,
+    // dark flames twelve to eighteen metres tall, five metres apart along
+    // a track. Laid out in rings round the eye as the acacias are, so each
+    // stands upright; each casts its shadow on the ground at its foot
+    if (!face && uMed > 0.01) {
+      vec2 fw = normalize(uCamFwd.xz + 1e-6);
+      float r = max(length(gp), 0.01);
+      float phi = atan(dot(gp, vec2(-fw.y, fw.x)), dot(gp, fw));
+      float fpw = fp * max(-dir.y, 0.002) / level;       // km across a pixel
+      float aaM = fpw * 1000.0;                           // ... in metres
+      vec3 sdP = normalize(uSunDir);
+      vec2 sunB = vec2(dot(sdP.xz, fw), dot(sdP.xz, vec2(-fw.y, fw.x)));
+      vec2 gB = vec2(cos(phi), sin(phi));
+      vec2 shK = -vec2(dot(sunB, vec2(-gB.y, gB.x)), dot(sunB, gB)) / max(sdP.y, 0.1);
+      shK *= min(1.0, 3.0 / max(length(shK), 1e-4));
+      float shLitP = smoothstep(-0.02, 0.06, sdP.y) * (1.0 - uSnowCover * 0.5);
+      float sunX = sign(dot(normalize(sdP.xz + 1e-5), vec2(-fw.y, fw.x)) + 1e-4);
+      float cover = 0.0, shad = 0.0;
+      vec3 tcol = vec3(0.0);
+      // (the olives)
+      if (grove > 0.01) {
+        float cs = 0.009;
+        float sr = EYE_KM / (cs * 0.45);
+        float yq = log(r) * sr;
+        float row0 = floor(yq);
+        for (int ky = -2; ky <= 1; ky++) {
+          float rowi = row0 + float(ky);
+          float rr = exp((rowi + 0.5) / sr);
+          float xq = phi * rr / cs;
+          float col0 = floor(xq);
+          for (int kx = -1; kx <= 1; kx++) {
+            vec2 id = vec2(col0 + float(kx), rowi);
+            float hp = landHash(id.x * 2.31 + id.y * 17.9 + 0.43);
+            // (a gap now and then where a tree has died)
+            if (hp > grove * 0.95) continue;
+            vec2 jit = vec2(landHash(id.x * 4.1 + id.y * 1.3), landHash(id.y * 7.3 - id.x * 2.1));
+            vec2 q = vec2(xq, yq) - id - 0.5 - (jit - 0.5) * vec2(0.12, 0.1);
+            // (in metres: across, and up from its foot)
+            float X = q.x * cs * 1000.0;
+            float Y = (q.y + 0.4) * cs * 0.45 * 1000.0;
+            float sz = 0.8 + 0.4 * fract(hp * 13.0);
+            float Hm = 5.0 * sz, Rm = 2.6 * sz * (0.9 + 0.25 * fract(hp * 7.0));
+            // its shadow, worked on the ground (km)
+            if (shLitP > 0.0) {
+              vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
+              vec2 S = shK * Hm * 0.0006;
+              float e = length((a - S) / vec2(Rm * 0.001, Rm * 0.0009));
+              float aaE = 0.6 * fp / (Rm * 0.001) + 0.03;
+              shad = max(shad, (1.0 - smoothstep(1.0 - aaE, 1.0 + aaE, e)) * 0.8
+                               * min(1.0, 1.6 * Rm * 0.001 / max(fp, 1e-6)));
+            }
+            if (Y < -aaM || Y > Hm * 1.1) continue;
+            // the crown: a lumpy ball, wider than tall, its top a few domes
+            float cy = Hm * 0.62, ry = Hm * 0.4;
+            float lumpO = noise(vec2(X * 0.9, Y * 0.9) + id * 3.7);
+            float dC = length(vec2(X / Rm, (Y - cy) / ry)) + (lumpO - 0.5) * 0.45;
+            float inC = smoothstep(1.0 + aaM / Rm, 1.0 - aaM / Rm, dC);
+            // (holes through it, the sky or the grove beyond; where a pixel
+            // holds many, their share)
+            float holes = noise(vec2(X * 2.2, Y * 2.2) + id * 9.1);
+            inC *= mix(smoothstep(0.22, 0.34, holes), 0.85, smoothstep(0.15, 0.5, aaM));
+            // the trunk: short, twisted, often two stems
+            float lean = (fract(hp * 31.0) - 0.5) * 0.5;
+            float tx = X - lean * Y - 0.15 * sin(Y * 2.5 + hp * 10.0);
+            float tw = 0.22 * sz + 0.06 * Y;
+            float split = step(0.5, fract(hp * 23.0)) * smoothstep(0.6, 1.6, Y) * 0.35 * Y;
+            float dT = min(abs(tx - split), abs(tx + split));
+            float inT = smoothstep(tw + aaM, max(tw - aaM, 0.0), dT) * min(1.0, tw / aaM + 0.25)
+                      * step(Y, cy);
+            float c = max(inC, inT);
+            if (c > cover) {
+              cover = c;
+              // (grey-green, silvered where the sun and the wind turn the
+              // leaves; dark in the crown's heart and underneath)
+              float topL = smoothstep(cy - ry * 0.6, cy + ry, Y);
+              float side = smoothstep(-1.0, 1.0, X / Rm * sunX);
+              float sil = smoothstep(0.55, 0.8, noise(vec2(X * 4.0, Y * 4.0) + id * 2.2));
+              vec3 leafO = mix(vec3(0.045, 0.052, 0.036), vec3(0.1, 0.108, 0.078), topL * 0.6 + side * 0.4);
+              leafO = mix(leafO, vec3(0.13, 0.135, 0.11), sil * 0.35 * (1.0 - smoothstep(0.15, 0.5, aaM)));
+              leafO *= 0.85 + 0.3 * lumpO;
+              vec3 bark = mix(vec3(0.07, 0.062, 0.052), vec3(0.11, 0.1, 0.085), smoothstep(-1.0, 1.0, tx / tw * sunX));
+              tcol = mix(bark, leafO, inC);
+            }
+          }
+        }
+      }
+      // (the cypress lanes: a lane is a ring of the cypresses' own layout,
+      // now and then, where the farms put one)
+      {
+        float cs = 0.005;
+        float sr = EYE_KM / (cs * 0.45);
+        float yq = log(r) * sr;
+        float row0 = floor(yq);
+        for (int ky = -8; ky <= 0; ky++) {
+          float rowi = row0 + float(ky);
+          if (landHash(rowi * 7.77 + 3.1) > 0.035 * uMed) continue;
+          float rr = exp((rowi + 0.5) / sr);
+          if (rr < 0.12) continue;
+          float xq = phi * rr / cs;
+          // (the lane runs a few hundred metres, then stops)
+          float laneX = xq * cs / rr;                       // (radians)
+          float lane = smoothstep(0.45, 0.55, noise(vec2(laneX * 3.0, rowi * 0.37)));
+          if (lane < 0.5) continue;
+          float col0 = floor(xq);
+          for (int kx = -1; kx <= 1; kx++) {
+            vec2 id = vec2(col0 + float(kx), rowi);
+            float hp = landHash(id.x * 5.13 + id.y * 2.7 + 0.9);
+            if (hp > 0.92) continue;
+            vec2 q = vec2(xq, yq) - id - 0.5;
+            q.x -= (landHash(id.x * 1.9 + id.y) - 0.5) * 0.15;
+            float X = q.x * cs * 1000.0;
+            float Y = (q.y + 0.5) * cs * 0.45 * 1000.0;
+            float Hm = mix(12.0, 18.0, fract(hp * 11.0));
+            float W = Hm * mix(0.09, 0.13, fract(hp * 17.0));
+            if (shLitP > 0.0) {
+              vec2 a = vec2(q.x * cs, (q.y + 0.5) * rr / sr);
+              vec2 S = shK * Hm * 0.001;
+              float tt = clamp(dot(a, S) / max(dot(S, S), 1e-12), 0.0, 1.0);
+              float wS = W * 0.0004 * (1.0 - tt * 0.8);
+              float dS = length(a - S * tt);
+              float aaS = 0.5 * fpw + 0.25 * fp * abs(S.y) / max(length(S), 1e-6) + 1e-6;
+              shad = max(shad, (1.0 - smoothstep(wS - aaS, wS + aaS, dS)) * min(1.0, wS / aaS + 0.2) * 0.9);
+            }
+            if (Y < -aaM || Y > Hm) continue;
+            float h = Y / Hm;
+            // (a flame: widest a third of the way up, to a point)
+            float w = W * 0.5 * pow(max(1.0 - h, 0.0), 0.75) * smoothstep(-0.05, 0.25, h)
+                    * (1.0 + 0.12 * (noise(vec2(h * 14.0, id.x)) - 0.5));
+            float c = smoothstep(w + aaM, max(w - aaM, 0.0), abs(X)) * min(1.0, w / aaM + 0.3);
+            if (c > cover) {
+              cover = c;
+              float side = smoothstep(-1.0, 1.0, X / max(w, 0.01) * sunX);
+              tcol = mix(vec3(0.018, 0.03, 0.02), vec3(0.045, 0.065, 0.035), side * 0.8 + 0.2 * h)
+                   * (0.85 + 0.3 * noise(vec2(X * 3.0, Y * 1.5) + id));
+            }
+          }
+        }
+      }
+      alb *= 1.0 - 0.75 * shad * shLitP;
       alb = mix(alb, tcol, cover);
       shrub = max(shrub, cover);
     }

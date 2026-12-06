@@ -688,17 +688,26 @@ export const LAND_SHADE = /* glsl */`
       // its wire, the soil between; each vineyard its own way. Green from
       // May, gold and rust in October, bare stocks over winter
       if (vine > 0.0) {
-        vec2 vc = floor(gp * 2.4 + vec2(noise(gp * 0.7), noise(gp * 0.7 + 5.0)) * 1.2);
-        float ang = landHash(vc.x * 3.7 + vc.y * 19.1 + 4.0) * 3.14159;
+        // (in blocks a hundred-odd metres across, tracks and grass
+        // between, the odd one fallow; each its own way, its own variety
+        // and age)
+        vec2 vq = gp * 6.5 + vec2(noise(gp * 1.9), noise(gp * 1.9 + 5.0)) * 1.2;
+        vec2 vc = floor(vq);
+        vec2 vf = fract(vq);
+        float vEdge = min(min(vf.x, 1.0 - vf.x), min(vf.y, 1.0 - vf.y));
+        float hb = landHash(vc.x * 3.7 + vc.y * 19.1 + 4.0);
+        vine *= smoothstep(0.03, 0.06, vEdge) * step(0.12, fract(hb * 7.3));
+        float ang = (hb < 0.5 ? 0.0 : 1.5708) + (fract(hb * 29.0) - 0.5) * 0.5 + 0.4;
         vec2 ax = vec2(cos(ang), sin(ang));
         float uu = dot(gp, ax) / 0.0025;
         float fr = fract(uu);
         float vis = 1.0 - smoothstep(0.3, 0.7, fwidth(uu));
         // (each vine variety its own autumn: gold, or red)
         float redV = step(0.5, landHash(vc.x * 1.3 + vc.y * 7.9 + 2.0));
-        vec3 vleaf = mix(vec3(0.085, 0.125, 0.04),
+        float age = fract(hb * 53.0);
+        vec3 vleaf = mix(mix(vec3(0.075, 0.11, 0.038), vec3(0.1, 0.13, 0.045), age),
                          mix(vec3(0.29, 0.2, 0.05), vec3(0.24, 0.085, 0.045), redV),
-                         smoothstep(0.1, 0.6, uTurn) * mix(0.75, 1.0, fract(vc.y * 0.71)));
+                         smoothstep(0.1, 0.6, uTurn) * mix(0.35, 1.0, fract(hb * 17.0)));
         float leafed = 1.0 - smoothstep(0.3, 0.9, uBare);
         vec3 vrow = mix(vec3(0.12, 0.1, 0.08), vleaf, leafed);          // (bare: the stocks)
         // (a hedge on its wire a metre and a half tall stands up off the
@@ -708,14 +717,14 @@ export const LAND_SHADE = /* glsl */`
         float cotE = level / max(-dir.y, 0.002);
         float across = abs(dot(normalize(dir.xz + 1e-6), ax));
         float hw = mix(0.15, 0.32, leafed);                               // (its width, in rows)
-        float cov = clamp(hw + mix(0.2, 0.6, leafed) * cotE * across, 0.0, 1.0);
+        float cov = clamp(hw + mix(0.2, 0.6, leafed) * cotE * across, 0.0, 0.9);
         // (resolved: the hedge's lit top and its shaded side, the alley's
         // soil; else their mix)
         float onH = 1.0 - smoothstep(cov - 0.06, cov + 0.02, fr);
         float topH = 1.0 - smoothstep(hw - 0.05, hw + 0.03, fr);
         vec3 hedgeC = vrow * mix(0.72, 1.12, topH);
         vec3 nearV = mix(alb, hedgeC, onH);
-        vec3 farV = mix(alb, vrow * mix(0.8, 1.0, hw / max(cov, 0.01)), cov);
+        vec3 farV = mix(alb, vrow * mix(0.72, 0.95, hw / max(cov, 0.01)), cov);
         alb = mix(alb, mix(farV, nearV, vis),
                   vine * (1.0 - uSnowCover));
       }

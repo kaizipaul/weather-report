@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import WeatherIcon from '../weathericon/weatherIcon';
 import Odometer from '../odometer/odometer';
-import { takeFullOrigin } from './fullOrigin';
+import growToScreen, { takeFullOrigin } from './fullOrigin';
 import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
 import SunCard from '../detailspage/datacards/sunCard';
 import HumidityCard from '../detailspage/datacards/humidityCard';
@@ -242,7 +242,8 @@ const useArrival = () => {
   useLayoutEffect(() => {
     alive.current = true;
     if (!grow.current) {
-      grow.current = takeFullOrigin() || { landed: Promise.resolve(), done: () => {} };
+      const panel = takeFullOrigin();
+      grow.current = panel ? growToScreen(panel) : { landed: Promise.resolve(), done: () => {} };
     }
     grow.current.landed.then(() => { if (alive.current) setArrived(true); });
     return () => {
@@ -253,10 +254,7 @@ const useArrival = () => {
     };
   }, []);
   useEffect(() => {
-    if (!arrived) return undefined;
-    // the view is drawn beneath by the next frame: melt the glass away
-    const frame = requestAnimationFrame(() => grow.current.done());
-    return () => cancelAnimationFrame(frame);
+    if (arrived) grow.current.done();
   }, [arrived]);
   return arrived;
 };
@@ -289,18 +287,30 @@ const FullScreen = ({
   const clock = useLocalClock(weather?.localTime, weather?.updatedAt);
   const date = longDate(details?.daily?.[0]?.date);
 
-  // hourly, daily and the detail tiles come with the city's details
+  // hourly, daily and the detail tiles come with the city's details (often
+  // already here from the panel: no refetch, nothing re-rendering mid-grow)
+  const haveDetails = Boolean(details);
   useEffect(() => {
-    dispatch(getWeatherDetails(city.id));
-  }, [dispatch, city.id]);
+    if (!haveDetails) dispatch(getWeatherDetails(city.id));
+  }, [dispatch, city.id, haveDetails]);
 
   // the rest of the app steps aside while this is up (once it has arrived)
   useEffect(() => {
     if (arrived) document.documentElement.dataset.fullView = '';
   }, [arrived]);
-  useEffect(() => () => {
-    delete document.documentElement.dataset.fullView;
-    exitFullscreen();
+  // (on the way out only: StrictMode's trial unmount comes straight back,
+  // so wait a tick before leaving the browser's full screen)
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      setTimeout(() => {
+        if (mounted.current) return;
+        delete document.documentElement.dataset.fullView;
+        exitFullscreen();
+      }, 0);
+    };
   }, []);
 
   // The sky becomes the glass's backdrop, so glisse bends it

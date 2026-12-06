@@ -10,7 +10,7 @@ import { reorderCities } from '../../Redux/cities/cities';
 import { cityShape } from '../citydrawer/saveCityButton';
 import RefreshStatus from './refreshStatus';
 import { LocationsMenu, LocationsPill } from './locationControls';
-import FullScreen from '../fullscreen/lazyFullScreen';
+import FullScreen, { loadFullScreen } from '../fullscreen/lazyFullScreen';
 import { enterFullscreen, isBrowserFullscreen, leaveFullscreen } from '../../lib/fullscreen';
 import { setFullOrigin, shrinkToPanel } from '../fullscreen/fullOrigin';
 import EmptyCities from './emptyCities';
@@ -79,24 +79,25 @@ const MyCities = () => {
     setParams({ city: String(city.id), full: mode });
   };
   // Leaving: out of the browser's full screen first, then the view's glass
-  // covers it and, once the view is gone beneath, closes into the panel.
+  // closes into the panel; the view unmounts only once it sits there.
   const closing = useRef(false);
   const shrink = useRef(null);
   const exitFull = () => {
     if (closing.current) return;
     closing.current = true;
+    const city = selected;
     const close = () => {
       closing.current = false;
-      setParams(selected ? { city: String(selected.id) } : {}, { replace: true });
+      setParams(city ? { city: String(city.id) } : {}, { replace: true });
     };
     leaveFullscreen().then(() => {
       const panel = document.querySelector('.split-detail .city-panel');
-      const back = panel && shrinkToPanel(panel);
+      const back = panel && shrinkToPanel(panel, document.querySelector('.fs'));
       if (!back) {
         close();
         return;
       }
-      back.covered.then(() => {
+      back.landed.then(() => {
         shrink.current = back;
         close();
       });
@@ -104,9 +105,16 @@ const MyCities = () => {
   };
   useLayoutEffect(() => {
     if (full || !shrink.current) return;
-    shrink.current.start();
+    shrink.current.remove();
     shrink.current = null;
   }, [full]);
+
+  // fetched ahead, so opening it doesn't wait on the network
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const timer = setTimeout(() => loadFullScreen().catch(() => {}), 2000);
+    return () => clearTimeout(timer);
+  }, [isDesktop]);
 
   // F opens the city full screen, Shift+F the slideshow, E expands it to
   // the window (not while typing)
@@ -187,7 +195,10 @@ const MyCities = () => {
           windowed={full === 'window'}
           city={selected}
           cities={cities}
-          onPick={(city) => setParams({ city: String(city.id), full }, { replace: true })}
+          onPick={(city) => {
+            // (the slideshow's next city isn't picked on the way out)
+            if (!closing.current) setParams({ city: String(city.id), full }, { replace: true });
+          }}
           onExit={exitFull}
         />
       )}

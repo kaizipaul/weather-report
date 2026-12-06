@@ -63,8 +63,9 @@
 }
 
 /* Opened from the panel, the view waits beneath the panel's glass as it
-   opens out to the window (fullOrigin.js), then arrives as it melts away */
-.fs:not([data-arrived]) {
+   opens out to the window (fullOrigin.js), then arrives as it melts away;
+   on the way out it hides beneath the glass before that closes again */
+.fs:is(:not([data-arrived]), [data-leaving]) {
   visibility: hidden;
 }
 

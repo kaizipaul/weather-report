@@ -51,7 +51,7 @@ const RefreshStatus = () => {
   if (!updatedAt) return null;
   return (
     <span className="refresh-status muted" title={`Refreshes every ${REFRESH_MS / 60000} minutes`}>
-      <span className="live-dot" aria-hidden="true" />
+      <span key={updatedAt} className="live-dot" aria-hidden="true" />
       {`Updated ${ago(Math.max(0, now - updatedAt))}`}
     </span>
   );

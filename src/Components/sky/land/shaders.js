@@ -406,13 +406,17 @@ export const LAND_SHADE = /* glsl */`
     // (and close in, a few ponds and tarns, a hundred metres or so, one
     // of them always in front of us, a little off to the side)
     float near = 1.0 - smoothstep(0.5, 0.9, r);
-    float edge = noise(g * 40.0 + 5.0) * 0.6 + noise(g * 120.0 + 2.0) * 0.4;
-    float kP = (noise(g * 5.0 + 91.0) * 0.85 + edge * 0.15 - 0.02) * near;
+    // (its outline ragged: points and bays, a narrow inlet, the shore a
+    // tangle of rock and moss, never an oval)
+    vec2 gw = g + (vec2(noise(g * 9.0 + 1.0), noise(g * 9.0 + 8.0)) - 0.5) * 0.05
+                + (vec2(noise(g * 31.0 + 4.0), noise(g * 31.0 + 13.0)) - 0.5) * 0.012;
+    float edge = noise(gw * 40.0 + 5.0) * 0.6 + noise(gw * 120.0 + 2.0) * 0.4;
+    float kP = (noise(gw * 5.0 + 91.0) * 0.85 + edge * 0.15 - 0.02) * near;
     vec2 fw = normalize(uCamFwd.xz + 1e-5);
     vec2 sd = vec2(-fw.y, fw.x);
-    vec2 o = g - (fw * 0.24 - sd * 0.07);
+    vec2 o = gw - (fw * 0.24 - sd * 0.07);
     float d = length(vec2(dot(o, fw) / 0.04, dot(o, sd) / 0.085));
-    float kG = 0.745 + 0.06 * (1.0 - d) + (edge - 0.5) * 0.03 + (noise(g * 14.0 + 21.0) - 0.5) * 0.07;
+    float kG = 0.745 + 0.06 * (1.0 - d) + (edge - 0.5) * 0.04 + (noise(gw * 14.0 + 21.0) - 0.5) * 0.08;
     k = max(k, max(kP, kG) * smoothstep(0.035, 0.06, r));
     return k;
   }
@@ -805,6 +809,12 @@ export const LAND_SHADE = /* glsl */`
         vec3 shoreC = mix(vec3(0.24, 0.21, 0.18), vec3(0.12, 0.11, 0.1), smoothstep(0.4, 0.6, noise(gp * 300.0)));
         alb = mix(alb, shoreC, shore * 0.9);
         gLake = smoothstep(0.735, 0.745, kL) * nearOk;
+        // (boulders of granite in the shallows, grey, a dark wet foot)
+        float shallow = 1.0 - smoothstep(0.745, 0.765, kL);
+        float boulder = smoothstep(0.62, 0.66, noise(gp * 380.0 + 17.0)) * shallow * gLake
+                      * (1.0 - smoothstep(0.004, 0.012, fp));
+        alb = mix(alb, mix(vec3(0.07, 0.065, 0.06), vec3(0.26, 0.24, 0.22), smoothstep(0.66, 0.74, noise(gp * 380.0 + 17.0))), boulder);
+        gLake *= 1.0 - boulder;
         // (frozen and snowed over in the winter: the snow lies on it below)
         alb = mix(alb, vec3(0.2, 0.21, 0.22), gLake);
       }
@@ -1100,7 +1110,7 @@ export const LAND_SHADE = /* glsl */`
         crownTop = -1.0;
         fc = clamp(fc, -1.0, 1.0);
         vec3 cn = normalize(vec3(fc.x, 1.0, fc.y));
-        n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4));
+        n = normalize(mix(n, normalize(n + cn - up), wood * sharp * 0.4 * (1.0 - 0.85 * bor * smoothstep(0.1, 0.5, uSnowCover))));
       }
     }
     // shrubs and scrub, a metre or two high and a few across: on the
@@ -1113,6 +1123,9 @@ export const LAND_SHADE = /* glsl */`
     // dark on the gold; gorse and broom flower yellow in spring, heather
     // purple at summer's end
     float shrub = 0.0, shrubDome = 0.0;
+    // (the north's upright trees, and their shadows on the ground: the
+    // snow holds to them as to trees, and their shadows lie on it)
+    float upTree = 0.0, upShad = 0.0, upCon = 0.0;
     if (tree < 0.5 && wood < 0.95) {
       float place = 0.0;
       float onHill = face ? uHills : 0.0;
@@ -1138,7 +1151,7 @@ export const LAND_SHADE = /* glsl */`
         float margin = (1.0 - smoothstep(0.02, 0.06, edge)) * smoothstep(0.35, 0.55, noise(gp * 30.0 + 2.0))
                      * smoothstep(0.3, 0.8, length(gp));
         float lone = smoothstep(0.66 - max(0.5 - uWet, 0.0) * 0.4, 0.82, noise(gp * 14.0 + 5.0)) * mix(0.6, 0.85, uHills) * (1.0 - 0.75 * uSavanna) * (1.0 - 0.45 * uMed);
-        place = max(margin * 0.9 * (1.0 - 0.7 * uMed) * (1.0 - bor), lone * (1.0 - 0.6 * bor)) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal) * (1.0 - smoothstep(0.69, 0.72, face ? 0.0 : landLakeK(gp)) * bor)
+        place = max(margin * 0.9 * (1.0 - 0.7 * uMed) * (1.0 - bor), lone * (1.0 - 0.6 * bor)) * (1.0 - 0.6 * uHills * float(face)) * (1.0 - sisal) 
               * (1.0 - max(grove, vine));
       }
       // (the savanna's slopes: thick thorn scrub and evergreen thicket in
@@ -1150,6 +1163,8 @@ export const LAND_SHADE = /* glsl */`
                     * mix(0.45, 1.0, smoothstep(0.1, 0.7, down)) * (1.0 - 0.6 * rock);
         place = mix(place, max(place * 0.3, min(thick, 0.95)), uSavanna) * (1.0 - 0.8 * max(hiland, woodlot));
       }
+      // (the taiga's slopes: forest, bog and rock, little scrub)
+      if (face) place *= 1.0 - 0.85 * bor;
       if (face && uMed > 0.01) {
         // (the Mediterranean hills' foot farmed: the olive groves climbing
         // the first of the slope, the maquis above them)
@@ -1202,6 +1217,11 @@ export const LAND_SHADE = /* glsl */`
               // (even at the heart of a patch, bushes with grass between)
               if (landHash(id.x * 1.7 + id.y * 23.1 + 0.37) > place * 0.42) continue;
               vec2 jit = vec2(landHash(id.x * 5.3 + id.y * 11.9), landHash(id.y * 3.1 - id.x * 7.7));
+              // (none standing in a lake: by its own foot)
+              if (bor > 0.01) {
+                float phF = (id.x + jit.x) * cs / rr;
+                if (landLakeK((fw * cos(phF) + vec2(-fw.y, fw.x) * sin(phF)) * rr) > 0.725) continue;
+              }
               float rad = 0.45 + 0.45 * landHash(id.x * 6.1 + id.y * 2.2);
               vec2 o = (vec2(xq, yq) - id - jit) / rad;
               float dd = length(o);
@@ -1777,6 +1797,7 @@ export const LAND_SHADE = /* glsl */`
       float sunX = sign(dot(normalize(sdP.xz + 1e-5), vec2(-fw.y, fw.x)) + 1e-4);
       float cover = 0.0, shad = 0.0, depthT = 1e9;
       vec3 tcol = vec3(0.0);
+      float conB = 0.0;
       float cs = 0.008;
       float sr = EYE_KM / (cs * 0.45);
       float yq = log(r) * sr;
@@ -1878,14 +1899,18 @@ export const LAND_SHADE = /* glsl */`
           }
           if (c > 0.002) {
             vec3 colT = col * c;
-            if (rr < depthT) { tcol = colT + tcol * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
-            else { tcol += colT * (1.0 - cover); cover += c * (1.0 - cover); }
+            float cc = kind < 1.5 ? c : 0.0;
+            if (rr < depthT) { tcol = colT + tcol * (1.0 - c); conB = cc + conB * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+            else { tcol += colT * (1.0 - cover); conB += cc * (1.0 - cover); cover += c * (1.0 - cover); }
           }
         }
       }
+      upCon = max(upCon, conB);
       alb *= 1.0 - 0.7 * shad * shLitP;
       alb = alb * (1.0 - cover) + tcol;
       shrub = max(shrub, cover);
+      upTree = max(upTree, cover);
+      upShad = max(upShad, 0.7 * shad * shLitP);
     }
     // the savanna up the hillsides: umbrella thorns scattered over the
     // slopes, now and then a lone baobab twice their height among them.
@@ -2112,7 +2137,7 @@ export const LAND_SHADE = /* glsl */`
       vec2 P = vec2(az, tanEl) * t;
       vec2 cell = vec2(0.0065, 0.005);
       vec2 c0 = floor(P / cell);
-      float densB = (0.1 + 0.8 * wood) * bor * (1.0 - 0.8 * rock) * uHills;
+      float densB = (0.1 + 0.8 * wood) * bor * (1.0 - 0.8 * rock) * max(uHills, bor);
       vec2 fwH = normalize(uCamFwd.xz + 1e-5);
       vec3 sdH = normalize(uSunDir);
       vec2 shOff = -vec2(dot(sdH.xz, vec2(-fwH.y, fwH.x)), dot(sdH.xz, fwH) * 0.36) / max(sdH.y, 0.12);
@@ -2123,6 +2148,7 @@ export const LAND_SHADE = /* glsl */`
       vec3 hcol = vec3(0.0);
       float aa = kmPx * 0.7;
       float autumnB = smoothstep(0.1, 0.6, uTurn);
+      float hcon = 0.0;
       float decid = smoothstep(0.42, 0.68, noise(gp * 5.0 + 13.0));
       for (int ky = -4; ky <= 0; ky++) {
         for (int kx = -1; kx <= 1; kx++) {
@@ -2180,6 +2206,7 @@ export const LAND_SHADE = /* glsl */`
           }
           if (c > hcov) {
             hcov = c;
+            hcon = kind < 1.5 ? c : 0.0;
             float side = smoothstep(-1.0, 1.0, dx / max(Rc, 1e-4) * sunXH);
             vec3 leaf = mix(cA, cB, clamp(hh * 0.4 + side * 0.6, 0.0, 1.0)) * (0.85 + 0.3 * lum);
             hcol = mix(bark, leaf, inC / max(c, 1e-4));
@@ -2189,6 +2216,9 @@ export const LAND_SHADE = /* glsl */`
       alb *= 1.0 - 0.75 * shad * shLit * (1.0 - hcov);
       alb = mix(alb, hcol, hcov);
       shrub = max(shrub, hcov);
+      upTree = max(upTree, hcov);
+      upCon = max(upCon, hcon);
+      upShad = max(upShad, 0.75 * shad * shLit);
     }
     // the snow lying on the land, built up over the past days
     // (land/snowCover.js). On the ground: a dusting first whitens it
@@ -2227,8 +2257,12 @@ export const LAND_SHADE = /* glsl */`
         // (and the forest floor: deep snow lies white between the trunks,
         // in the gaps close by, a share of the canopy's tone far off. The
         // crowns stay dark, but a wooded hill still reads as snowbound)
-        float floorSnow = mix(0.6, 0.4 + 0.45 * woodGap, woodSharp)
+        float floorSnow = mix(0.6, 0.4 + 0.45 * woodGap * (1.0 - 0.7 * bor), woodSharp)
                         * smoothstep(0.3, 0.8, uSnowCover) * (0.5 + 0.5 * max(uSnowDeep, uSnowMost));
+        // (under the taiga's close spruce little of the floor shows; and
+        // the snow stays on its boughs all winter, heavy clumps of it)
+        floorSnow *= mix(1.0, 0.5, bor);
+        crown = max(crown, bor * smoothstep(0.2, 0.7, uSnowCover) * mix(0.1, 0.55, smoothstep(0.45, 0.75, blotch)));
         crown = max(crown, floorSnow);
       }
       float amt = clamp(mix(ground * uSnowCover / max(uSnowCover, 0.15), crown, onTree), 0.0, 0.96);
@@ -2236,6 +2270,15 @@ export const LAND_SHADE = /* glsl */`
       // snow caught on them; under a deep one, buried)
       float poke = shrub * smoothstep(0.3, 0.9, shrubDome) * (1.0 - max(uSnowDeep, uSnowMost));
       amt = mix(amt, max(amt * 0.35, uSnowTrees * 0.55), poke);
+      // (the northern trees standing up out of it: snow in clumps on the
+      // spruce's tiers (it stays there all winter in the north), the
+      // birches' twigs bare)
+      if (upTree > 0.001) {
+        float tyk = max(uSnowTrees, 0.45 * bor * smoothstep(0.2, 0.7, uSnowCover));
+        float cl = smoothstep(0.45, 0.72, noise(gl_FragCoord.xy * 0.45 + 3.0) * 0.6 + noise(gl_FragCoord.xy * 1.3) * 0.4);
+        amt = mix(amt, tyk * mix(0.1, 0.8, cl), upCon);
+        amt = mix(amt, 0.04, max(upTree - upCon, 0.0));
+      }
       // (wet and greyer in a thaw)
       // drifts: where it has built up deep, the wind banks the snow against
       // the hedgerows, burying their foot in a lumpy bank up to ~1.6 m
@@ -2264,13 +2307,15 @@ export const LAND_SHADE = /* glsl */`
       snowCol *= 0.9 + 0.08 * (1.0 + 2.0 * uSnowMost) * (ripple - 0.5 * uSnowMost)
                  * (1.0 - smoothstep(0.002, 0.012, fp)) * (face ? 0.0 : 1.0) + 0.07 * mott * (face ? 0.3 : 1.0);
       alb = mix(alb, snowCol, amt);
+      // (the trees' shadows across it, blue)
+      alb *= 1.0 - upShad * amt * (1.0 - upTree);
       snowAmt = amt;
       // relief: snow is white, so it is drawn by its light and shade, not
       // its colour. Under a low winter sun every drift and wind-ridge has
       // a bright side and a blue one: the broad drifts (tens of metres)
       // everywhere snow lies deep, the sastrugi close by. Tilting the
       // surface, not painting it, so the shade follows the sun
-      float deepS = max(uSnowDeep, uSnowMost) * amt * (1.0 - onTree);
+      float deepS = max(uSnowDeep, uSnowMost) * amt * (1.0 - onTree) * (1.0 - upTree);
       if (deepS > 0.001) {
         vec2 e = vec2(0.0006, 0.0);
         vec2 dg = vec2(noise(gp * 26.0 + e.xy * 26.0) - noise(gp * 26.0 - e.xy * 26.0),

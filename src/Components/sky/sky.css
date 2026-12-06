@@ -82,20 +82,33 @@
   box-shadow: none;
 }
 
-.has-sky .sheet[data-expanded] :is(.card, .pill-link, .pill-button, .sheet-close) {
-  backdrop-filter: var(--frost);
+/* The cards take over the frosting as the sheet's own glass clears, by
+   the same amount (--expand follows the spring, so it never pops): from
+   when it heads for the top or a finger takes it, until a moment after it
+   has come back down and their blur is gone. */
+.has-sky .sheet:is([data-frosted], [data-dragging]) :is(.card, .pill-link, .pill-button, .sheet-close) {
+  backdrop-filter: blur(calc(var(--expand) * 12px)) saturate(calc(1 + var(--expand) * 0.4));
 }
 
-/* with the frost gone, the text over the bare sky gets a soft halo */
-.has-sky .sheet[data-expanded] :is(.sheet-header, .hero) {
+/* with the frost gone, the text over the bare sky gets a soft halo (and
+   the hero takes the sky's tone, below) */
+.has-sky .sheet :is(.sheet-header, .hero) {
+  transition: text-shadow 0.35s var(--ease-out);
+}
+
+.has-sky .sheet .hero :where(*) {
+  transition: color 0.35s var(--ease-out);
+}
+
+.has-sky .sheet[data-snap-point='1'] :is(.sheet-header, .hero) {
   text-shadow: var(--halo);
 }
 
-.has-sky:has(.sheet[data-expanded]) .app-shell > :not(.sky) {
+.has-sky:has(.sheet[data-snap-point='1']) .app-shell > :not(.sky) {
   opacity: 0;
 }
 
-.has-sky:has(.sheet[data-expanded]) .sheet-backdrop {
+.has-sky:has(.sheet[data-snap-point='1']) .sheet-backdrop {
   background: transparent;
 }
 
@@ -129,7 +142,7 @@
 :root.has-sky[data-sky-tone='dark'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='dark'] .sheet[data-expanded] .hero {
+:root.has-sky[data-sky-tone='dark'] .sheet[data-snap-point='1'] .hero {
   --text: #ebebeb;
   --text-strong: #fff;
   --text-muted: rgb(255 255 255 / 72%);
@@ -142,7 +155,7 @@
 :root.has-sky[data-sky-tone='light'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='light'] .sheet[data-expanded] .hero {
+:root.has-sky[data-sky-tone='light'] .sheet[data-snap-point='1'] .hero {
   --text: #2a2a2a;
   --text-strong: #0a0a0a;
   --text-muted: rgb(10 10 10 / 62%);

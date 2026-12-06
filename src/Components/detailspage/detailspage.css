@@ -408,17 +408,26 @@
     var(--surface);
 }
 
-/* ---------- Loading ---------- */
-.skeleton-hero {
-  height: 12rem;
+/* ---------- Loading ----------
+   While the details load: two dashes where the temperature will be, about
+   where the hero puts it (below the city's name) */
+.details-pending {
+  min-height: 60vh;
 }
 
-.skeleton-hourly {
-  height: 9.5rem;
+.pending-temperature {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  padding-top: 4.5rem;
 }
 
-.skeleton-card {
-  height: 11.5rem;
+.pending-temperature > span {
+  width: 1.6rem;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--text-strong);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 18%);
 }
 
 /* ---------- Hourly strip (ui-sdk ScrollArea) ---------- */
@@ -890,10 +899,6 @@
 .daily-source a {
   color: var(--text);
   text-underline-offset: 2px;
-}
-
-.skeleton-daily {
-  height: 9rem;
 }
 
 /* ---------- Sun path ---------- */

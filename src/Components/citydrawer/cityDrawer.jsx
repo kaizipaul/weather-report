@@ -21,12 +21,32 @@ const SNAP_POINTS = [0.93, 1];
 // much later, and not at all when the page loads with the sheet open).
 const REVEAL_AFTER_MS = 400;
 
+// On phones ui-sdk would hand the sheet to native scroll snapping, which
+// lands hard at the top and won't follow a finger back down; its own spring
+// does both. A slower spring with less overshoot eases into the top.
+const PHYSICS = { response: 0.42, momentumDampingRatio: 0.95 };
+
+// how long the cards keep their frost after the sheet leaves the top: its
+// blur follows the spring down to nothing first (see sky.css)
+const UNFROST_AFTER_MS = 500;
+
 const CityDrawer = ({ city = null, onClose }) => {
   const cityId = city ? city.id : null;
   const [revealedId, setRevealedId] = useState(null);
   const [snapPoint, setSnapPoint] = useState(SNAP_POINTS[0]);
   const scrollRef = useRef(null);
   const full = snapPoint === SNAP_POINTS[1];
+  const [frosted, setFrosted] = useState(false);
+  const unfrost = useRef(0);
+
+  // counted from when the finger lifts, as a drag down can outlast it
+  const settleFrost = () => {
+    clearTimeout(unfrost.current);
+    if (full) setFrosted(true);
+    else unfrost.current = setTimeout(() => setFrosted(false), UNFROST_AFTER_MS);
+  };
+  useEffect(settleFrost, [full]);
+  useEffect(() => () => clearTimeout(unfrost.current), []);
 
   // each city opens at the lower point
   useEffect(() => {
@@ -49,9 +69,17 @@ const CityDrawer = ({ city = null, onClose }) => {
       snapPoint={snapPoint}
       onSnapPointChange={setSnapPoint}
       expandOnScroll
+      driver="pointer"
+      physics={PHYSICS}
     >
       <DrawerBackdrop className="sheet-backdrop" />
-      <DrawerContent className="sheet" initialFocus="content">
+      <DrawerContent
+        className="sheet"
+        initialFocus="content"
+        data-frosted={frosted || undefined}
+        onPointerUp={settleFrost}
+        onTouchEnd={settleFrost}
+      >
         <div className="sheet-grip" aria-hidden="true" />
         <div className="sheet-header">
           <DrawerTitle className="eyebrow sheet-title">

@@ -106,7 +106,7 @@ const WindSpeedCard = ({
       sub={reading ? name : null}
       aside={reading}
       note={reading
-        ? `Gusts up to ${Math.round(gusts)} km/h`
+        ? `Gusts up to ${Math.round(gusts)}\u00a0km/h`
         : `${breeze} · gusts ${Math.round(gusts)} km/h`}
     >
       <div

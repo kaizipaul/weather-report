@@ -491,12 +491,37 @@
   height: 1.15em;
 }
 
-.fs-tile .wind-card > .tile-figure {
-  align-self: center;
-  height: 100%;
-  max-height: 10rem;
-  aspect-ratio: 1;
+/* The wind tile's dial is its picture, sized from the tile itself (a
+   size container), not from what the title and note rows leave: it takes
+   the right side from under the title to the bottom edge, reaching a
+   little into the tile's padding, as big as the height allows and at
+   most a little over half the width. The reading, the breeze and the
+   gusts stack on the left. */
+.fs-tile:has(> .wind-card) {
+  container-type: size;
 }
+
+.fs-tile .wind-card {
+  grid-template-rows: auto auto auto 1fr;
+}
+
+.fs-tile .wind-card > .tile-note {
+  grid-column: 1;
+  grid-row: 4;
+  align-self: end;
+}
+
+/* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
+.fs-tile .wind-card > .tile-figure {
+  grid-row: 2 / -1;
+  align-self: end;
+  justify-self: end;
+  width: min(54cqw, calc(100cqh - var(--fs-panel-pad) * 1.6 - 1.5em));
+  height: auto;
+  margin: 0 calc(var(--fs-panel-pad-x) * -0.45) calc(var(--fs-panel-pad) * -0.55) 0;
+  aspect-ratio: 1 / 1;
+}
+/* stylelint-enable unit-no-unknown */
 
 .fs-tile .compass-wrap,
 .fs-tile .compass {

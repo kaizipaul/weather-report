@@ -285,11 +285,21 @@
   font-size: clamp(7rem, 22vmin, 20rem);
 }
 
+/* The tiles are at most 4:3, from the height they're given: on a screen
+   wider than 16:10 they no longer stretch sideways, and the extra width
+   goes to the sky beside the reading; on a narrower one they fill their
+   column as before. The block is a size container, so each tile's width
+   is known before its insides are laid out (the wind dial is sized from
+   its tile's height). */
 .fs-tiles {
+  --tiles-gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+
+  container-type: size;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, auto);
   grid-auto-rows: minmax(0, 1fr);
-  gap: clamp(0.75rem, 1.6vmin, 1.5rem);
+  justify-content: end;
+  gap: var(--tiles-gap);
   min-height: 0;
   text-shadow: 0 1px 10px rgb(0 0 0 / 38%);
 }
@@ -302,6 +312,13 @@
   min-height: 0;
   border-radius: var(--fs-radius);
 }
+
+/* (at most 4:3: see .fs-tiles) */
+/* stylelint-disable unit-no-unknown -- cqw, cqh: container query units */
+.fs-tiles > .fs-tile {
+  width: min(calc((100cqw - var(--tiles-gap)) / 2), calc((100cqh - var(--tiles-gap)) * 2 / 3));
+}
+/* stylelint-enable unit-no-unknown */
 
 .fs-tile > .card,
 .has-sky .fs-tile > .card {

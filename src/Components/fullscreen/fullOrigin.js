@@ -65,7 +65,8 @@ export default function growToScreen(panel, ready = Promise.resolve()) {
       { clipPath: inset(from, vw, vh, `${r}px`) },
       { clipPath: inset(box, vw, vh, '0px') },
     ], { duration: GROW_MS, easing: EASE, fill: 'forwards' }).finished.catch(() => {});
-  });
+  // whatever goes wrong, the view still arrives (and the panel shows again)
+  }).catch(() => panel.classList.remove('sheet-origin'));
   const done = () => {
     if (gone) return;
     gone = true;
@@ -117,7 +118,8 @@ export function shrinkToPanel(panel, view) {
       { clipPath: inset(box, vw, vh, '0px') },
       { clipPath: inset(to, vw, vh, `${r}px`) },
     ], { duration: SHRINK_MS, easing: EASE, fill: 'forwards' }).finished.catch(() => {});
-  });
+  // whatever goes wrong, the view still closes
+  }).catch(() => {});
   const remove = () => {
     panel.classList.remove('sheet-origin');
     ghost.remove();

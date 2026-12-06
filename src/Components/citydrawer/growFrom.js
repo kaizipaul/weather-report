@@ -44,8 +44,15 @@ export const makeGhost = (card, to) => {
   document.body.append(ghost);
   ghost.showPopover();
   // a copy is a still: its own arrival (rolling digits, surfacing cards)
-  // would replay from the start
-  copy.getAnimations({ subtree: true }).forEach((a) => a.finish());
+  // would replay from the start. An endless one (the sun breathing by day)
+  // has no end to skip to, and finish() throws: stop it instead.
+  copy.getAnimations({ subtree: true }).forEach((a) => {
+    try {
+      a.finish();
+    } catch {
+      a.cancel();
+    }
+  });
   return { ghost, copy };
 };
 

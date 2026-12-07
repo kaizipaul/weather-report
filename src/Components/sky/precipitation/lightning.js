@@ -248,7 +248,7 @@ export default function createLightning() {
   const ve = new Vector3();
   const ve2 = new Vector3();
   const flatP = new Float32Array(MAX_POINTS * 2);
-  let built = -1;
+  let built = null;
   let used = 0;
   let w = 1;
   let h = 1;

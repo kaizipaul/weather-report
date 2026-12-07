@@ -31,14 +31,19 @@ export const FLORA_LOOKS = {
 
 // the broadleaves' year, by the north's day: turning from mid-September
 // to mid-October, falling through November, bare until the leaves break
-// in April
-export function leafYear(d) {
+// in April. Further north, autumn comes earlier and spring later (`late`,
+// days: at 62° the birches are gold by early September, bare by mid
+// October, in leaf again only at the end of May)
+export function leafYear(d, late = 0) {
   let turn = 0;
-  if (d >= 250) turn = smooth(250, 290, d);
-  else if (d < 95) turn = 1;
+  const t0 = 250 - late;
+  const b0 = 295 - late;
+  const s0 = 95 + late;
+  if (d >= t0) turn = smooth(t0, t0 + 40, d);
+  else if (d < s0) turn = 1;
   let bare = 0;
-  if (d >= 295) bare = smooth(295, 330, d);
-  else if (d < 125) bare = 1 - smooth(95, 125, d);
+  if (d >= b0) bare = smooth(b0, b0 + 35, d);
+  else if (d < s0 + 30) bare = 1 - smooth(s0, s0 + 30, d);
   return { turn, bare };
 }
 
@@ -54,7 +59,7 @@ export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
   };
   // (deciduous woods are the temperate lands'; the Mediterranean's
   // evergreen, the tropics' have no autumn)
-  const { turn, bare } = leafYear(d);
+  const { turn, bare } = leafYear(d, 2 * Math.max(0, Math.min(a, 70) - 50));
   let decid = 1 - tr;
   if (look) decid = look === 'temperate' || look === 'boreal' ? 1 : 0;
   return {

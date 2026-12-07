@@ -31,4 +31,11 @@ describe('floraFor', () => {
     expect(f.conifer).toBe(0.75);
     expect(f.savanna).toBe(0);
   });
+  it('brings autumn earlier and spring later in the north', () => {
+    const n = floraFor({ lat: 62, day: 300 });
+    const s = floraFor({ lat: 50, day: 300 });
+    expect(n.bare).toBeGreaterThan(0.8);
+    expect(s.bare).toBeLessThan(0.1);
+    expect(floraFor({ lat: 62, day: 130 }).bare).toBeGreaterThan(0.5);
+  });
 });

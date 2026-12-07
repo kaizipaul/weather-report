@@ -142,6 +142,19 @@ export const LAND_COMMON = /* glsl */`
       // (a conifer forest's roof is a saw of spires, one every few metres)
       float saw = 1.0 - abs(fract(x / 0.004 + landNoise(x * 30.0)) * 2.0 - 1.0);
       roof *= mix(1.0, 0.55 + 0.9 * saw * saw * (0.7 + 0.3 * landNoise(x * 400.0)), uConifer);
+      // (and the taiga's skyline is never ruled: stands of different ages,
+      // a young one half the height of the old beside it, a cut or a bog
+      // a gap; now and then an old pine standing proud of the rest)
+      float bo = smoothstep(0.5, 0.8, uConifer);
+      float age = landNoise(x * 7.0 + float(i) * 13.0 + uLandSeed);
+      float gap = smoothstep(0.78, 0.84, landNoise(x * 11.0 + float(i) * 3.1 + 40.0));
+      roof *= mix(1.0, mix(0.55, 1.2, smoothstep(0.25, 0.75, age)) * (1.0 - 0.85 * gap), bo);
+      float pc = x / 0.045;
+      float pid = floor(pc);
+      float ph = landHash(pid * 7.13 + float(i) * 31.0 + uLandSeed);
+      float pu = (pc - pid - 0.2 - 0.6 * fract(ph * 17.0)) * 0.045 / 0.0035;
+      if (ph < 0.35 * bo && abs(pu) < 1.0 && roof > 0.004)
+        roof = max(roof, roof * 1.35 * pow(1.0 - pu * pu, 0.5));
       // (the crowns above it only show their tops, softened)
       float lump = best.x > roof ? roof + (best.x - roof) * 0.45 : roof;
       if (lump > 0.0) best = vec4(lump, best.x > roof ? best.y : (landNoise(x * 220.0) - 0.5) * 1.4,

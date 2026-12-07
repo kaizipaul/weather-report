@@ -50,7 +50,10 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
 //   ?aurora=0.8   tonight's aurora, 0 quiet to 1 a great storm
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
-const debug = (() => {
+// Read again on popstate, so a script can step one loaded page through
+// many scenes (history.pushState, then a popstate event) without the
+// shaders compiling again; the tier, freeze, grade and flash stay as loaded
+const readDebug = () => {
   const q = new URLSearchParams(window.location.search);
   const num = (k) => (q.get(k) !== null && q.get(k) !== '' && !Number.isNaN(+q.get(k)) ? +q.get(k) : null);
   return {
@@ -82,7 +85,8 @@ const debug = (() => {
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
   };
-})();
+};
+let debug = readDebug();
 
 const withDebug = (w) => {
   if (!w) return w;
@@ -148,6 +152,15 @@ const Sky = () => {
   const shown = useRef(false);
   // (a count, not a flag: each new scene re-sends everything to it)
   const [ready, setReady] = useState(0);
+  const [, setDebugRead] = useState(0);
+  useEffect(() => {
+    const reread = () => {
+      debug = readDebug();
+      setDebugRead((n) => n + 1);
+    };
+    window.addEventListener('popstate', reread);
+    return () => window.removeEventListener('popstate', reread);
+  }, []);
   const lab = useSkyLab();
   // the city's weather, at the moment the time scrubber points to (if any)
   const city = useSkyWeather();
@@ -481,12 +494,14 @@ const Sky = () => {
   }, [ready, profiling, tier]);
 
   // the stars for the city's latitude and solar time
-  const starKey = pos ? [pos.hour, pos.day, weather?.lat ?? 0].map((v) => v.toFixed(3)).join() : '';
+  const starKey = pos
+    ? [pos.hour, pos.day, weather?.lat ?? 0, debug.aurora ?? -1].map((v) => v.toFixed(3)).join()
+    : '';
   useEffect(() => {
     if (!ready || !starKey) return;
-    const [hour, day, lat] = starKey.split(',').map(Number);
+    const [hour, day, lat, aur] = starKey.split(',').map(Number);
     skyRef.current?.setStars({
-      hour, day, lat, aurora: debug.aurora,
+      hour, day, lat, aurora: aur < 0 ? null : aur,
     });
   }, [ready, starKey]);
 

@@ -79,8 +79,10 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
   const final = material(FINAL_FRAGMENT, {
     tSky: { value: display.texture },
     // the stars at full sharpness (set by the sky), how much of a full
-    // moon's light is up, and the clock (they twinkle)
+    // moon's light is up, and the clock
     tStars: { value: null },
+    // and the brighter stars, twinkling, on a texture of their own
+    tPoints: { value: null },
     uStars: { value: 0 },
     uMoonWash: { value: 0 },
     // and how much light pollution (0 a dark site, 1 a city)

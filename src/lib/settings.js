@@ -23,7 +23,7 @@ const settings = {
   // Light pollution at night (no weather service reports it): how much,
   // from a dark-sky site to a city centre, and the street lamps' colour
   // (Components/sky/celestial/skyGlow.js)
-  skyGlow: pref('sky-glow', ['dark', 'rural', 'suburb', 'city'], 'city'),
+  skyGlow: pref('sky-glow', ['dark', 'rural', 'suburb', 'city'], 'dark'),
   skyLamps: pref('sky-lamps', ['sodium', 'mixed', 'led'], 'mixed'),
   // How one city looks in full screen: A · Ambient or B · Studio
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),

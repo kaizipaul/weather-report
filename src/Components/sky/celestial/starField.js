@@ -1,7 +1,7 @@
 import {
   BufferAttribute, CustomBlending, BufferGeometry, HalfFloatType, LinearFilter, Matrix3, Mesh,
   NoBlending, OneFactor, OrthographicCamera, PlaneGeometry, Points, RGBAFormat, Scene,
-  ShaderMaterial, Vector2, WebGLRenderTarget, ZeroFactor,
+  ShaderMaterial, Vector2, WebGLRenderTarget,
 } from 'three';
 
 // The night sky behind the air and the clouds: the real stars (Yale Bright
@@ -105,9 +105,17 @@ const STAR_VERTEX = /* glsl */`
   attribute vec2 aStar;   // magnitude, spectral class 0..6 (O..M)
   uniform mat3 uEqToWorld;
   uniform vec3 uCamFwd, uCamRight, uCamUp;
-  uniform vec2 uTan;
-  uniform float uScale;
+  uniform vec2 uTan, uPx;
+  uniform float uScale, uTime, uTwinkle;
   varying vec3 vColor;
+
+  // a star's own random numbers, from where it is on the sky (fixed, so the
+  // same star always twinkles the same way at the same time)
+  vec3 hash3(vec3 p) {
+    p = fract(p * vec3(443.897, 441.423, 437.195));
+    p += dot(p, p.yzx + 19.19);
+    return fract((p.xxy + p.yzz) * p.zyx);
+  }
 
   // colour by temperature: blue-white O/B to orange-red M
   vec3 tint(float c) {
@@ -132,8 +140,39 @@ const STAR_VERTEX = /* glsl */`
     float flux = pow(10.0, -0.28 * (aStar.x + 0.25 * airmass - 1.0));
     // the brightest spread a little wider, as on a photograph
     float size = (1.6 + clamp(2.0 - aStar.x, 0.0, 3.5) * 0.7) * uScale;
+    vec3 col = tint(aStar.y);
+
+    // Scintillation: the starlight crosses pockets of air of slightly
+    // different warmth, drifting on the wind, each a weak lens. A star is a
+    // point, so the whole of it is focused and thrown off by turns: it
+    // flickers, each star on its own. The more air, the more of it: barely
+    // at the zenith, strong low down, where the brightest flash and change
+    // colour (the air spreads the colours a little apart, and each takes a
+    // different path). Three beats at a few hertz each, a different set per
+    // star, under the sky's ~20 frames a second.
+    if (uTwinkle > 0.0) {
+      vec3 h = hash3(aEq * 7.31 + 3.7);
+      vec3 hp = hash3(aEq * 13.1 + 1.9) * 6.2831853;
+      float t = uTime;
+      float n = 0.55 * sin(t * (9.0 + 8.0 * h.x) + hp.x)
+              + 0.3 * sin(t * (17.0 + 10.0 * h.y) + hp.y)
+              + 0.15 * sin(t * (29.0 + 12.0 * h.z) + hp.z);
+      float amp = uTwinkle * min(0.85, 0.07 * pow(max(airmass, 1.0), 1.5));
+      flux *= max(0.0, 1.0 + amp * n);
+      size *= max(0.6, 1.0 + 0.3 * amp * n);
+      // the colours, each on its own beat, only low down
+      float chroma = uTwinkle * smoothstep(2.5, 6.0, airmass) * 0.45;
+      float w = 11.0 + 9.0 * h.y;
+      vec3 c = vec3(sin(t * w + hp.z), sin(t * w * 1.13 + hp.z + 2.1),
+                    sin(t * w * 0.87 + hp.z + 4.2));
+      col = max(col * (1.0 + chroma * c), vec3(0.0));
+      // and the point itself shivers a little (seeing): under a pixel at
+      // the zenith, about one low down
+      vec2 jig = vec2(sin(t * (13.0 + 7.0 * h.z) + hp.x), cos(t * (15.0 + 6.0 * h.x) + hp.y));
+      gl_Position.xy += jig * amp * 0.8 * uPx;
+    }
     gl_PointSize = size;
-    vColor = tint(aStar.y) * flux * 2.4;
+    vColor = col * flux * 2.4;
   }
 `;
 
@@ -143,8 +182,7 @@ const STAR_FRAGMENT = /* glsl */`
   void main() {
     vec2 d = gl_PointCoord - 0.5;
     float g = exp(-dot(d, d) * 14.0);
-    // (alpha is the Milky Way's, which the stars leave as it is)
-    gl_FragColor = vec4(vColor * g, 0.0);
+    gl_FragColor = vec4(vColor * g, 1.0);
   }
 `;
 
@@ -172,8 +210,9 @@ const starGeometry = (buffer) => {
 };
 
 /**
- * Returns { texture, setOrientation(mat3 array), setSize(w, h, pixelScale),
- * render(), dispose }; render() only redraws when something moved.
+ * Returns { texture, pointsTexture, setOrientation(mat3 array),
+ * setSize(w, h, pixelScale), render(time, twinkle), dispose }; render()
+ * only redraws when something moved (or the stars twinkle).
  * `onLoad` is called once the catalogue arrives (a still sky must redraw).
  */
 export default function createStarField(renderer, {
@@ -213,14 +252,31 @@ export default function createStarField(renderer, {
     depthTest: false,
     depthWrite: false,
     transparent: true,
-    // (added to the colour; the alpha, the Milky Way, kept)
+    // (overlapping stars add up)
     blending: CustomBlending,
     blendSrc: OneFactor,
     blendDst: OneFactor,
-    blendSrcAlpha: ZeroFactor,
-    blendDstAlpha: OneFactor,
-    uniforms: { ...shared, uScale: { value: 1 } },
+    uniforms: {
+      ...shared,
+      uScale: { value: 1 },
+      uPx: { value: new Vector2(1, 1) },
+      uTime: { value: 0 },
+      // how much they twinkle (0 with reduced motion)
+      uTwinkle: { value: 1 },
+    },
   });
+  // the catalogue stars have a texture of their own: they twinkle, so it is
+  // redrawn with each sky frame (a few thousand points), while the Milky
+  // Way's costlier one is redrawn only when the view or the time moves
+  const pointsTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    format: RGBAFormat,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
+  const pointsScene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const scene = new Scene();
   const quad = new Mesh(new PlaneGeometry(2, 2), milky);
@@ -234,15 +290,17 @@ export default function createStarField(renderer, {
     .then((buffer) => {
       stars = new Points(starGeometry(buffer), starMat);
       stars.frustumCulled = false;
-      stars.renderOrder = 1;
-      scene.add(stars);
+      pointsScene.add(stars);
       dirty = true;
       onLoad();
     })
     .catch(() => {}); // the Milky Way alone, then
 
   return {
+    // the Milky Way (alpha) and its faint stars (rgb)
     texture: target.texture,
+    // the catalogue stars, twinkling
+    pointsTexture: pointsTarget.texture,
     get loaded() { return stars !== null; },
     setOrientation(m) {
       eqToWorld.fromArray(m);
@@ -250,23 +308,38 @@ export default function createStarField(renderer, {
     },
     setSize(w, h, scale = 1) {
       target.setSize(w, h);
+      pointsTarget.setSize(w, h);
+      starMat.uniforms.uPx.value.set(2 / w, 2 / h);
       milky.uniforms.uRes.value.set(w, h);
       shared.uTan.value.set(view.tan.x, view.tan.y);
       starMat.uniforms.uScale.value = scale;
       dirty = true;
     },
-    // returns true if it redrew
-    render() {
-      if (!dirty) return false;
+    // the stars at `time` (seconds), twinkling by `twinkle` (0 to 1; only
+    // redrawn each time while it twinkles). Returns true if it redrew.
+    render(time = 0, twinkle = 0) {
+      const u = starMat.uniforms;
+      const moving = twinkle > 0 && stars !== null
+        && (u.uTime.value !== time || u.uTwinkle.value !== twinkle);
+      if (!dirty && !moving) return false;
       const prev = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
+      if (dirty) {
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+      }
+      u.uTime.value = time;
+      u.uTwinkle.value = twinkle;
+      // (the renderer's clear colour is black: the stars add onto nothing)
+      renderer.setRenderTarget(pointsTarget);
+      renderer.clear();
+      if (stars) renderer.render(pointsScene, camera);
       renderer.setRenderTarget(prev);
       dirty = false;
       return true;
     },
     dispose() {
       target.dispose();
+      pointsTarget.dispose();
       [milky, starMat].forEach((m) => m.dispose());
       quad.geometry.dispose();
       stars?.geometry.dispose();

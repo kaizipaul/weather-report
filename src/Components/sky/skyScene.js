@@ -1089,6 +1089,7 @@ export default function createSky(canvas, {
   // (the stars reach the screen in the last pass, at its full sharpness)
   if (post && stars) {
     post.film.tStars.value = stars.texture;
+    post.film.tPoints.value = stars.pointsTexture;
     post.film.uStars.value = 1;
   }
   // the Moon's colour and elevation maps (NASA LRO), loaded after first paint
@@ -1672,11 +1673,18 @@ export default function createSky(canvas, {
     });
   };
 
+  let stepping = false;
   const drawSky = () => {
     const u = sky.uniforms;
     mark('atmosphere');
     updateAtmosphere();
-    stars?.render();
+    // the stars twinkle (at night only, and not when the sky is still or
+    // motion is reduced: then they hold steady)
+    if (stars) {
+      const night = u.uSunDir.value.y < 0.05;
+      const twinkle = night && (!still || stepping) && !(calm && calm.matches) ? 1 : 0;
+      stars.render(clock, twinkle);
+    }
     mark('clouds');
     if (clouds) {
       // a lightning flash changes the clouds faster than history can follow
@@ -1915,6 +1923,8 @@ export default function createSky(canvas, {
     // over 'passes' marches)
     stepTo(t, passes = 8) {
       clock = t;
+      // (a stepped still shows the stars twinkling, as the sky would)
+      stepping = true;
       apply();
       if (clouds) {
         updateAtmosphere();

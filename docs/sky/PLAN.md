@@ -617,8 +617,15 @@ An audit of moonlit, moonless and cloudy nights (`?moon=` 0–0.5, `?time=`), th
 
 Neither weather service reports it: WeatherAPI and Open-Meteo have no sky brightness, and the real sources (the World Atlas of Artificial Night Sky Brightness, NASA's VIIRS night lights) have no simple per-city API. So it is a choice in Sky lab, kept on the device (`settings.skyGlow`, `settings.skyLamps`), or `?glow=dark|rural|suburb|city&lamps=sodium|mixed|led`.
 
-- **Amount:** dark sky 0.03, rural 0.15, suburb 0.45, city 1 (the sky's tuned default, unchanged).
+- **Amount:** dark sky 0.03, rural 0.15, suburb 0.45, city 1 (the level the sky was tuned at). The default is **dark sky** until real data picks it.
 - **Lamps:** sodium amber, a mix (the old constant), or cool white LEDs, all at the same brightness.
 - `CITY_GLOW` is now the uniform `uCityGlow` (atmosphere/shaders.js), set in the sky and the clouds by `setSkyGlow` from celestial/skyGlow.js. It lights the low sky, the fog and the clouds' undersides.
 - It takes the stars with it: the Milky Way is kept by `1 − 0.7·amount^0.7` (almost all of it from a dark site, 30% from a city), and the limiting magnitude's sky term is scaled 0.5× (dark) to 1.6× (city).
 - From a dark site, moonless clouds are black shapes against the Milky Way; over a city they glow amber (sodium) or grey (LED).
+
+**Twinkle (scintillation).** Each catalogue star flickers on its own: three sine beats (9–41 Hz bands, per-star rates and phases hashed from its sky position, so deterministic), with strength growing with airmass (`0.07·X^1.5`, capped at 0.85): steady near the zenith, flashing low down. Low stars (airmass 2.5–6) also flicker in colour (per-channel beats) and shiver by up to about a pixel (seeing). The catalogue points now draw to their own full-resolution texture (`pointsTexture`), redrawn every sky frame while they twinkle; the Milky Way and faint-star texture is still redrawn only when the view moves. The final pass adds both. Off by day, with a still sky, and with reduced motion; `skyStep` (freeze) still shows it. The old per-pixel screen-noise twinkle is gone.
+
+**Next (another day): real night-light data.** The app should learn each place's sky brightness itself rather than ask. Options found:
+- *Population* from Open-Meteo's geocoding (a separate free API, saved cities' names only): over ~1 M a city, 100 k–1 M a suburb or city, under 10 k rural. But it names the town, not the spot: a town in a big city's sprawl reads rural while its sky is suburban.
+- *A bundled grid of real sky brightness* (the World Atlas of Artificial Night Sky Brightness, or NASA's VIIRS night lights), a few hundred KB, looked up on the device. It works for the viewer's own location too, since nothing leaves the device. Check the data's licence first.
+- Privacy holds either way: the viewer's own location goes only to WeatherAPI.

@@ -231,23 +231,12 @@ export const FILM_GLSL = /* glsl */`
 // so it can't crawl.
 export const FINAL_FRAGMENT = /* glsl */`
   precision highp float;
-  uniform sampler2D tSky, tStars;
+  uniform sampler2D tSky, tStars, tPoints;
   uniform float uGrain, uStars, uMoonWash, uTime, uGlow;
   varying vec2 vUv;
   ${FILM_GLSL}
 
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-  float hash12(vec2 p) {
-    vec3 q = fract(vec3(p.xyx) * 0.1031);
-    q += dot(q, q.yzx + 33.33);
-    return fract((q.x + q.y) * q.z);
-  }
-  float vnoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x),
-               mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
-  }
 
   void main() {
     vec4 sky = texture2D(tSky, vUv);
@@ -256,11 +245,9 @@ export const FINAL_FRAGMENT = /* glsl */`
     // where the sky lets them through (its alpha: the night's clear share
     // past the clouds, the land and the moon)
     if (uStars > 0.5 && sky.a > 0.003) {
-      vec3 st = texture2D(tStars, vUv).rgb;
-      // scintillation: they twinkle, most low down, where their light
-      // crosses the most air
-      float tw = vnoise(gl_FragCoord.xy * 0.35 + vec2(uTime * 7.0, -uTime * 5.0));
-      st *= 1.0 + (tw - 0.5) * mix(0.25, 0.9, smoothstep(0.45, 0.05, vUv.y));
+      // the faint ones (steady: too faint to see flicker) and the
+      // catalogue's, each twinkling on its own (celestial/starField.js)
+      vec3 st = texture2D(tStars, vUv).rgb + texture2D(tPoints, vUv).rgb;
       // a star shows by its contrast with the sky behind it: the faint ones
       // go first, by the moon, low in the city's glow, in twilight and
       // under a bright moon, and the brightest stay (the limiting magnitude)

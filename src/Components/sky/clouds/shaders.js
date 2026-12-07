@@ -157,7 +157,10 @@ const CLOUD_COMMON = /* glsl */`
     // stratus barely, it is a smooth sheet)
     // (built as a cumulus grows: its bubbles big and sparse at the base,
     // small and tightly packed toward the top, where it boils hardest)
-    float heap = (1.0 - uFlat) * (1.0 - 0.5 * uDark);
+    // (stratocumulus is heaped too, if less: each cell is a flattened
+    // cumulus with its own lumpy top and crisp, light-catching skin; a
+    // deck that is smooth all over looks moulded)
+    float heap = max(1.0 - uFlat, 0.55 * sc) * (1.0 - 0.5 * uDark);
     float bubble = mix(1.4, mix(2.0, 0.85, sat(hf)), heap);
     // (the bubbles are not carried rigidly with the cloud: they rise
     // through it, fastest in a growing heap's top, so the edges boil and

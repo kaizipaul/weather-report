@@ -728,14 +728,18 @@ const SKY_FRAGMENT = /* glsl */`
       float broken = smoothstep(0.0, 0.4, 4.0 * m * (1.0 - m));
       float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
-                     * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken;
+                     * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken
+                     // (beams are a low sun's: its light crosses many km of
+                     // hazy air to reach us. Overhead they are faint, or a
+                     // cloud's edge crossing the sun throws a hard fan)
+                     * mix(0.25, 1.0, smoothstep(0.6, 0.15, uSunDir.y));
       // (strongest near the sun and gone smoothly a screen or so out: a
       // beam far from its source is too faint to see against the sky)
       float glowAt = (0.3 + 0.7 * exp(-len * 1.8)) * smoothstep(1.5, 0.6, len);
       // contrast only, round the average light: beams lighter, the shadows
       // between them darker, the sky's overall brightness kept (an added
       // glow greys the whole fan)
-      float stripe = clamp((ratio - m) * 6.0, -0.85, 3.0);
+      float stripe = clamp((ratio - m) * 6.0, -0.85, 1.8);
       // (in the open air only: a cloud near the sun would count itself
       // as the shadow and go muddy)
       float self = smoothstep(0.3, 0.8, cl.a);
@@ -1861,14 +1865,31 @@ export default function createSky(canvas, {
       u.uLarch.value.set(larchTurn, larchBare);
       if (!frame) render();
     },
-    // what the scene shows: 'sky', the sky alone (the camera raised, the
-    // horizon just under the screen), or 'land', the sky over the land
-    // and water round the city
     // (debug: the screen-space crepuscular stripes on or off)
     setRays(on) {
       sky.uniforms.uRays.value = on ? 1 : 0;
       if (!frame) render();
     },
+    // (debug, for recording a still sky in motion one frame at a time:
+    // the clock set to t seconds and a frame drawn, its clouds accumulated
+    // over 'passes' marches)
+    stepTo(t, passes = 8) {
+      clock = t;
+      apply();
+      if (clouds) {
+        updateAtmosphere();
+        clouds.reset();
+        for (let i = 0; i < passes; i += 1) clouds.render(1 / (i + 1));
+      }
+      drawSky();
+      present();
+      drawWeather(true);
+      readLensState();
+      drawLenses();
+    },
+    // what the scene shows: 'sky', the sky alone (the camera raised, the
+    // horizon just under the screen), or 'land', the sky over the land
+    // and water round the city
     setScene(mode) {
       view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
       clouds?.reset();

@@ -244,6 +244,9 @@ const Sky = () => {
         return; // no WebGL after all
       }
       skyRef.current = sky;
+      // (a frozen sky can be stepped through time from the console, to
+      // record its motion frame by frame: window.skyStep(seconds))
+      if (debug.freeze) window.skyStep = (t, passes) => sky.stepTo(t, passes);
 
       const theme = () => {
         const { rgb, dark } = pageTone();

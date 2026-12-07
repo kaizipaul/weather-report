@@ -1439,6 +1439,7 @@ export default function createSky(canvas, {
     glass.uniforms.uTime.value = clock;
     glass.uniforms.uRain.value = now.rain;
     glass.uniforms.uNight.value = 1 - now.day;
+    glass.uniforms.uFlash.value = sky.uniforms.uFlash.value / 0.55;
     // the window mists over in wet weather (rain, mist, fog), as heavily as
     // the air's humidity and temperature say (a guess without them)
     {

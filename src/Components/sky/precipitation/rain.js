@@ -24,6 +24,8 @@ const RAIN_VERTEX = /* glsl */`
   attribute vec2 aCorner;   // x across (-1, 1), y along the streak (0 head, 1 tail)
   attribute vec4 aSeed;     // x, y in 0..1, z depth 0..1, w size
   uniform float uTime, uShutter, uTanY, uAspect, uFocus;
+  // how hard it rains (0..1): the drops' sizes follow it
+  uniform float uAmount;
   // the wind now (m/s, across the screen and away from the viewer) and
   // how far it has carried the air sideways so far (m)
   uniform float uWindX, uWindZ, uDrift;
@@ -44,11 +46,19 @@ const RAIN_VERTEX = /* glsl */`
     // wind's slant), wrapping round as the drops fall
     float hh = z * uTanY * 1.25;
     float hw = hh * uAspect + z * 0.4;
-    // terminal speed: 2 mm drops fall ~6.5 m/s, big ones ~9
-    float speed = 6.0 + aSeed.w * 3.0;
+    // the drops' sizes follow the rain (Marshall-Palmer): drizzle is a
+    // mist of fine drops a few tenths of a millimetre across, a downpour
+    // has drops of 2-5 mm. Each falls at its terminal speed (Atlas et al.
+    // 1973: v = 9.65 - 10.3 exp(-0.6 D), m/s, D in mm): drizzle drifts
+    // down at 1-2 m/s, short streaks that the wind carries further aside
+    float big = mix(0.12, 1.0, smoothstep(0.08, 0.6, uAmount));
+    float dmm = 0.3 + aSeed.w * 4.2 * big;
+    float speed = max(0.8, 9.65 - 10.3 * exp(-0.6 * dmm));
+    // (and in drizzle the drops themselves: smaller)
+    float size = aSeed.w * big;
     // drops ride the wind (small ones fully, big ones a little less),
     // with some turbulence from drop to drop
-    float ride = (1.0 - aSeed.w * 0.25) * (0.85 + 0.3 * fract(aSeed.x * 13.7));
+    float ride = (1.0 - size * 0.25) * (0.85 + 0.3 * fract(aSeed.x * 13.7));
     // (and never flatter than ~55°: near the ground the wind drops, and
     // a drop takes a moment to catch up with each gust)
     vec2 hv = vec2(uWindX, -uWindZ) * ride * 0.8;
@@ -75,7 +85,7 @@ const RAIN_VERTEX = /* glsl */`
     // covers less of its pixel, so it is fainter instead
     float pxPerM = uRes.y / (2.0 * uTanY * z);
     // (a little larger than life: rain on a phone screen reads thin)
-    float wTrue = (0.0015 + aSeed.w * 0.004) * pxPerM;
+    float wTrue = (0.0006 + 0.0009 * big + size * 0.004) * pxPerM;
     // out of focus close to the lens: a wider, fainter blur (the light
     // spread over it, not lost)
     float coc = abs(1.0 / z - 1.0 / uFocus) * uRes.y * 0.004;
@@ -84,10 +94,17 @@ const RAIN_VERTEX = /* glsl */`
     vAlpha = sqrt(min(1.0, wTrue / w)) * min(1.0, len / max(wTrue, 1.0));
     // the far curtain dissolves into the rain-filled air
     vAlpha *= exp(-z / 40.0);
+    // heavy rain comes in sheets: denser curtains, tens of metres apart,
+    // carried along with the air (so they sweep across with each gust);
+    // seen in the middle and far layers, where many drops make one
+    float sx = (head.x - uDrift) * 0.11 + z * 0.07;
+    float sheet = 0.5 + 0.32 * sin(sx) + 0.18 * sin(sx * 2.3 + 1.7 + z * 0.05);
+    float sheets = smoothstep(0.45, 0.9, uAmount) * smoothstep(2.0, 10.0, z);
+    vAlpha *= mix(1.0, 0.25 + 1.5 * sheet * sheet, sheets);
     vDepth = z;
     // (big drops wobble slower, ~ the lowest mode of a drop, and a longer
     // streak holds more of its cycles)
-    vWobble = vec2(len / max(w, 1.0) * mix(0.9, 0.45, aSeed.w), fract(aSeed.x * 91.7) * 6.2831853);
+    vWobble = vec2(len / max(w, 1.0) * mix(0.9, 0.45, size), fract(aSeed.x * 91.7) * 6.2831853);
 
     vec2 s = mix(s0, s1, aCorner.y) + nrm * aCorner.x * w * 0.5
            // (rounded ends: grow it by half a width at each end)
@@ -198,6 +215,7 @@ export default function createRain() {
       uRes: { value: new Vector2(1, 1) },
       uSunUv: { value: new Vector2(-10, -10) },
       uOpacity: { value: 0 },
+      uAmount: { value: 0 },
       uGlint: { value: 0 },
       uFlash: { value: 0 },
       uLightCam: { value: new Vector3(0, 1, 0) },
@@ -215,6 +233,7 @@ export default function createRain() {
     setAmount(rain) {
       geo.instanceCount = Math.round(MAX_DROPS * Math.min(1, rain) ** 1.3);
       mat.uniforms.uOpacity.value = Math.min(1, 0.35 + rain * 0.9);
+      mat.uniforms.uAmount.value = Math.min(1, rain);
     },
     setSize(w, h, fovY) {
       mat.uniforms.uRes.value.set(w, h);

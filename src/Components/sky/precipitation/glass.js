@@ -389,6 +389,8 @@ const FRAGMENT = /* glsl */`
   uniform sampler2D tSky, tBlur;
   // uScale: the screen's height in reference units (REF_PX CSS pixels)
   uniform float uTime, uRain, uFog, uScale, uNight, uUiOn;
+  // lightning: how bright the sky outside flashes (0..1)
+  uniform float uFlash;
   // frost (glassFrost.js): how far it has grown; and the sun, where it is
   // (uv, may be off screen) and how strongly it shines on the glass
   uniform float uFrost, uSunGlow;
@@ -565,6 +567,10 @@ const FRAGMENT = /* glsl */`
       // as water, not ink)
       vec3 around = soft;
       vec3 lit = max(sky, around * mix(1.0, 1.6, uNight));
+      // a lightning flash outside: every drop lights up at once, the sky
+      // it gathers suddenly bright
+      vec3 flashL = vec3(0.8, 0.85, 1.0) * uFlash;
+      lit += flashL * 1.4;
       // a fisheye onto the world outside, flipped: a bead of water on the
       // pane is a strong, short lens, so it holds a tiny, sharp, upside-down
       // picture of the whole scene: straight through at its centre, ever
@@ -593,7 +599,7 @@ const FRAGMENT = /* glsl */`
       }
       if (best.px < 2.5) {
         // too small to see into: a faint lighter speck
-        dropCol = mix(around, lit, 0.3) * 1.1 + 0.004;
+        dropCol = mix(around, lit, 0.3) * 1.1 + 0.004 + 0.018 * uNight;
         a *= 0.55;
       } else {
         dropCol = mix(seen, around * 1.15, 0.12 + 0.2 * uNight) * 1.06;
@@ -618,6 +624,16 @@ const FRAGMENT = /* glsl */`
         // (we look at it from behind, so no bright sun-side sparkle)
         float pin = smoothstep(0.12, 0.03, length(n - vec2(-0.25, 0.5)));
         dropCol += (lit * 0.25 + 0.05) * pin;
+        // at night the room behind us is the brightest thing about: its
+        // lamp catches each drop's curved near face, a thin warm rim
+        // (strongest up toward the light) and a brighter glint, so rain
+        // on a dark window still reads as water
+        vec3 room = vec3(0.075, 0.068, 0.058) * uNight;
+        float rimN = smoothstep(0.62, 0.93, r) * (1.0 - smoothstep(0.97, 1.0, r))
+                   * (0.45 + 0.55 * smoothstep(-0.4, 0.7, n.y - 0.3 * n.x));
+        dropCol += room * (rimN * 1.1 + pin * 3.0);
+        // and a flash outside lights the whole lens
+        dropCol += flashL * (0.35 + 0.6 * cres + 0.8 * lip);
       }
       dropCol = max(dropCol, vec3(0.0));
     }
@@ -725,6 +741,7 @@ export default function createGlass() {
       uAspect: { value: 1 },
       uScale: { value: 1 },
       uNight: { value: 0 },
+      uFlash: { value: 0 },
       tFrost: { value: null },
       tUi: { value: null },
       uUiOn: { value: 0 },

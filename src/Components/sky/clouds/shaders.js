@@ -320,16 +320,16 @@ const CLOUD_COMMON = /* glsl */`
       // (its height over the land as the land is drawn: the land's eye is
       // EYE_KM up, this march's 0.2 km. Thinning fast above a man's
       // height, so from up here the tallest spruce stand out of it)
-      float hg = max(h - (length(VIEW_POS) - GROUND_R) + EYE_KM, 0.0);
-      if (uBlow > 0.01 && hg < 0.06) {
+      float hGr = max(h - (length(VIEW_POS) - GROUND_R) + EYE_KM, 0.0);
+      if (uBlow > 0.01 && hGr < 0.06) {
         vec2 bp = vec2(-uBlowDir.y, uBlowDir.x);
         float a = dot(local.xz, uBlowDir) - uBlowRun;
         float c = dot(local.xz, bp);
-        float stream = texture(tShape, vec3(a / 0.3, c / 0.05, hg * 40.0)).r * 0.65
+        float stream = texture(tShape, vec3(a / 0.3, c / 0.05, hGr * 40.0)).r * 0.65
                      + texture(tShape, vec3(a / 1.2 + 0.3, c / 0.25, 0.5)).g * 0.35;
         // (its top ragged: the stream heaves up in billows as it goes)
         float top = mix(0.005, 0.009, stream);
-        snowD += uBlow * 45.0 * exp(-hg / top) * (0.25 + 1.5 * smoothstep(0.3, 0.8, stream));
+        snowD += uBlow * 45.0 * exp(-hGr / top) * (0.25 + 1.5 * smoothstep(0.3, 0.8, stream));
       }
       float fog = layer * (0.35 + 1.3 * wisp) + rainD + snowD;
       float vis = sunVisible(local, h) * hillLight(local.xz, h);

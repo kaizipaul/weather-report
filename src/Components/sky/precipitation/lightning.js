@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, OrthographicCamera,
-  Scene, ShaderMaterial, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh,
+  OrthographicCamera, Scene, ShaderMaterial, Vector3,
 } from 'three';
 
 // Lightning, as a storm makes it: most flashes stay inside the cloud (it
@@ -219,6 +219,8 @@ export default function createLightning() {
     depthTest: false,
     depthWrite: false,
     blending: AdditiveBlending,
+    // (the ribbon's winding flips with the channel's direction)
+    side: DoubleSide,
     uniforms: {
       uLeader: { value: 0 },
       uMain: { value: 0 },

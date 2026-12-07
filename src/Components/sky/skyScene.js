@@ -9,8 +9,7 @@
 // numbers toward the next city's weather, so changing city fades the sky
 // across rather than cutting.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, LineBasicMaterial, LineSegments,
-  Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
+  Color, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
   SRGBColorSpace, TextureLoader,
 } from 'three';
@@ -29,6 +28,7 @@ import { auroraTonight } from './celestial/aurora';
 import createRain from './precipitation/rain';
 import createSnow from './precipitation/snow';
 import createGlass from './precipitation/glass';
+import createLightning, { flashAt, flashNow } from './precipitation/lightning';
 import createSkyLenses from './skyLenses';
 import {
   lensLook, readLenses, setLensEngine, setLensRequest,
@@ -1010,28 +1010,6 @@ export const gustAt = (t) => {
   return x * x * (3 - 2 * x);
 };
 
-// A jagged bolt with a fork or two, in the far distance.
-const boltGeometry = () => {
-  const pts = [];
-  const walk = (x0, y0, steps, spread) => {
-    let [x, y] = [x0, y0];
-    const forks = [];
-    for (let i = 0; i < steps; i += 1) {
-      const nx = x + (Math.random() - 0.5) * spread;
-      const ny = y - 0.9 - Math.random() * 0.8;
-      // three strands side by side read as one bright, thick channel
-      for (let o = -0.05; o < 0.06; o += 0.05) pts.push(x + o, y, -26, nx + o, ny, -26);
-      if (Math.random() < 0.12 && steps > 6) forks.push([nx, ny]);
-      [x, y] = [nx, ny];
-    }
-    forks.forEach(([fx, fy]) => walk(fx, fy, Math.floor(steps / 3), spread * 0.8));
-  };
-  walk((Math.random() - 0.5) * 30, 16, 18, 1.6);
-  const geometry = new BufferGeometry();
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
-  return geometry;
-};
-
 /**
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
  * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
@@ -1262,10 +1240,13 @@ export default function createSky(canvas, {
   const snow = createSnow();
   front.add(snow.mesh);
 
-  const boltMat = new LineBasicMaterial({
-    color: 0xe8ecff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false,
-  });
-  let bolt = null;
+  // lightning bolts, over the finished picture (precipitation/lightning.js)
+  const lightning = createLightning();
+  // (its storm's own numbers: a fixed seed shows the same storm)
+  const stormSeed = Math.floor(seed ?? Math.random() * 1e6);
+  let boltShown = false;
+  // (stepped frame by frame, for recordings: skyStep)
+  let stepping = false;
 
   // the city's wind for the rain (see windOnScreen), and how far it has
   // carried the air sideways
@@ -1296,7 +1277,6 @@ export default function createSky(canvas, {
   sky.uniforms.uGradeAmt.value = gradeMode === 'none' ? 0 : 1;
   let toneAge = Infinity;
   const toneRows = new Uint8Array(4 * 4096);
-  let nextStrike = 3;
   let lastLight = null;
   let lastFlash = 0;
   // lightning on the page's glass too (skyLight.js): only on change
@@ -1305,7 +1285,6 @@ export default function createSky(canvas, {
     lastFlash = v;
     onFlash(v);
   };
-  let strikeAt = -10;
   let grassRun = 0;
   let grassAt = 0;
 
@@ -1559,53 +1538,62 @@ export default function createSky(canvas, {
 
   // where the next flash lights the clouds from inside: somewhere in view,
   // 2–4 km up in the deck 4–14 km away (km, around the viewer)
+  // (a ground flash lights the cloud base, low, over its channel)
   const flashDir = new Vector3();
-  const placeFlash = (a, b, c) => {
+  const flashPos = new Vector3();
+  const placeFlash = (a, b, c, ground = false) => {
     const aspect = view.toP(view.fwd)[0] * 2;
     view.dirAtP((0.15 + a * 0.7) * aspect, 0.45 + b * 0.4, flashDir);
     const dist = 4 + c * 10;
     const flat = Math.hypot(flashDir.x, flashDir.z) || 1;
-    clouds.uniforms.uFlashPos.value.set(
-      (flashDir.x / flat) * dist,
-      2 + b * 2,
-      (flashDir.z / flat) * dist,
-    );
+    const y = ground ? 1.6 + b * 0.6 : 2 + b * 2;
+    flashPos.set((flashDir.x / flat) * dist, y, (flashDir.z / flat) * dist);
+    clouds?.uniforms.uFlashPos.value.copy(flashPos);
   };
 
-  // lightning: a quick double flash, then the bolt fades
-  const strike = (dt) => {
-    if (flash && still && clouds) {
-      // a debug flash, held, for screenshots
-      placeFlash(0.35, 0.5, 0.15);
-      clouds.uniforms.uFlash.value = now.storm;
-      sky.uniforms.uFlash.value = 0.35 * now.storm;
-      return;
+  // lightning (precipitation/lightning.js): the storm's flashes are a
+  // pure function of the clock, so a stepped or frozen frame shows the same
+  // storm; with reduced motion they are softer and never flicker
+  const NO_FLASH = {
+    cloud: 0, sky: 0, leader: 0, main: 0, branch: 0,
+  };
+  // (held for screenshots, ?flash=1: a ground flash at its return stroke)
+  const HELD = {
+    k: -1,
+    start: 0,
+    ground: true,
+    glowUp: 0,
+    leader: 0,
+    strokes: [0],
+    a: 0.35,
+    b: 0.5,
+    c: 0.15,
+    shape: 7,
+  };
+  const HELD_AT = {
+    cloud: 1, sky: 1, leader: 1, main: 1, branch: 0.7,
+  };
+  let placedK = null;
+  const strike = () => {
+    let f = null;
+    let st = NO_FLASH;
+    if (flash && still) {
+      f = HELD;
+      st = HELD_AT;
+    } else if (now.storm >= 0.05 && (!still || stepping)) {
+      f = flashNow(clock, stormSeed, now.storm);
+      if (f) st = flashAt(f, clock - f.start, Boolean(calm && calm.matches));
     }
-    if (now.storm < 0.05 || still) {
-      sky.uniforms.uFlash.value = 0;
-      boltMat.opacity = 0;
-      tellFlash(0);
-      return;
+    if (f && f.k !== placedK) {
+      placeFlash(f.a, f.b, f.c, f.ground);
+      placedK = f.k;
     }
-    nextStrike -= dt;
-    if (nextStrike <= 0) {
-      strikeAt = clock;
-      nextStrike = 2 + Math.random() * (9 - now.storm * 6);
-      if (bolt) {
-        front.remove(bolt);
-        bolt.geometry.dispose();
-      }
-      bolt = new LineSegments(boltGeometry(), boltMat);
-      if (clouds) placeFlash(Math.random(), Math.random(), Math.random());
-      front.add(bolt);
-    }
-    const since = clock - strikeAt;
-    const second = since > 0.12 ? Math.exp(-(since - 0.12) * 10) * 0.8 : 0;
-    const pulse = Math.exp(-since * 14) + second;
-    sky.uniforms.uFlash.value = Math.min(1, pulse) * (themeDark ? 0.55 : 0.35) * now.storm;
-    tellFlash(pulse > 0.02 ? Math.min(1, pulse) * now.storm : 0);
-    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, pulse) * now.storm;
-    boltMat.opacity = Math.min(1, pulse * 1.4);
+    const storm = f === HELD ? Math.max(now.storm, 0.6) : now.storm;
+    sky.uniforms.uFlash.value = Math.min(1, st.sky) * (themeDark ? 0.55 : 0.35) * storm;
+    tellFlash(st.sky > 0.02 ? Math.min(1, st.sky) * storm : 0);
+    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, st.cloud) * storm;
+    const pr = renderer.getPixelRatio();
+    boltShown = lightning.update(f, st, flashPos, view, Math.min(1, now.rain), pr);
   };
 
   // the average relative luminance of the finished sky across the upper
@@ -1673,7 +1661,6 @@ export default function createSky(canvas, {
     });
   };
 
-  let stepping = false;
   const drawSky = () => {
     const u = sky.uniforms;
     mark('atmosphere');
@@ -1726,13 +1713,15 @@ export default function createSky(canvas, {
   // rain, snow and the drops on the glass
   const drawWeather = (falling) => {
     mark('weather');
+    // (the bolt behind the rain)
+    lightning.render(renderer);
     if (falling) renderer.render(front, camera);
     glass.render(renderer);
     unmark();
   };
 
   const render = () => {
-    strike(0);
+    strike();
     // a still sky (or the first frame) has no frames to accumulate the
     // clouds' noise over: march a few now
     if (clouds) {
@@ -1776,7 +1765,7 @@ export default function createSky(canvas, {
     const landEase = 1 - Math.exp(-dt * EASE_GENTLE);
     land.land += (landTo.land - land.land) * landEase;
     land.hills += (landTo.hills - land.hills) * landEase;
-    strike(dt);
+    strike();
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
     // refreshed ~20 times a second
@@ -1786,7 +1775,7 @@ export default function createSky(canvas, {
     // falling rain and snow need every frame; a still sky only needs the
     // screen redrawn when its texture changed (an undrawn frame keeps the
     // last picture on screen)
-    const falling = now.rain > 0.01 || now.snow > 0.01 || boltMat.opacity > 0.01;
+    const falling = now.rain > 0.01 || now.snow > 0.01 || boltShown;
     // (and a glass panel that moved, appeared or went needs its lens redrawn)
     const moved = readLensState();
     if (!fresh && !falling && !moved) return;
@@ -1820,6 +1809,7 @@ export default function createSky(canvas, {
     rain.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
     snow.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
     glass.setSize(w, h);
+    lightning.setSize(fw, fh);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (!frame) {
@@ -1834,6 +1824,7 @@ export default function createSky(canvas, {
   const repaint = () => {
     if (frame || skyAge === Infinity) return;
     present();
+    lightning.render(renderer);
     renderer.render(front, camera);
     glass.render(renderer);
     readLensState();
@@ -1923,8 +1914,10 @@ export default function createSky(canvas, {
     // over 'passes' marches)
     stepTo(t, passes = 8) {
       clock = t;
-      // (a stepped still shows the stars twinkling, as the sky would)
+      // (a stepped still shows the stars twinkling and the storm's
+      // lightning, as the sky would)
       stepping = true;
+      strike();
       apply();
       if (clouds) {
         updateAtmosphere();
@@ -2075,8 +2068,8 @@ export default function createSky(canvas, {
     dispose() {
       cancelAnimationFrame(frame);
       frame = 0;
-      [bolt?.geometry].forEach((g) => g?.dispose());
-      [sky, blit, boltMat].forEach((m) => m.dispose());
+      lightning.dispose();
+      [sky, blit].forEach((m) => m.dispose());
       rain.dispose();
       snow.dispose();
       glass.dispose();

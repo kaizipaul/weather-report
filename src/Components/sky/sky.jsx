@@ -30,6 +30,7 @@ import './skyRim.css';
 import './skyWeather.css';
 import { lakeIce } from './land/lakeIce';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
+import settings, { useSetting } from '../../lib/settings';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
@@ -41,6 +42,8 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
+//   ?scene=sky|land  the sky alone, or over the land and water (Settings'
+//                 choice otherwise; a ?land= shows the land)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
 //   ?style=film|halftone|clean   a print style (skyStyle.js), whatever is chosen
 //   ?snowdepth=0.1&snowfresh=4   snow on the ground (m) and fallen in the
@@ -82,6 +85,7 @@ const readDebug = () => {
     wet: num('wet'),
     aurora: num('aurora'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
+    scene: ['sky', 'land'].includes(q.get('scene')) ? q.get('scene') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
@@ -388,6 +392,15 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setStyle(style);
   }, [ready, style]);
+
+  // what the scene shows: the sky alone (the default, while the land
+  // scenes are worked on), or the sky over the land and water (Sky lab)
+  const chosenScene = useSetting(settings.skyScene);
+  const scene = debug.scene ?? (debug.land ? 'land' : chosenScene);
+  useEffect(() => {
+    if (!ready) return;
+    skyRef.current?.setScene(scene);
+  }, [ready, scene]);
 
   // the land under the sky: the lab's, the URL's, or the city's own (the
   // sea until it is known)

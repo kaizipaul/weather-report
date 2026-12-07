@@ -13,12 +13,13 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  Cloud, CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
+  Aperture, Cloud, CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
 } from '../weatherState';
-import settings from '../../../lib/settings';
+import settings, { useSetting } from '../../../lib/settings';
+import { skyStyle, useSkyStyle } from '../skyStyle';
 import { skyFor } from '../skyParams';
 import { GENERA } from '../clouds/genus';
 import useSkyWeather from '../useSkyWeather';
@@ -111,12 +112,53 @@ Group.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
+// a section's heading, marked when what it holds is still being worked on
+const GroupTitle = ({ icon: Icon, title, experimental = false }) => (
+  <h3 className="eyebrow lab-group-title">
+    <Icon aria-hidden="true" />
+    {title}
+    {experimental && <span className="lab-badge">Experimental</span>}
+  </h3>
+);
+
+GroupTitle.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  title: PropTypes.string.isRequired,
+  experimental: PropTypes.bool,
+};
+
+// a row of choices, as the segmented controls elsewhere in the lab
+const Choice = ({
+  label, value, options, onChange,
+}) => (
+  <SegmentedControl
+    aria-label={label}
+    className="theme-control lab-quality"
+    value={value}
+    onValueChange={(next) => { if (next) onChange(next); }}
+  >
+    <SegmentedControlIndicator className="theme-indicator" />
+    {options.map(([v, l]) => (
+      <SegmentedControlItem key={v} value={v}>{l}</SegmentedControlItem>
+    ))}
+  </SegmentedControl>
+);
+
+Choice.propTypes = {
+  label: PropTypes.string.isRequired,
+  value: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
+  onChange: PropTypes.func.isRequired,
+};
+
 const SkyLab = () => {
   const auto = useAutoTier();
   const perf = useSkyPerf();
   const perfRows = checkBudgets(perf.times, perf.tier);
   const lab = useSkyLab();
   const city = useSkyWeather();
+  const scene = useSetting(settings.skyScene);
+  const style = useSkyStyle();
 
   // ?lab=1 opens it; Shift+L toggles it (not while typing) when Sky lab is on in Settings
   React.useEffect(() => {
@@ -255,23 +297,41 @@ const SkyLab = () => {
             <p className="lab-note">The weather picks its own clouds by the hour: a morning mackerel sky, the afternoon&rsquo;s cumulus, cirrus at sunset.</p>
           </section>
 
-          <section className="lab-group" aria-label="Land">
-            <h3 className="eyebrow lab-group-title">
-              <Mountain aria-hidden="true" />
-              Land
-            </h3>
-            <SegmentedControl
-              aria-label="Land"
-              className="theme-control lab-quality"
-              value={set.land ?? 'city'}
-              onValueChange={(next) => { if (next) skyLab.update({ land: next === 'city' ? null : next }); }}
-            >
-              <SegmentedControlIndicator className="theme-indicator" />
-              {[['city', 'City'], ['sea', 'Sea'], ['hills', 'Hills'], ['plain', 'Plain']].map(([v, l]) => (
-                <SegmentedControlItem key={v} value={v}>{l}</SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-            <p className="lab-note">City follows the land around the city: the sea on a coast, else hills or plains.</p>
+          <section className="lab-group" aria-label="Scene">
+            <GroupTitle icon={Mountain} title="Scene" experimental={scene === 'land'} />
+            <Choice
+              label="Scene"
+              value={scene}
+              options={[['sky', 'Sky only'], ['land', 'Sky and land']]}
+              onChange={(next) => settings.skyScene.set(next)}
+            />
+            {scene === 'land' && (
+              <Choice
+                label="Land"
+                value={set.land ?? 'city'}
+                options={[['city', 'City'], ['sea', 'Sea'], ['hills', 'Hills'], ['plain', 'Plain']]}
+                onChange={(next) => skyLab.update({ land: next === 'city' ? null : next })}
+              />
+            )}
+            <p className="lab-note">
+              {scene === 'land'
+                ? 'The sky over the land and water: City follows the land around the city, the sea on a coast, else hills or plains. Still being worked on.'
+                : 'The sky alone, the horizon just below the screen. Kept on this device.'}
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Render effects">
+            <GroupTitle icon={Aperture} title="Render effects" experimental />
+            <Choice
+              label="Render effect"
+              value={style}
+              options={[['clean', 'Clean'], ['film', 'Film grain'], ['halftone', 'Halftone']]}
+              onChange={(next) => skyStyle.set(next)}
+            />
+            <p className="lab-note">
+              How the sky is printed: clean; the grain and matte of a photograph on film; or
+              one ink in dots on cream paper, as a magazine plate. Kept on this device.
+            </p>
           </section>
 
           <section className="lab-group" aria-label="Quality">

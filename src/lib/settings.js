@@ -16,6 +16,10 @@ export const LEVELS = ['off', 'min', 'medium', 'max'];
 const settings = {
   // Labs: adds Sky lab to the menus and turns on its Shift+L shortcut
   skyLab: pref('sky-lab', ['off', 'on'], 'off'),
+  // What the sky scene shows: the sky alone, the camera raised so the
+  // horizon sits just under the screen, or (experimental, from Sky lab) the
+  // sky over the land and water around the city
+  skyScene: pref('sky-scene', ['sky', 'land'], 'sky'),
   // How one city looks in full screen: A · Ambient or B · Studio
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),
   // Seconds before the slideshow moves on to the next city

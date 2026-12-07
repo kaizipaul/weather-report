@@ -17,7 +17,7 @@ import {
 import { EMPTY_SKY } from './skyParams';
 import { illumination, moonBrightness } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
-import { createView } from './atmosphere/view';
+import { createView, SKY_ONLY_NDC } from './atmosphere/view';
 import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import { FILM_GLSL } from './post/shaders';
@@ -1852,6 +1852,15 @@ export default function createSky(canvas, {
       u.uBare.value = bare;
       u.uLarch.value.set(larchTurn, larchBare);
       if (!frame) render();
+    },
+    // what the scene shows: 'sky', the sky alone (the camera raised, the
+    // horizon just under the screen), or 'land', the sky over the land
+    // and water round the city
+    setScene(mode) {
+      view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
+      clouds?.reset();
+      resize();
+      if (frame) render();
     },
     setLand({ kind, seed = 0 }, instant = false) {
       landTo.land = kind === 'sea' ? 0 : 1;

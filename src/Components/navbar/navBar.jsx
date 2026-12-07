@@ -2,23 +2,20 @@ import './navbar.css';
 import React from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Menu, MenuContent, MenuGroupLabel, MenuItem, MenuItemIndicator, MenuRadioGroup, MenuRadioItem,
-  MenuSeparator, MenuTrigger,
+  Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
 } from '@ui-sdk/react/menu';
 import { Button } from '@ui-sdk/react/button';
 import {
-  Check, CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Settings2, Star, Sun,
+  CodeXml, Ellipsis, FlaskConical, Info, Moon, Search, Settings2, Star, Sun,
 } from 'lucide-react';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import { skyLab } from '../sky/weatherState';
-import { skyStyle, useSkyStyle } from '../sky/skyStyle';
 import settings, { useFlag } from '../../lib/settings';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
   const isDark = resolved === 'dark';
-  const style = useSkyStyle();
   const labOn = useFlag(settings.skyLab);
 
   const toggleTheme = (event) => {
@@ -80,22 +77,6 @@ const NavBar = () => {
                   Sky lab
                 </MenuItem>
               )}
-              <MenuSeparator />
-              <MenuRadioGroup
-                name="sky-style"
-                value={style}
-                onValueChange={(next) => skyStyle.set(next)}
-              >
-                <MenuGroupLabel>Sky style</MenuGroupLabel>
-                {[['clean', 'Clean'], ['film', 'Film grain'], ['halftone', 'Halftone']].map(([v, label]) => (
-                  <MenuRadioItem key={v} value={v}>
-                    <MenuItemIndicator keepMounted>
-                      <Check aria-hidden="true" />
-                    </MenuItemIndicator>
-                    {label}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
               <MenuSeparator />
               <MenuItem
                 render={(

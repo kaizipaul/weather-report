@@ -8,6 +8,9 @@ import { Vector3 } from 'three';
 // The 2D layers (moon, clouds, mist) work in "p" space: x across the screen
 // scaled by the aspect ratio, y from 0 at the bottom to 1 at the top.
 const HORIZON_NDC = -0.6;
+// (the sky alone: the horizon just under the screen's bottom edge, its
+// glow still rising into view)
+export const SKY_ONLY_NDC = -1.08;
 
 export const createView = () => {
   const fwd = new Vector3();
@@ -16,6 +19,7 @@ export const createView = () => {
   const tan = { x: 1, y: 1 };
   let aspect = 1;
   let yaw = 0;
+  let horizonNdc = HORIZON_NDC;
 
   const dirAt = (ndcX, ndcY, out = new Vector3()) => out.copy(fwd)
     .addScaledVector(right, ndcX * tan.x)
@@ -27,6 +31,10 @@ export const createView = () => {
     right,
     up,
     tan,
+    // where the horizon sits on screen (NDC y), the camera pitched to it
+    setHorizon(ndc = HORIZON_NDC) {
+      horizonNdc = ndc;
+    },
     resize(width, height) {
       aspect = width / height;
       // a taller field of view on a phone held upright
@@ -34,7 +42,7 @@ export const createView = () => {
       const vfov = (50 + 22 * portrait) * (Math.PI / 180);
       tan.y = Math.tan(vfov / 2);
       tan.x = tan.y * aspect;
-      const pitch = Math.atan(-HORIZON_NDC * tan.y);
+      const pitch = Math.atan(-horizonNdc * tan.y);
       // the sun about 60% of the way to the right edge
       yaw = Math.atan(0.6 * tan.x);
       fwd.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));

@@ -107,6 +107,25 @@
   height: 13px;
 }
 
+/* what is still being worked on: a small amber tag after the heading */
+.lab-badge {
+  margin-left: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in oklab, #f5a524 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, #f5a524 45%, transparent);
+  color: light-dark(#8a5300, #ffc76b);
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* (two rows of choices in one section: a little air between) */
+.lab-group > .lab-quality + .lab-quality {
+  margin-top: 0.5rem;
+}
+
 .lab-card {
   display: grid;
   gap: 0.9rem;

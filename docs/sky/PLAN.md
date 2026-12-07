@@ -629,3 +629,19 @@ Neither weather service reports it: WeatherAPI and Open-Meteo have no sky bright
 - *Population* from Open-Meteo's geocoding (a separate free API, saved cities' names only): over ~1 M a city, 100 k–1 M a suburb or city, under 10 k rural. But it names the town, not the spot: a town in a big city's sprawl reads rural while its sky is suburban.
 - *A bundled grid of real sky brightness* (the World Atlas of Artificial Night Sky Brightness, or NASA's VIIRS night lights), a few hundred KB, looked up on the device. It works for the viewer's own location too, since nothing leaves the device. Check the data's licence first.
 - Privacy holds either way: the viewer's own location goes only to WeatherAPI.
+
+## 31. Rain, the glass and thunderstorms
+
+Audit (baseline renders of day and night rain, storms and drizzle): the day rain and the glass drops read well; at night the drops on the glass all but vanished (lit only by a black sky); the storm's lightning was a 1-pixel `LineSegments` bolt placed with `Math.random`, invisible in a still and thin in motion; drizzle fell as long rain streaks.
+
+**Lightning** (`precipitation/lightning.js`, new):
+- The storm is a pure function of the clock and a seed: slots of 1.5 s, each may hold a flash (more often the stronger the storm), its shape and timing from its own seeded numbers (Park-Miller). A frozen, stepped or recorded sky shows the same storm; nothing is allocated per frame.
+- About two flashes in three stay in the cloud (no bolt). A ground flash: the cloud flickers first; a stepped leader comes down in jerks, faint and branched; the return stroke lights the channel and its branches; 0-3 restrikes down the main channel only; the hot channel glows on as it cools.
+- The channel is built in the world (km): a fractal path from the cloud base (1.2-1.7 km) over the lit spot to the ground, with branches and twigs, projected through the view and drawn as a screen-space ribbon: a white core ~1.4 px (scaled by the pixel ratio) and a violet-blue glow that widens and dims with rain; fainter the further off; its top lost in the cloud base. Drawn behind the rain, over the finished picture.
+- The clouds' flash sits over the bolt's top, low in the cloud base, for a ground flash.
+- Photosensitivity: only the thin channel flickers; the sky-wide brightening (clouds, land, glass, the page) is one smooth swell per flash. With reduced motion, no restrikes, a softer and slower swell.
+- `?flash=1` (with freeze) holds a ground flash at its return stroke; `skyStep` plays the storm frame by frame.
+
+**Glass**: at night each drop catches the room's lamp behind the viewer (a thin warm rim, a glint), so rain on a dark window still reads; a lightning flash lights every drop's lens at once (`uFlash`).
+
+**Rain**: drop sizes follow the rain rate (Marshall-Palmer: drizzle a few tenths of a mm, a downpour up to ~4.5 mm), each falling at its terminal speed (Atlas et al. 1973, `v = 9.65 - 10.3 exp(-0.6 D)`): drizzle drifts down slow and fine. Heavy rain comes in sheets: denser curtains in the middle and far layers, carried along with the air.

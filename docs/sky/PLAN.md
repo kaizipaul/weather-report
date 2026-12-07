@@ -610,6 +610,15 @@ An audit of moonlit, moonless and cloudy nights (`?moon=` 0–0.5, `?time=`), th
 
 ### Still open
 
-- Moonless clouds over a city glow grey-lavender from below. Real light pollution is sodium-orange or LED-white, by city.
-- The galactic centre's bright bulge has never been framed; check a summer evening facing south (not reachable with the camera on the sun's azimuth).
 - Twinkle is per screen pixel, not per star.
+- **Later, with a moving camera:** the galactic centre's bright bulge never comes into this fixed view (it faces the sun's azimuth). Fine for now.
+
+### Light pollution (a scene setting)
+
+Neither weather service reports it: WeatherAPI and Open-Meteo have no sky brightness, and the real sources (the World Atlas of Artificial Night Sky Brightness, NASA's VIIRS night lights) have no simple per-city API. So it is a choice in Sky lab, kept on the device (`settings.skyGlow`, `settings.skyLamps`), or `?glow=dark|rural|suburb|city&lamps=sodium|mixed|led`.
+
+- **Amount:** dark sky 0.03, rural 0.15, suburb 0.45, city 1 (the sky's tuned default, unchanged).
+- **Lamps:** sodium amber, a mix (the old constant), or cool white LEDs, all at the same brightness.
+- `CITY_GLOW` is now the uniform `uCityGlow` (atmosphere/shaders.js), set in the sky and the clouds by `setSkyGlow` from celestial/skyGlow.js. It lights the low sky, the fog and the clouds' undersides.
+- It takes the stars with it: the Milky Way is kept by `1 − 0.7·amount^0.7` (almost all of it from a dark site, 30% from a city), and the limiting magnitude's sky term is scaled 0.5× (dark) to 1.6× (city).
+- From a dark site, moonless clouds are black shapes against the Milky Way; over a city they glow amber (sodium) or grey (LED).

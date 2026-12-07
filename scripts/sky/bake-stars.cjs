@@ -4,7 +4,7 @@
 // domain) into public/sky/stars.bin for the night sky: every star down to
 // magnitude 6.0, the naked-eye limit under a dark sky, about 5,000 of them.
 //
-//   node scripts/sky/bake-stars.js BSC.json
+//   node scripts/sky/bake-stars.cjs BSC.json
 //
 // BSC.json: the catalogue as JSON, e.g. github.com/aduboisforge/Bright-Star-Catalog-JSON
 // (fields RA "hh:mm:ss.s", DEC "±dd:mm:ss", MAG, "Title HD" spectral type).
@@ -19,7 +19,7 @@ const path = require('path');
 
 const [, , input] = process.argv;
 if (!input) {
-  console.error('usage: bake-stars.js <BSC.json>');
+  console.error('usage: bake-stars.cjs <BSC.json>');
   process.exit(1);
 }
 const parse = (s, hours) => {

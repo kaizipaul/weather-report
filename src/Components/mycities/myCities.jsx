@@ -1,17 +1,22 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import CityCard from './cityCard';
 import { SortableList } from './sortable';
 import useFlip from '../../hooks/useFlip';
+import { useSurfacing } from './cardMotion';
 import { reorderCities, selectCity } from '../../Redux/cities/cities';
 import SceneChip from '../sky/sceneChip';
 import { cityShape } from '../citydrawer/saveCityButton';
-import RefreshStatus, { RefreshButton } from './refreshStatus';
+import RefreshStatus from './refreshStatus';
+import { LocationsMenu, LocationsPill } from './locationControls';
+import FullScreen, { loadFullScreen } from '../fullscreen/lazyFullScreen';
+import { enterFullscreen, isBrowserFullscreen, leaveFullscreen } from '../../lib/fullscreen';
+import { setFullOrigin, shrinkToPanel } from '../fullscreen/fullOrigin';
 import EmptyCities from './emptyCities';
-import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
+import CityDrawer from '../citydrawer/lazyCityDrawer';
+import CityPanel from '../citydrawer/cityPanel';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import './myCities.css';
 
@@ -20,6 +25,7 @@ const Cards = ({
   order, cities, listRef, selectedId, onOpen,
 }) => {
   useFlip(listRef, order.join(','));
+  useSurfacing(order.join(','));
   const byId = new Map(cities.map((c) => [String(c.id), c]));
   // one temperature scale for every card, so the range bars line up
   const weather = useSelector((state) => state.cities.weather);
@@ -66,6 +72,76 @@ const MyCities = () => {
   };
   const close = () => setParams({}, { replace: true });
 
+  // Full screen (desktop): ?full=1 shows the open city in the style chosen
+  // in Settings; ?full=window the same within the window (Expand), without
+  // the browser's full screen; ?full=show is the slideshow, which moves
+  // ?city along. `from` is the panel it grows out of, if any.
+  const full = isDesktop && cities.length > 0 ? params.get('full') : null;
+  const openFull = (mode, city = selected || cities[0], from = null) => {
+    if (!city) return;
+    // the window fills the screen first; then the panel opens out
+    setFullOrigin(from, mode === 'window' ? undefined : enterFullscreen());
+    setParams({ city: String(city.id), full: mode });
+  };
+  // Leaving: out of the browser's full screen first, then the view's glass
+  // closes into the panel; the view unmounts only once it sits there.
+  const closing = useRef(false);
+  const shrink = useRef(null);
+  const exitFull = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const city = selected;
+    const close = () => {
+      closing.current = false;
+      setParams(city ? { city: String(city.id) } : {}, { replace: true });
+    };
+    leaveFullscreen().then(() => {
+      const panel = document.querySelector('.split-detail .city-panel');
+      const back = panel && shrinkToPanel(panel, document.querySelector('.fs'));
+      if (!back) {
+        close();
+        return;
+      }
+      back.landed.then(() => {
+        shrink.current = back;
+        close();
+      });
+    });
+  };
+  useLayoutEffect(() => {
+    if (full || !shrink.current) return;
+    shrink.current.remove();
+    shrink.current = null;
+  }, [full]);
+
+  // fetched ahead, so opening it doesn't wait on the network
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const timer = setTimeout(() => loadFullScreen().catch(() => {}), 2000);
+    return () => clearTimeout(timer);
+  }, [isDesktop]);
+
+  // F opens the city full screen, Shift+F the slideshow, E expands it to
+  // the window (not while typing)
+  const shortcut = useRef(openFull);
+  shortcut.current = openFull;
+  useEffect(() => {
+    if (!isDesktop) return undefined;
+    const key = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !['KeyF', 'KeyE'].includes(e.code)) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (new URLSearchParams(window.location.search).get('full')) return;
+      if (e.code === 'KeyE' && (e.shiftKey || isBrowserFullscreen())) return;
+      e.preventDefault();
+      const panel = document.querySelector('.split-detail .city-panel');
+      if (e.code === 'KeyE') shortcut.current('window', undefined, panel);
+      else if (e.shiftKey) shortcut.current('show');
+      else shortcut.current('1', undefined, panel);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [isDesktop]);
+
   return (
     <section className="my-cities">
       <div className="page-header">
@@ -76,13 +152,11 @@ const MyCities = () => {
         {cities.length > 0 && (
           <div className="page-actions">
             <RefreshStatus />
-            <Link to="/search" className="pill-link is-round" aria-label="Add a location">
-              <Plus aria-hidden="true" />
-            </Link>
-            <RefreshButton />
+            {isDesktop && <LocationsMenu onSlideshow={() => openFull('show')} />}
           </div>
         )}
       </div>
+      {cities.length > 0 && !isDesktop && <LocationsPill />}
 
       {cities.length === 0 ? (
         <EmptyCities />
@@ -111,13 +185,31 @@ const MyCities = () => {
           </p>
           {isDesktop && selected && (
             <div className="split-detail">
-              <CityPanel key={selected.id} city={selected} />
+              <CityPanel
+                key={selected.id}
+                city={selected}
+                onFullScreen={(panel) => openFull('1', selected, panel)}
+                onExpand={(panel) => openFull('window', selected, panel)}
+              />
             </div>
           )}
         </div>
       )}
 
       {!isDesktop && <CityDrawer city={selected} onClose={close} />}
+      {full && selected && (
+        <FullScreen
+          slideshow={full === 'show'}
+          windowed={full === 'window'}
+          city={selected}
+          cities={cities}
+          onPick={(city) => {
+            // (the slideshow's next city isn't picked on the way out)
+            if (!closing.current) setParams({ city: String(city.id), full }, { replace: true });
+          }}
+          onExit={exitFull}
+        />
+      )}
     </section>
   );
 };

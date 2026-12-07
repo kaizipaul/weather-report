@@ -198,3 +198,14 @@
 .has-sky .theme-control [data-slot='segmented-control-item'][data-checked] {
   color: var(--theme-text-strong);
 }
+
+/* a rail entry that opens a panel rather than a page */
+.rail-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}

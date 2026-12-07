@@ -1,16 +1,22 @@
 /* ---------- Details sheet (ui-sdk Drawer) ---------- */
 .sheet-backdrop {
+  /* no backdrop-filter: re-blurring the whole page every frame of the
+     slide made phones drop frames */
   background: rgb(0 0 0 / 40%);
-  backdrop-filter: blur(2px);
 }
 
 /* Full height, so the top snap point can fill the screen. --drawer-expand
    runs 0 → 1 as it rises from the lower point to the top: the corners square
-   off, the grip fades and the header clears the status bar. */
+   off, the grip fades and the header clears the status bar.
+   It changes every frame, so it only drives properties that skip layout:
+   the room for the status bar is always there (padding-top), and the
+   contents slide up into it with translate while the sheet sits lower. */
 .sheet {
   /* the drawer can settle a hair short of 1 at the top; stretch it a
      little so everything tied to it finishes cleanly */
   --expand: clamp(0, var(--drawer-expand, 0) * 1.1, 1);
+  --status-bar: env(safe-area-inset-top, 0px); /* stylelint-disable-line length-zero-no-unit -- calc needs the unit */
+  --lift: calc((var(--expand) - 1) * var(--status-bar));
 
   display: flex;
   flex-direction: column;
@@ -27,9 +33,42 @@
 .sheet[data-side='bottom'] {
   height: 100dvh;
   max-height: none;
-  padding: 0;
+  padding: var(--status-bar) 0 0;
   border: 0;
   gap: 0;
+}
+
+/* Opened from a card, it stays hidden as it slides in while the card grows
+   into its place (growFrom.js), then shows where the card landed; closed
+   with the X, it hides at once as a copy shrinks back into the card */
+.sheet[data-ghosted] {
+  opacity: 0;
+}
+
+.sheet-ghost {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+/* the card itself, lifted out of the list while its copy grows */
+.sheet-origin {
+  visibility: hidden;
+}
+
+.sheet-ghost-card {
+  position: absolute;
+  margin: 0;
+  box-shadow: none;
 }
 
 .sheet:focus-visible {
@@ -43,19 +82,39 @@
   border-radius: 999px;
   background: var(--recess);
   opacity: calc(1 - var(--expand));
+  translate: 0 var(--lift);
 }
 
 .sheet-header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: calc(0.5rem + var(--expand) * env(safe-area-inset-top, 0px)) var(--gutter) 0.25rem;
+  padding: 0.5rem var(--gutter) 0.25rem;
+  translate: 0 var(--lift);
 }
 
-/* at the top, a hairline separates the pinned header from the details */
-.sheet[data-expanded] .sheet-header {
-  box-shadow: 0 1px 0 var(--hairline);
+/* Once the details scroll under it, the header turns to glass, reaching
+   up over the grip (and the status bar at full screen) to the sheet's top
+   edge, with the sheet's corners. It sits behind the header's contents. */
+.sheet-header::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * (var(--expand) * var(--status-bar) + 0.6rem + 5px)) 0 0;
+  z-index: -1;
+  border-top-left-radius: calc((1 - var(--expand)) * 24px);
+  border-top-right-radius: calc((1 - var(--expand)) * 24px);
+  background: var(--header-glass);
+  backdrop-filter: var(--header-frost);
+  opacity: 0;
+  transition: opacity 0.25s var(--ease-out);
+  pointer-events: none;
+}
+
+.sheet:has(.sheet-scroll-area:not([data-at-y-start])) .sheet-header::before {
+  opacity: 1;
 }
 
 .sheet-title {
@@ -108,12 +167,40 @@
   rotate: calc((1 - var(--expand)) * -90deg);
 }
 
-.sheet-scroll {
+/* The details run up behind the header (it's --head tall: its padding
+   and the 2rem buttons), so they slide under its glass instead of being
+   clipped at its foot. */
+.sheet-scroll-area {
+  --head: 2.75rem;
+
+  position: relative;
   flex: 1;
   min-height: 0;
+
+  /* not ui-sdk's boxed scroll area: no border (it drew a line across the
+     sheet), no rounded clip */
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  font-size: inherit;
+  margin-top: calc(-1 * var(--head));
+  translate: 0 var(--lift);
+}
+
+.sheet-scroll > [data-slot='scroll-area-content'] {
+  padding: 0;
+}
+
+.sheet-scroll {
+  height: 100%;
+  border-radius: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 var(--gutter) 2rem;
+  padding: var(--head) var(--gutter) 2rem;
+
+  /* own layer, so the corners rounding off repaints only the sheet's
+     background, not every card */
+  will-change: transform;
 }
 
 /* ---------- Desktop panel ---------- */
@@ -158,4 +245,11 @@
   color: var(--text-muted);
   text-align: center;
   font-size: 0.8125rem;
+}
+
+.panel-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
 }

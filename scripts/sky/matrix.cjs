@@ -7,10 +7,10 @@
 // and a comparison against the kept baselines.
 //
 //   npm run build && npx serve -s build -l 5000
-//   node scripts/sky/matrix.js --url http://localhost:5000            all cases → sky-shots/
-//   node scripts/sky/matrix.js --only storm,fog --tier mid             some, on another tier
-//   node scripts/sky/matrix.js --compare                               and diff against baselines
-//   node scripts/sky/matrix.js --update                                make them the baselines
+//   node scripts/sky/matrix.cjs --url http://localhost:5000            all cases → sky-shots/
+//   node scripts/sky/matrix.cjs --only storm,fog --tier mid             some, on another tier
+//   node scripts/sky/matrix.cjs --compare                               and diff against baselines
+//   node scripts/sky/matrix.cjs --update                                make them the baselines
 //
 // Uses the debug URL (src/Components/sky/sky.jsx): freeze=1 renders one
 // still frame with a fixed seed, so a frame is the same every run on the

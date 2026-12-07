@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'react-redux';
 import WindSpeedCard from './datacards/windSpeedCard';
@@ -10,26 +10,19 @@ import VisibilityCard from './datacards/visibilityCard';
 import HumidityCard from './datacards/humidityCard';
 import UvCard from './datacards/uvCard';
 import Odometer from '../odometer/odometer';
-import WeatherIcon from '../weathericon/weatherIcon';
 import HourlyStrip from './hourlyStrip';
 import TimeScrubber from './timeScrubber';
 import conditionText from '../weathericon/conditionText';
 import DailyForecast from './dailyForecast';
 import { clock24, getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
+import Loading from './detailsSkeleton';
 import './detailspage.css';
 
-const Loading = () => (
-  <div className="details" aria-busy="true" aria-label="Loading weather">
-    <div className="skeleton skeleton-hero" />
-    <div className="skeleton skeleton-hourly" />
-    <div className="skeleton skeleton-daily" />
-    <div className="stat-grid">
-      {Array.from({ length: 8 }, (_, i) => <div key={i} className="skeleton skeleton-card" />)}
-    </div>
-  </div>
-);
-
-const WeatherDetails = ({ id }) => {
+// deferReveal: while true, keep showing the skeleton rather than swapping in
+// the details. A sheet passes it while sliding in, because building every
+// card mid-slide makes the slide stutter on phones. Details already loaded
+// when the sheet opened show at once.
+const WeatherDetails = ({ id, deferReveal = false }) => {
   const {
     id: loadedId, data: details, status, updatedAt,
   } = useSelector((state) => state.details);
@@ -42,7 +35,8 @@ const WeatherDetails = ({ id }) => {
   }, [dispatch, id]);
 
   const current = loadedId === String(id) ? details : null;
-  if (!current) {
+  const loadedAtMount = useRef(current !== null).current;
+  if (!current || (deferReveal && !loadedAtMount)) {
     if (status === 'error' && loadedId === String(id)) {
       return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;
     }
@@ -51,30 +45,24 @@ const WeatherDetails = ({ id }) => {
 
   const sunUp = current.is_sun_up === 1;
 
+  // (the scrubbed moment's words, if a time is picked)
+  let momentText = null;
+  if (moment) {
+    const words = conditionText(moment.code, moment.isDay);
+    momentText = words ? `${words} at ${moment.clock}` : `Forecast for ${moment.clock}`;
+  }
   return (
-    <div className="details">
+    <div className="details details-surfacing">
       <section className="hero">
         <h2 className="city-heading">{current.name}</h2>
         <p className="temperature-main">
-          <Odometer value={moment ? Math.round(moment.temp) : current.temperature} suffix="°" />
+          <Odometer value={moment ? Math.round(moment.temp) : current.temperature} suffix="°" arrive />
         </p>
         <p className="conditions">
-          {moment ? (
-            <>
-              <WeatherIcon code={moment.code} isDay={moment.isDay} size={22} />
-              {conditionText(moment.code, moment.isDay)
-                ? `${conditionText(moment.code, moment.isDay)} at ${moment.clock}`
-                : `Forecast for ${moment.clock}`}
-            </>
-          ) : (
-            <>
-              <WeatherIcon code={current.code} isDay={current.isDay} size={22} />
-              {current.conditions}
-            </>
-          )}
+          {momentText || current.conditions}
         </p>
         <p className="hi-lo">
-          {`H ${Math.round(current.temp_high)}°  ·  L ${Math.round(current.temp_low)}°`}
+          {`H:${Math.round(current.temp_high)}°  L:${Math.round(current.temp_low)}°`}
         </p>
       </section>
 
@@ -132,6 +120,7 @@ const WeatherDetails = ({ id }) => {
 
 WeatherDetails.propTypes = {
   id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  deferReveal: PropTypes.bool,
 };
 
 export default WeatherDetails;

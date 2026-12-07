@@ -13,6 +13,8 @@ import { SortableItem, SortableHandle } from './sortable';
 import { cityShape } from '../citydrawer/saveCityButton';
 import { removeCity } from '../../Redux/cities/cities';
 import tempGradient from '../../lib/tempScale';
+import { setSheetOrigin } from '../citydrawer/growFrom';
+import { sinkCard, useRipple } from './cardMotion';
 
 // Today's low-high as a bar on a scale shared by all the cards, with a dot
 // at the current temperature.
@@ -47,6 +49,8 @@ const CityCard = ({
   const dispatch = useDispatch();
   const weather = useSelector((state) => state.cities.weather[city.id]);
 
+  const ripple = useRipple(weather?.updatedAt);
+
   const ready = weather && weather.temperature !== undefined;
   const classes = ['card', 'city-card'];
   if (ready && !weather.isDay) classes.push('is-night');
@@ -58,10 +62,15 @@ const CityCard = ({
       <button
         type="button"
         className="city-card-open"
-        onClick={() => onOpen(city)}
+        onClick={(e) => {
+          setSheetOrigin(e.currentTarget.closest('.city-card'));
+          onOpen(city);
+        }}
         aria-current={selected ? 'true' : undefined}
         aria-label={`Open weather for ${city.name}`}
       />
+
+      <span className="city-card-ripple" aria-hidden="true" ref={ripple} />
 
       <div className="city-card-top">
         <div className="city-card-place">
@@ -82,7 +91,12 @@ const CityCard = ({
         {ready && (
           <>
             <p className="city-conditions">
-              <WeatherIcon code={weather.code} isDay={weather.isDay} size={18} />
+              <WeatherIcon
+                code={weather.code}
+                isDay={weather.isDay}
+                moonPhase={weather.moonPhase}
+                size={18}
+              />
               <span>{weather.conditions}</span>
             </p>
             <RangeBar
@@ -108,7 +122,7 @@ const CityCard = ({
       <Menu
         onAction={(value) => {
           if (value === 'open') onOpen(city);
-          if (value === 'remove') dispatch(removeCity(city.id));
+          if (value === 'remove') sinkCard(city.id).then(() => dispatch(removeCity(city.id)));
         }}
       >
         <MenuTrigger className="icon-button city-card-menu" aria-label={`More options for ${city.name}`}>

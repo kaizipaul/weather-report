@@ -1,8 +1,9 @@
+import { vi } from 'vitest';
 import { skyStyle } from './skyStyle';
 
 test('clean by default; film when chosen, and kept', () => {
   expect(skyStyle.get()).toBe('clean');
-  const heard = jest.fn();
+  const heard = vi.fn();
   const stop = skyStyle.subscribe(heard);
   skyStyle.set('film');
   expect(skyStyle.get()).toBe('film');

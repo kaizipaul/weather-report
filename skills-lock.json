@@ -1,0 +1,24 @@
+{
+  "skills": {
+    "draw-icons": {
+      "commit": "af3e82c4c8b831ca1d3d984ac629a731b6ea3e70",
+      "computedHash": "a86dcad4dfdb37e31a2c49af5ac20a83779fcfc9a595a6f18e5e4fee51dab383",
+      "skillPath": "skills/draw-icons/SKILL.md",
+      "source": "ronykax/skills",
+      "sourceType": "github"
+    },
+    "glisse": {
+      "commit": "91ea5e93786588b57c952ba28add1a4192caecc0",
+      "computedHash": "c30280b2c95e27226eaefa9409ec0ff44071758e5307cdaf1a3712bd8f68755f",
+      "skillPath": "skills/glisse/SKILL.md",
+      "source": "0kzh/glisse",
+      "sourceType": "github"
+    },
+    "ui-sdk": {
+      "computedHash": "1528778f4a86bf0550a44ccb18d69b2ecbbaef0f6ca528e5a23bbd77f2a7c87e",
+      "source": "./node_modules/@ui-sdk/core/skills",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}

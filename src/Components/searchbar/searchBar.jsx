@@ -7,7 +7,8 @@ import {
   ChevronRight, CloudSun, History, MapPin, Search as SearchIcon, X,
 } from 'lucide-react';
 import { getCityName, clearResults } from '../../Redux/search/searchBar';
-import CityDrawer, { CityPanel } from '../citydrawer/cityDrawer';
+import CityDrawer from '../citydrawer/lazyCityDrawer';
+import CityPanel from '../citydrawer/cityPanel';
 import useMediaQuery, { DESKTOP } from '../../hooks/useMediaQuery';
 import {
   clearRecents, pushRecent, readRecents, splitMatch,

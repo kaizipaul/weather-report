@@ -64,6 +64,7 @@ export const currentFrom = (data) => {
     localTime: data.location.localtime.split(' ')[1],
     sunrise: today.astro?.sunrise,
     sunset: today.astro?.sunset,
+    moonPhase: today.astro?.moon_phase ?? null,
   };
 };
 

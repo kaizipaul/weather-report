@@ -15,7 +15,7 @@ test('every code the icons know has words', () => {
     1204, 1207, 1210, 1213, 1216, 1219, 1222, 1225, 1237, 1240, 1243, 1246, 1249, 1252,
     1255, 1258, 1261, 1264, 1273, 1276, 1279, 1282];
   codes.forEach((code) => {
-    expect(weatherLook(code).Icon).toBeTruthy();
+    expect(weatherLook(code).name).toBeTruthy();
     expect(conditionText(code)).not.toBe('');
   });
 });

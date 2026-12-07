@@ -5,7 +5,7 @@ import {
 // The colour grade as 32³ LUTs, one per time of day plus an overcast pull,
 // loaded from 1024×32 PNG strips in public/sky (32 slices side by side:
 // blue across slices, red across each slice, green down). Re-grade a slot
-// in Resolve and convert it with scripts/sky/cube-to-strip.js.
+// in Resolve and convert it with scripts/sky/cube-to-strip.cjs.
 export const SLOTS = ['dawn', 'day', 'golden', 'night', 'overcast'];
 const SIZE = 32;
 
@@ -78,7 +78,7 @@ const loadStrip = (url) => new Promise((resolve, reject) => {
 });
 
 // resolves to { dawn, day, golden, night, overcast } textures
-export const loadGradeLuts = (base = `${process.env.PUBLIC_URL || ''}/sky`) => Promise.all(
+export const loadGradeLuts = (base = `${import.meta.env.BASE_URL}sky`) => Promise.all(
   SLOTS.map((slot) => loadStrip(`${base}/grade_${slot}.png`)),
 ).then((textures) => Object.fromEntries(SLOTS.map((slot, i) => [slot, textures[i]])));
 

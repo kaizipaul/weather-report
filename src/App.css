@@ -21,6 +21,10 @@
 */
 :root {
   --bg: light-dark(#fff, #000);
+
+  /* pinned headers turn to glass once content scrolls under them */
+  --header-glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --header-frost: blur(20px) saturate(1.6);
   --surface: light-dark(#f4f4f9, #171717);
   --surface-raised: light-dark(#fafafd, #262626);
   --recess: light-dark(#e7e7ef, #1b1b1b);
@@ -38,11 +42,21 @@
   --accent-soft: light-dark(#ffe9df, #3a1a0c);
   --danger: light-dark(#d92d20, #ff6b5e);
   --fair: light-dark(#16a34a, #4ade80);
-  --wx-sun: light-dark(#e8890c, #fbbf24);
-  --wx-moon: light-dark(#6366f1, #a5b4fc);
+
+  /* the brand orange, a touch brighter on dark */
+  --wx-sun: light-dark(#fc4c01, #ff6a2b);
   --wx-rain: light-dark(#2563eb, #60a5fa);
   --wx-snow: light-dark(#0891b2, #67e8f9);
   --wx-storm: light-dark(#7c3aed, #c4b5fd);
+
+  /* weather icons: white frosted-glass clouds, a moonlit yellow moon and
+     sparkles (the sun already has the orange), the moon's unlit side in grey,
+     and a glassy edge on every icon (a shadow rim on light, a highlight on dark) */
+  --wx-frost: #fff;
+  --wx-moonlight: light-dark(#eab308, #fcd34d);
+  --wx-moon-shade: light-dark(#3f3f46, #a1a1aa);
+  --wx-rim: light-dark(rgb(100 116 139 / 50%), transparent);
+  --wx-gloss: light-dark(transparent, rgb(255 255 255 / 16%));
   --focus: #868593;
 
   /* rare ui "lift": two soft drops plus a top inner highlight */
@@ -110,6 +124,23 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* On touch screens a drag is a swipe, not a selection: without this, a
+   long press or a drag across a card starts selecting text (and on iOS
+   opens the copy callout), which fights the scroll and the sheet. Fields
+   where people type stay selectable. */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  :is(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 a {
@@ -324,13 +355,65 @@ svg.lucide:not(.wx-icon) {
   box-shadow: var(--pop-shadow);
   font-size: 0.8125rem;
   transform-origin: var(--transform-origin, top);
-  transition: opacity 0.15s, scale 0.2s var(--ease-out);
+
+  /* Opening, it springs out of its button: a quick fade, and a scale that
+     overshoots a touch and settles. Closing, it just tucks away, quickly
+     and without the bounce. */
+  transition:
+    opacity 0.14s ease-out,
+    scale 0.42s var(--menu-spring),
+    translate 0.42s var(--menu-spring);
+
+  --menu-spring: linear(0, 0.18 7%, 0.6 18%, 0.92 30%, 1.04 41%, 1.06 49%, 1.03 62%, 0.995 78%, 1);
 }
 
-.pop-menu[data-starting-style],
+.pop-menu[data-starting-style] {
+  opacity: 0;
+  scale: 0.86;
+}
+
+.pop-menu[data-starting-style][data-side='bottom'] { translate: 0 -6px; }
+.pop-menu[data-starting-style][data-side='top'] { translate: 0 6px; }
+.pop-menu[data-starting-style][data-side='left'] { translate: 6px 0; }
+.pop-menu[data-starting-style][data-side='right'] { translate: -6px 0; }
+
 .pop-menu[data-ending-style] {
   opacity: 0;
-  scale: 0.96;
+  scale: 0.95;
+  transition: opacity 0.12s ease-in, scale 0.12s ease-in, translate 0.12s ease-in;
+}
+
+/* the items follow it out, one after another */
+.pop-menu:not([data-ending-style]) > * {
+  animation: menu-item-in 0.26s var(--ease-out) backwards;
+}
+
+.pop-menu > :nth-child(2) { animation-delay: 25ms; }
+.pop-menu > :nth-child(3) { animation-delay: 50ms; }
+.pop-menu > :nth-child(4) { animation-delay: 75ms; }
+.pop-menu > :nth-child(n + 5) { animation-delay: 100ms; }
+
+@keyframes menu-item-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-menu,
+  .pop-menu[data-ending-style] {
+    transition: opacity 0.12s;
+  }
+
+  .pop-menu[data-starting-style] {
+    scale: 1;
+    translate: none;
+  }
+
+  .pop-menu > * {
+    animation: none;
+  }
 }
 
 .pop-menu [data-slot='menu-item'],
@@ -404,15 +487,29 @@ svg.lucide:not(.wx-icon) {
 }
 
 @keyframes shimmer {
+  from {
+    translate: -100% 0;
+  }
+
   to {
-    background-position: -200% 0;
+    translate: 100% 0;
   }
 }
 
+/* The highlight slides on its own layer (translate), so the shimmer costs
+   no repaints: it no longer fights the sheet's slide for frames. */
 .skeleton {
+  position: relative;
+  overflow: hidden;
   border-radius: var(--radius);
-  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-raised) 50%, var(--surface) 75%);
-  background-size: 200% 100%;
+  background: var(--surface);
+}
+
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 25%, var(--surface-raised) 50%, transparent 75%);
   animation: shimmer 1.4s linear infinite;
 }
 

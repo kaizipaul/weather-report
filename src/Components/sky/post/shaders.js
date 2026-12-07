@@ -101,7 +101,7 @@ const AGX = /* glsl */`
 `;
 
 // the grade as a function, kept to verify the baked LUTs against
-// (?grade=fn); same maths as scripts/sky/lutFormat.js baseGrade
+// (?grade=fn); same maths as scripts/sky/lutFormat.cjs baseGrade
 const GRADE_FN = /* glsl */`
   vec3 gradeFn(vec3 c) {
     float l = dot(c, vec3(0.299, 0.587, 0.114));

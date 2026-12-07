@@ -60,7 +60,12 @@ const DayDetails = ({ day, label = 'this day', open = true }) => {
           {d.hours.map((hour) => (
             <li key={hour.time} className="day-hour">
               <span className="day-hour-time">{hour.time.slice(0, 2)}</span>
-              <WeatherIcon code={hour.code} isDay={hour.isDay} size={18} />
+              <WeatherIcon
+                code={hour.code}
+                isDay={hour.isDay}
+                moonPhase={hour.moonPhase}
+                size={18}
+              />
               <span className="day-hour-temp">{`${Math.round(hour.temp)}°`}</span>
             </li>
           ))}

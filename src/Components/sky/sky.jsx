@@ -10,6 +10,7 @@ import { snowLook } from './land/snowCover';
 import {
   applyFrost, applyTint, applyTone, clearTint,
 } from './textTone';
+import { applyEdges, clearEdges } from './skyEdges';
 import { windOnScreen } from './windOnScreen';
 import { glassFog } from './glassFog';
 import glassFrost, { frostPace, frostStyle } from './glassFrost';
@@ -197,10 +198,11 @@ const Sky = () => {
           tier,
           gradeMode: debug.grade,
           flash: debug.flash,
-          onTone: (lum, rgb) => {
+          onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);
             if (rgb) applyTint(rgb);
+            if (edges) applyEdges(edges);
           },
           // only a tier left on auto steps itself down
           onSlow: () => { if (onAuto.current) autoTier.stepDown(); },
@@ -258,6 +260,7 @@ const Sky = () => {
         clearWeatherUi();
         clearTint();
         clearLight();
+        clearEdges();
         sky.dispose();
         skyRef.current = null;
       };
@@ -522,12 +525,17 @@ const Sky = () => {
   }, [ready, south, clock, labMoon]);
 
   return (
-    <canvas
-      key={generation}
-      ref={canvasRef}
-      className={`sky${ready ? ' is-ready' : ''}`}
-      aria-hidden="true"
-    />
+    <>
+      <canvas
+        key={generation}
+        ref={canvasRef}
+        className={`sky${ready ? ' is-ready' : ''}`}
+        aria-hidden="true"
+      />
+      {/* hairlines in the sky's edge colours, for Safari to tint its bars */}
+      <div className="sky-edge is-top" aria-hidden="true" />
+      <div className="sky-edge is-bottom" aria-hidden="true" />
+    </>
   );
 };
 

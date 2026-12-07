@@ -1,52 +1,136 @@
-import React from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import PropTypes from 'prop-types';
 import {
-  Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle,
+  Drawer, DrawerBackdrop, DrawerContent, DrawerTitle,
 } from '@ui-sdk/react/drawer';
+import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from '@ui-sdk/react/scroll-area';
 import { ChevronDown, X } from 'lucide-react';
-import WeatherDetails from '../detailspage/detailsPage';
+import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
+import { regionOf } from './cityPanel';
+import growFrom, {
+  GROW_MS, cardFor, shrinkInto, takeSheetOrigin,
+} from './growFrom';
 import './cityDrawer.css';
-
-// The hero below already shows the city name, so headers name the
-// region and country instead (screen readers still hear the city first).
-// WeatherAPI regions can nest ("City of London, Greater London"); keep the broadest part.
-export const regionOf = (city) => [city.region?.split(',').pop().trim(), city.country]
-  .filter((part, i, all) => part && all.indexOf(part) === i && part !== city.name)
-  .join(' · ') || city.name;
-
-// Desktop: details sit in a panel beside the list.
-export const CityPanel = ({ city }) => (
-  <section className="city-panel" aria-label={`Weather for ${city.name}`}>
-    <header className="panel-header">
-      <p className="eyebrow panel-place">
-        <span className="sr-only">{`${city.name}, `}</span>
-        {regionOf(city)}
-      </p>
-      <SaveCityButton city={city} />
-    </header>
-    <WeatherDetails id={city.id} />
-  </section>
-);
-
-CityPanel.propTypes = { city: cityShape.isRequired };
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
 // it to full screen, where it sticks; scrolling back to the top and pulling
 // down lowers it again, and a further pull (or the X) closes it.
 const SNAP_POINTS = [0.93, 1];
 
-// Phone and tablet: details open in a bottom sheet. At full screen the
-// header goes compact: the place and save button fade away and the X turns
-// into a chevron that lowers the sheet again, bringing them back.
-const CityDrawer = ({ city = null, onClose }) => {
-  const [snapPoint, setSnapPoint] = React.useState(SNAP_POINTS[0]);
-  const scrollRef = React.useRef(null);
-  const full = snapPoint === SNAP_POINTS[1];
+// Building every card while the sheet slides in makes the slide stutter on
+// phones, so details that arrive mid-slide wait until it's nearly in place
+// (the spring's tail after this is a few pixels; its settle event comes
+// much later, and not at all when the page loads with the sheet open).
+const REVEAL_AFTER_MS = 400;
 
-  // each city opens at the lower point
-  const cityId = city?.id;
-  React.useEffect(() => { if (cityId != null) setSnapPoint(SNAP_POINTS[0]); }, [cityId]);
+// On phones ui-sdk would hand the sheet to native scroll snapping, which
+// lands hard at the top and won't follow a finger back down; its own spring
+// does both. A slower spring with less overshoot eases into the top.
+const PHYSICS = { response: 0.42, momentumDampingRatio: 0.95 };
+
+// how long the cards keep their frost after the sheet leaves the top: its
+// blur follows the spring down to nothing first (see sky.css)
+const UNFROST_AFTER_MS = 500;
+
+const CityDrawer = ({ city = null, onClose }) => {
+  const cityId = city ? city.id : null;
+  const [revealedId, setRevealedId] = useState(null);
+  const [snapPoint, setSnapPoint] = useState(SNAP_POINTS[0]);
+  const scrollRef = useRef(null);
+  const sheetRef = useRef(null);
+  // opened from a card: the card grows into the sheet, which stays hidden
+  // as it slides in beneath until the card has landed in its place
+  const [growing, setGrowing] = useState(null);
+  // closing into its card: hidden from the first frame, as the card's
+  // copy shrinks from where it was
+  const [shrinking, setShrinking] = useState(false);
+  const full = snapPoint === SNAP_POINTS[1];
+  const [frosted, setFrosted] = useState(false);
+  const unfrost = useRef(0);
+
+  // counted from when the finger lifts, as a drag down can outlast it
+  const settleFrost = () => {
+    clearTimeout(unfrost.current);
+    if (full) setFrosted(true);
+    else unfrost.current = setTimeout(() => setFrosted(false), UNFROST_AFTER_MS);
+  };
+  useEffect(settleFrost, [full]);
+  useEffect(() => () => clearTimeout(unfrost.current), []);
+
+  // (layout effects run first, so the reveal below knows it's growing)
+  const grows = useRef(false);
+  useLayoutEffect(() => {
+    if (cityId === null) return;
+    setShrinking(false);
+    const card = takeSheetOrigin();
+    grows.current = Boolean(card) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (grows.current) setGrowing(card);
+  }, [cityId]);
+
+  // Each city opens at the lower point. Growing from a card, the details
+  // wait until it has landed: building them while it grows makes it stutter.
+  useEffect(() => {
+    if (cityId === null) return undefined;
+    setSnapPoint(SNAP_POINTS[0]);
+    const wait = grows.current ? GROW_MS + 60 : REVEAL_AFTER_MS;
+    const timer = setTimeout(() => setRevealedId(cityId), wait);
+    return () => clearTimeout(timer);
+  }, [cityId]);
+
+  useEffect(() => {
+    if (!growing) return undefined;
+    const grow = sheetRef.current && growFrom(growing, sheetRef.current, SNAP_POINTS[0]);
+    if (!grow) {
+      setGrowing(null);
+      return undefined;
+    }
+    let live = true;
+    grow.landed.then(() => {
+      if (live) setGrowing(null);
+      grow.done();
+    });
+    return () => {
+      live = false;
+    };
+  }, [growing]);
+
+  // Mirrors the sheet's --drawer-expand onto the page beneath it (see
+  // sky.css), each frame while it's open and for a moment after it closes
+  // (one loop at a time: a city opened meanwhile takes it over)
+  const mirror = useRef({ frame: 0, stopAt: Infinity, last: -1 });
+  useEffect(() => {
+    if (cityId === null) return undefined;
+    const m = mirror.current;
+    const write = (e) => {
+      if (e === m.last) return;
+      m.last = e;
+      document.querySelectorAll('.app-shell > :not(.sky), .sheet-backdrop')
+        .forEach((el) => el.style.setProperty('--sheet-expand', e));
+    };
+    const tick = (now) => {
+      const sheet = sheetRef.current;
+      const raw = sheet ? parseFloat(getComputedStyle(sheet).getPropertyValue('--drawer-expand')) : 0;
+      write(Math.round(Math.min(1, (raw || 0) * 1.1) * 1000) / 1000);
+      if (now < m.stopAt) m.frame = requestAnimationFrame(tick);
+      else write(0);
+    };
+    cancelAnimationFrame(m.frame);
+    m.stopAt = Infinity;
+    m.frame = requestAnimationFrame(tick);
+    return () => { m.stopAt = performance.now() + 800; };
+  }, [cityId]);
+  useEffect(() => () => cancelAnimationFrame(mirror.current.frame), []);
+
+  const close = () => {
+    const card = cardFor(cityId);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const shrink = card && !still && sheetRef.current && shrinkInto(card, sheetRef.current);
+    if (shrink) setShrinking(true);
+    onClose();
+  };
 
   const lower = () => {
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -56,14 +140,24 @@ const CityDrawer = ({ city = null, onClose }) => {
   return (
     <Drawer
       open={city !== null}
-      onOpenChange={(open) => { if (!open) onClose(); }}
+      onOpenChange={(open) => { if (!open) close(); }}
       snapPoints={SNAP_POINTS}
       snapPoint={snapPoint}
       onSnapPointChange={setSnapPoint}
       expandOnScroll
+      driver="pointer"
+      physics={PHYSICS}
     >
       <DrawerBackdrop className="sheet-backdrop" />
-      <DrawerContent className="sheet" initialFocus="content">
+      <DrawerContent
+        className="sheet"
+        initialFocus="content"
+        ref={sheetRef}
+        data-ghosted={growing || shrinking ? '' : undefined}
+        data-frosted={frosted || undefined}
+        onPointerUp={settleFrost}
+        onTouchEnd={settleFrost}
+      >
         <div className="sheet-grip" aria-hidden="true" />
         <div className="sheet-header">
           <DrawerTitle className="eyebrow sheet-title">
@@ -82,16 +176,23 @@ const CityDrawer = ({ city = null, onClose }) => {
                 <ChevronDown className="sheet-close-down" aria-hidden="true" />
               </button>
             ) : (
-              <DrawerClose className="icon-button sheet-close" aria-label="Close">
+              <button type="button" className="icon-button sheet-close" aria-label="Close" onClick={close}>
                 <X className="sheet-close-x" aria-hidden="true" />
                 <ChevronDown className="sheet-close-down" aria-hidden="true" />
-              </DrawerClose>
+              </button>
             )}
           </div>
         </div>
-        <div className="sheet-scroll" ref={scrollRef}>
-          {city && <WeatherDetails id={city.id} />}
-        </div>
+        {/* The scroll area marks when the details have scrolled up under
+            the header (it drops data-at-y-start), and the header turns to
+            glass from that in CSS, with no re-render per scroll. */}
+        <ScrollArea className="sheet-scroll-area">
+          <ScrollAreaViewport className="sheet-scroll" ref={scrollRef}>
+            <ScrollAreaContent>
+              {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
+            </ScrollAreaContent>
+          </ScrollAreaViewport>
+        </ScrollArea>
       </DrawerContent>
     </Drawer>
   );

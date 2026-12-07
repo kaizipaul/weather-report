@@ -30,7 +30,7 @@ export const applyTone = (lum, root = document.documentElement) => {
   const tone = nextTone(lum, root.dataset.skyTone);
   // eslint-disable-next-line no-param-reassign
   if (root.dataset.skyTone !== tone) root.dataset.skyTone = tone;
-  if (process.env.NODE_ENV === 'development') {
+  if (import.meta.env.DEV) {
     const ratio = toneContrast(lum, tone);
     // eslint-disable-next-line no-console
     if (ratio < 4.5) console.warn(`sky: text contrast ${ratio.toFixed(2)}:1 (sky luminance ${lum.toFixed(3)})`);

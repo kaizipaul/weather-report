@@ -1,6 +1,6 @@
 import {
   visibilityOf, visibilityAt, pressureAt, gaugeMax, feelsReason,
-  focusRange, tubeRange, loupeScale, spreadLabels,
+  focusRange, tubeRange, loupeScale, spreadLabels, uvLevel, uvAt,
 } from './instruments';
 
 test('labels visibility', () => {
@@ -43,7 +43,6 @@ test('frames the thermometer and explains the difference', () => {
 });
 
 test('names UV levels', () => {
-  const { uvLevel, uvAt } = jest.requireActual('./instruments');
   expect(uvLevel(0)).toBe('Low');
   expect(uvLevel(5.4)).toBe('Moderate');
   expect(uvLevel(7)).toBe('High');

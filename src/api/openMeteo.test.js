@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   fromWmo, parseOpenMeteoDaily, mergeDaily, getOpenMeteoDaily,
 } from './openMeteo';
@@ -76,7 +77,7 @@ const run = async (id) => {
 afterEach(() => { delete global.fetch; });
 
 test('tops a 3-day WeatherAPI forecast up to 7 days with Open-Meteo', async () => {
-  global.fetch = jest.fn((url) => Promise.resolve({
+  global.fetch = vi.fn((url) => Promise.resolve({
     ok: true,
     json: () => Promise.resolve(url.includes('open-meteo') ? omJson(week) : weatherApiJson),
   }));
@@ -87,7 +88,7 @@ test('tops a 3-day WeatherAPI forecast up to 7 days with Open-Meteo', async () =
 
 test('falls back to the WeatherAPI days when Open-Meteo fails', async () => {
   weatherApiJson.location.lat = 40.1; // new place, so the cache can't answer
-  global.fetch = jest.fn((url) => (url.includes('open-meteo')
+  global.fetch = vi.fn((url) => (url.includes('open-meteo')
     ? Promise.resolve({ ok: false, status: 429, json: () => Promise.resolve({}) })
     : Promise.resolve({ ok: true, json: () => Promise.resolve(weatherApiJson) })));
   const daily = await run(2);
@@ -96,8 +97,40 @@ test('falls back to the WeatherAPI days when Open-Meteo fails', async () => {
 
 test('caches Open-Meteo per place for a while', async () => {
   const json = () => Promise.resolve(omJson(week));
-  global.fetch = jest.fn(() => Promise.resolve({ ok: true, json }));
+  global.fetch = vi.fn(() => Promise.resolve({ ok: true, json }));
   await getOpenMeteoDaily(10, 20);
   await getOpenMeteoDaily(10, 20);
   expect(global.fetch).toHaveBeenCalledTimes(1);
+});
+
+test('tries once more when Open-Meteo is busy', async () => {
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn()
+    .mockResolvedValueOnce({ ok: false, status: 429, json: () => Promise.resolve({}) })
+    .mockResolvedValueOnce({ ok: true, status: 200, json });
+  const days = await getOpenMeteoDaily(11, 21);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(days).toHaveLength(7);
+});
+
+test('keeps the last good forecast when Open-Meteo keeps saying no', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+  await getOpenMeteoDaily(12, 22);
+  vi.setSystemTime(Date.now() + 60 * 60 * 1000); // past the 30 minute cache
+  const down = { ok: false, status: 503, json: () => Promise.resolve({}) };
+  global.fetch = vi.fn().mockResolvedValue(down);
+  const days = await getOpenMeteoDaily(12, 22);
+  expect(global.fetch).toHaveBeenCalledTimes(2);
+  expect(days).toHaveLength(7);
+  vi.useRealTimers();
+});
+
+test('shares one request when the same place is asked for twice at once', async () => {
+  const json = () => Promise.resolve(omJson(week));
+  global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+  const [a, b] = await Promise.all([getOpenMeteoDaily(13, 23), getOpenMeteoDaily(13, 23)]);
+  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(a).toBe(b);
 });

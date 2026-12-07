@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   classify, landSeed, lookupLand, samplePoints,
 } from './landKind';
@@ -48,7 +49,7 @@ test('the same city always gets the same hills', () => {
 test('looked up once, then kept on the device', async () => {
   localStorage.clear();
   const elevation = [12, 0, 0, 5, 8, 14, 20, 9, 3, 0, 0, 0, 30, 40, 22, 11, 6];
-  global.fetch = jest.fn(() => Promise.resolve({
+  global.fetch = vi.fn(() => Promise.resolve({
     ok: true, json: () => Promise.resolve({ elevation }),
   }));
   await expect(lookupLand(-6.8, 39.28)).resolves.toBe('sea');
@@ -59,7 +60,7 @@ test('looked up once, then kept on the device', async () => {
 
 test('a failed lookup is not kept', async () => {
   localStorage.clear();
-  global.fetch = jest.fn(() => Promise.resolve({ ok: false }));
+  global.fetch = vi.fn(() => Promise.resolve({ ok: false }));
   await expect(lookupLand(10, 10)).resolves.toBeNull();
   expect(localStorage.getItem('weather-report-land')).toBeNull();
 });

@@ -62,8 +62,9 @@ const hashSeed = (a, b) => {
  */
 export const flashInSlot = (k, seed, storm) => {
   const r = rng(hashSeed(k, seed));
-  // (how often: every ~5 s in a light storm, ~2.5 s in a strong one)
-  if (r() > 0.15 + 0.45 * storm) return null;
+  // (how often: every ~2.5 s in a strong storm)
+  // (heavy rain's distant storm: one every ~12 s)
+  if (r() > 0.06 + 0.54 * storm) return null;
   const start = k * SLOT + r() * SLOT * 0.6;
   // ground flashes: about a third (more in the strongest storms)
   const ground = r() < 0.3 + 0.15 * storm;
@@ -401,7 +402,7 @@ export default function createLightning() {
      * Show flash `f` (or none) in its state `st` (flashAt), its top over
      * the world point `at` (km), seen through `view`; haze 0..1 (rain).
      */
-    update(f, st, at, view, haze, pixelRatio = 1) {
+    update(f, st, at, view, haze, pixelRatio = 1, dist = 8) {
       const u = mat.uniforms;
       if (!f || !f.ground || st.leader <= 0) {
         u.uMain.value = 0;
@@ -413,7 +414,10 @@ export default function createLightning() {
         build(f, at);
         laidOut = '';
       }
-      const half = (10 + 10 * haze) * pixelRatio;
+      // a close strike: a thicker, blinding core and a wide glow; a far one
+      // a thread (1 at 3 km)
+      const close = Math.min(2, Math.max(0.3, 3 / dist));
+      const half = (10 + 10 * haze) * (0.6 + 0.4 * close) * pixelRatio;
       const key = `${f.k}|${w}|${h}|${view.fwd.x.toFixed(4)}|${view.fwd.y.toFixed(4)}`;
       if (laidOut !== key) {
         layout(view, half);
@@ -421,10 +425,12 @@ export default function createLightning() {
       }
       mesh.visible = true;
       u.uHalf.value = half;
-      u.uCore.value = 1.4 * pixelRatio;
+      u.uCore.value = 1.4 * (0.6 + 0.4 * close) * pixelRatio;
       u.uHaze.value = haze;
       // the further off, the fainter (4-14 km, through the rain)
-      u.uFade.value = Math.exp(-f.c * (0.6 + 1.2 * haze));
+      // (through the rain: ~a third left at 8 km in a downpour)
+      const through = Math.exp(-(dist - 2) * (0.04 + 0.1 * haze));
+      u.uFade.value = Math.min(1.3, through * (0.8 + 0.25 * close));
       u.uLeader.value = st.leader >= 1 ? 1.3 : st.leader;
       u.uMain.value = st.main;
       u.uBranch.value = st.branch;

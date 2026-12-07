@@ -1542,10 +1542,15 @@ export default function createSky(canvas, {
   // (a ground flash lights the cloud base, low, over its channel)
   const flashDir = new Vector3();
   const flashPos = new Vector3();
+  // (how far off it is, km: a thunderstorm's strikes land close, 1.5-10
+  // km, most within 5; heavy rain's are a distant storm's, 10-22 km off)
+  let flashDist = 8;
   const placeFlash = (a, b, c, ground = false) => {
     const aspect = view.toP(view.fwd)[0] * 2;
     view.dirAtP((0.15 + a * 0.7) * aspect, 0.45 + b * 0.4, flashDir);
-    const dist = 4 + c * 10;
+    const near = Math.min(1, Math.max(0, (now.storm - 0.3) / 0.6));
+    const dist = (10 + c * 12) * (1 - near) + (1.5 + c ** 1.6 * 8.5) * near;
+    flashDist = dist;
     const flat = Math.hypot(flashDir.x, flashDir.z) || 1;
     const y = ground ? 1.6 + b * 0.6 : 2 + b * 2;
     flashPos.set((flashDir.x / flat) * dist, y, (flashDir.z / flat) * dist);
@@ -1590,11 +1595,14 @@ export default function createSky(canvas, {
       placedK = f.k;
     }
     const storm = f === HELD ? Math.max(now.storm, 0.6) : now.storm;
-    sky.uniforms.uFlash.value = Math.min(1, st.sky) * (themeDark ? 0.55 : 0.35) * storm;
-    tellFlash(st.sky > 0.02 ? Math.min(1, st.sky) * storm : 0);
-    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, st.cloud) * storm;
+    // (a close strike lights everything; a distant one only flickers on
+    // the horizon)
+    const strength = f ? Math.min(1, 0.2 + 2.5 / flashDist) * Math.min(1, storm * 4) : 0;
+    sky.uniforms.uFlash.value = Math.min(1, st.sky) * (themeDark ? 0.55 : 0.35) * strength;
+    tellFlash(st.sky > 0.02 ? Math.min(1, st.sky) * strength : 0);
+    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, st.cloud) * strength;
     const pr = renderer.getPixelRatio();
-    boltShown = lightning.update(f, st, flashPos, view, Math.min(1, now.rain), pr);
+    boltShown = lightning.update(f, st, flashPos, view, Math.min(1, now.rain), pr, flashDist);
   };
 
   // the average relative luminance of the finished sky across the upper

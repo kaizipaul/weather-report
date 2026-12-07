@@ -74,6 +74,8 @@ const CLOUD_COMMON = /* glsl */`
   // deep inside the heap a point is, so a carved-out crevice can be told
   // from open air
   float gBase = 0.0;
+  // (and the lumps of a deck's or storm's base there, 0 to 1)
+  float gLump = 0.5;
 
   // cloud density at a point (h: km above ground); 'cheap' skips detail
   float density(vec3 pos, float h, bool cheap) {
@@ -101,10 +103,14 @@ const CLOUD_COMMON = /* glsl */`
     // relief), and under rain in ragged, lower shreds (scud)
     vec2 bq = pos.xz + windOffset().xz;
     float lump = texture(tShape, vec3(bq / 2.4, 0.18)).g;
-    base0 -= uFlat * (lump - 0.5) * mix(0.18, 0.35, uDark);
+    gLump = lump;
+    // (a storm's base too: lowered in lumps and rolls under the updraught,
+    // the shelf and the scud ahead of the rain)
+    float lowered = max(uFlat, uStorm * 0.8);
+    base0 -= lowered * (lump - 0.5) * mix(0.18, 0.45, uDark);
     // laid flat: a sheet a few hundred metres to a kilometre or so thick
     float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat)
-              * mix(1.0, 0.55 + 0.9 * lump, uFlat * 0.8);
+              * mix(1.0, 0.3 + 1.4 * lump, uFlat * 0.9 * (1.0 - 0.75 * smoothstep(0.7, 1.0, uFlat)));
     float hf = (h - base0) / (top - base0);
     // rounded bottoms are flat (the condensation level), tops domed (or
     // flat too, under an inversion)
@@ -123,7 +129,7 @@ const CLOUD_COMMON = /* glsl */`
     float along = dot(wq, normalize(vec2(1.0, 0.35)));
     float cellN = texture(tShape, vec3(across / 2.2, along / 3.4, 0.62)).g;
     roll = roll * 0.6 + cellN * 0.55;
-    coverage *= mix(1.0, 0.3 + 0.85 * roll, sc);
+    coverage *= mix(1.0, smoothstep(0.3, 0.75, roll), sc);
     coverage = mix(coverage, sat(coverage * 1.5 + 0.25), sheet * uCover);
     // the anvil: a thin, wide sheet the storm spreads out at the tropopause
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
@@ -160,7 +166,7 @@ const CLOUD_COMMON = /* glsl */`
     vec3 d = texture(tDetail, (sp + wind * 0.5 - rise) / bubble).rgb;
     float dfbm = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
     float dmod = mix(dfbm, 1.0 - dfbm, sat(hf * 4.0));
-    float carve = mix(0.4, 0.55, (1.0 - uDark) * (1.0 - uFlat)) * mix(1.0, 0.45, sheet);
+    float carve = (mix(0.4, 0.55, (1.0 - uDark) * (1.0 - uFlat)) + 0.15 * sc) * mix(1.0, 0.45, sheet);
     float dens = sat(remap(base, dmod * carve, 1.0, 0.0, 1.0));
     // dense at its surface, thinner deeper in: each bubble's skin turns
     // the light sharply (the crisp, light-catching edges), while light
@@ -507,7 +513,7 @@ const CLOUD_COMMON = /* glsl */`
       if (!high && uAc > 0.005 && od > 0.05) {
         vec2 toSun = uLightDir.xz / max(length(uLightDir.xz), 1e-3);
         float ahead = midOd(pos.xz + toSun * mix(0.25, 0.6, 1.0 - max(uLightDir.y, 0.0)), far);
-        E *= mix(1.0, exp(-max(ahead - od * 0.6, 0.0) * 0.55), (1.0 - far) * sat(uAc * 2.0));
+        E *= mix(1.0, exp(-max(ahead - od * 0.6, 0.0) * 0.9), (1.0 - far) * sat(uAc * 2.0));
       }
       // (a veil's forward glow is wide and soft: small plates, mixed)
       vec4 L = sheetLight(od, high ? mix(0.85, 0.6, uCs) : 0.7, E, amb, cosT);
@@ -639,6 +645,10 @@ export const CLOUD_FRAGMENT = /* glsl */`
       // the bulges around it shade it from the sky (taken before the light
       // march reuses gBase)
       float crevice = sat((gBase - dens) * 2.5);
+      // a heavy base too thick for the light to tell its parts apart is
+      // still drawn by them: the lumps that hang lowest catch less of the
+      // light from the open horizon, and read darker
+      float hang = mix(1.0, 1.45 - 0.9 * gLump, sat(max(uStorm, uDark * uFlat) * 0.8));
       if (dens > 0.001 && fineLeft < 0) {
         fineLeft = 16;
         t = max(t0, t - dt * 0.9);
@@ -672,13 +682,17 @@ export const CLOUD_FRAGMENT = /* glsl */`
         // skylight diffuses down through the cloud above as sunlight does
         // (the light march's depth stands in for it): thin spots glow,
         // thick ones go dark, which is what gives a storm's base its relief
-        float through = 1.0 / (1.0 + od * 0.08);
+        // (a deck is lit from below only by what has come through it: its
+        // thick hearts go much darker than its thin rims, the relief of a
+        // grey sky)
+        float through = mix(1.0 / (1.0 + od * 0.08), exp(-od * 0.035),
+                            max(uFlat * (1.0 - 0.6 * smoothstep(0.7, 1.0, uFlat)), uStorm * 0.7));
         // (deep in the folds between the lobes: what draws each billow)
         float ao = 1.0 - 0.75 * crevice;
         // (a fair-weather cloud's shadowed side is lit by the blue sky
         // around it, and reads blue: the photographs' look)
         vec3 amb = mix(ground, (zenith * mix(1.35, 1.0, uDark) + airglow) * mix(1.0, through, 0.85), sat(hf * 2.0 + 0.2))
-                 * mix(1.0, 0.6, uDark * (1.0 - hf)) * ao;
+                 * mix(1.0, 0.6, uDark * (1.0 - hf)) * ao * mix(hang, 1.0, sat(hf * 3.0));
         // (the sun as seen from this very point of the cloud)
         vec3 S = lightAt(pos) * sun + amb;
         // lightning: a point of light inside the tower, spread wide by

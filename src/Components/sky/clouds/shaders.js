@@ -526,7 +526,10 @@ const CLOUD_COMMON = /* glsl */`
         float ang = acos(clamp(cosT, -1.0, 1.0));
         float x = (ang - 0.384) / 0.02;
         vec3 ring = vec3(exp(-x * x * 1.6), exp(-(x - 0.4) * (x - 0.4)), exp(-(x - 0.9) * (x - 0.9)) * 0.9);
-        L.rgb += E * ring * 0.12 * uCs * (1.0 - L.a);
+        // (by moonlight a pale ring, nearly white, a faint warm inner
+        // edge at most: at night the eye sees little colour)
+        ring = mix(ring, vec3(dot(ring, vec3(0.333))), 0.75 * uNight);
+        L.rgb += E * ring * mix(0.12, 0.07, uNight) * uCs * (1.0 - L.a);
       }
       // sinking into the haze far off, and gone before the horizon
       float fade = exp(-t * 0.006 * uHaze);

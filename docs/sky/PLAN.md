@@ -590,3 +590,26 @@ A pass over every cloud genus, frames rendered at fixed sun heights (`?sun=`, de
 
 - Stratocumulus is softer than cumulus; its edges could carry finer wisps.
 - The motion is only seen in time-lapse; at real speed the boiling is untested.
+
+## 30. The night sky: stars, the Milky Way, moonlight
+
+An audit of moonlit, moonless and cloudy nights (`?moon=` 0–0.5, `?time=`), then fixes. The view always faces the sun's azimuth, so on a July midnight it looks north-northwest and the Milky Way is out of frame; in October at 21:00 the band crosses the view (galactic centre to the southwest). Use `lat=40&date=2026-10-15&time=21:00&moon=0` to see it.
+
+### Audit
+
+- **Strong:** the moon itself (LRO albedo and relief, Lommel–Seeliger, earthshine on a crescent), its aureole, the corona, the patch behind a deck, the watery moon through altostratus, moonlit cumulus with lit edges, moonless altocumulus as dark shapes against the band.
+- **Weak:** the Milky Way was invisible on every night. Stars were soft blobs (drawn at the sky's reduced resolution, 0.75× or less, then scaled up) and showed just as many beside a full moon as on a dark night. The moonlit cirrostratus halo was a vivid rainbow.
+
+### Fixed
+
+- **Stars at full sharpness.** The sky composite runs at the reduced size, so the stars moved to the last pass, which runs at the screen's own resolution (post/shaders.js FINAL). The composite writes where a star gets through to its HDR alpha (`gStarVis`: the night's clear share, less the land, the clouds and the moon's disk). Post's composite carries it on, and the final pass adds the full-resolution star texture through it, in linear light, twinkling (most low down).
+- **The limiting magnitude.** A star shows by its contrast with the sky behind it: `st *= L / (L + bg·k)`, k 0.12 on a dark night to 0.6 under a full moon. The faint ones go first by the moon, low in the city's glow and in twilight; the brightest stay.
+- **The Milky Way** moved into the star texture's alpha, so the sky can show it as dark as the night is. It pales under a moon (a quarter takes most of it, a full moon nearly all) and against a bright sky. It is a narrower band (10–20°) with a faint skirt, star clouds with a fine grain, long, sharp dust lanes (the Great Rift toward the centre), and a dense speckle of faint stars along it, thinned in the lanes. Cream at its heart, cooler grey at the edges.
+- **Moon halo** (cloud sheets): by moonlight nearly white, softer.
+- **Debug:** `?moon=` now updates on a popstate scene swap.
+
+### Still open
+
+- Moonless clouds over a city glow grey-lavender from below. Real light pollution is sodium-orange or LED-white, by city.
+- The galactic centre's bright bulge has never been framed; check a summer evening facing south (not reachable with the camera on the sun's azimuth).
+- Twinkle is per screen pixel, not per star.

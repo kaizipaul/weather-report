@@ -3,7 +3,7 @@ import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { minutes, sunCycle } from './sunCycle';
-import { dayOfYear, sunPosition } from './celestial/sunPosition';
+import { dayOfYear, declination, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
 import floraFor from './land/flora';
 import { snowLook } from './land/snowCover';
@@ -42,6 +42,10 @@ import settings, { useSetting } from '../../lib/settings';
 //   ?wind=30&gust=50&winddir=270   wind and gusts (km/h), from (degrees)
 //   ?temp=8&humidity=95&dew=7      air for the fog on the glass (°C, %, °C)
 //   ?land=sea|hills|plain          the land under the sky (land/landKind.js)
+//   ?sun=4        the sun's height in degrees, in the evening (negative in
+//                 twilight): sunrise and sunset are set to 06:00 and 18:00 and
+//                 the clock to match, for the date and latitude (an equinox
+//                 date keeps the glow's clock and the sun's height agreed)
 //   ?scene=sky|land  the sky alone, or over the land and water (Settings'
 //                 choice otherwise; a ?land= shows the land)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
@@ -86,6 +90,7 @@ const readDebug = () => {
     aurora: num('aurora'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     scene: ['sky', 'land'].includes(q.get('scene')) ? q.get('scene') : null,
+    sun: num('sun'),
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
@@ -102,6 +107,21 @@ const withDebug = (w) => {
     out.localTime = date ? `${date} ${time}` : time;
   }
   if (debug.lat !== null) out.lat = debug.lat;
+  if (debug.sun !== null) {
+    // the evening clock at which the sun stands at that height (the hour
+    // angle from solar noon at 12:00, for the date's declination)
+    const RAD = Math.PI / 180;
+    const date = debug.date ?? /\d{4}-\d{2}-\d{2}/.exec(w.localTime || '')?.[0] ?? '2026-03-20';
+    const phi = (out.lat ?? 0) * RAD;
+    const dec = declination(dayOfYear(date));
+    const c = (Math.sin(debug.sun * RAD) - Math.sin(phi) * Math.sin(dec))
+      / Math.max(1e-6, Math.cos(phi) * Math.cos(dec));
+    const mins = Math.round(720 + (Math.acos(Math.max(-1, Math.min(1, c))) / RAD) * 4);
+    const hh = String(Math.floor(mins / 60) % 24).padStart(2, '0');
+    out.localTime = `${date} ${hh}:${String(mins % 60).padStart(2, '0')}`;
+    out.sunrise = '06:00 AM';
+    out.sunset = '06:00 PM';
+  }
   if (debug.weather !== null) out.code = debug.weather;
   if (debug.wind !== null) out.wind = debug.wind;
   if (debug.gust !== null) out.gusts = debug.gust;

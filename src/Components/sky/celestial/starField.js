@@ -58,12 +58,21 @@ const MILKY_FRAGMENT = /* glsl */`
     // a glowing band, wider and brighter toward the centre, with the dark
     // dust lanes (the Great Rift) running along its middle
     float centre = exp(-l * l / 0.8);
-    float width = mix(0.16, 0.3, centre);
-    float band = exp(-b * b / (width * width)) * (0.3 + 0.7 * centre);
-    vec2 q = vec2(l * 6.0, b * 14.0);
-    float clouds = 0.55 + 0.9 * fbm(q * 1.3) * fbm(q * 0.6 + 7.0);
-    float rift = 1.0 - 0.75 * exp(-pow((b + 0.02 * sin(l * 3.0)) / (0.045 + 0.04 * centre), 2.0))
-               * smoothstep(0.3, 0.7, fbm(q * 0.9 + 3.0));
+    // (the bright river is narrow, 10–20°; a fainter skirt round it)
+    float width = mix(0.1, 0.19, centre);
+    float band = (exp(-b * b / (width * width)) * 0.8 + exp(-b * b / (4.0 * width * width)) * 0.2)
+               * (0.3 + 0.7 * centre);
+    vec2 q = vec2(l * 9.0, b * 14.0);
+    // star clouds: big patches, and a fine grain within them, so the band
+    // reads as countless faint stars and not as a mist
+    float clouds = 0.3 + 1.5 * fbm(q * 1.3) * fbm(q * 0.6 + 7.0);
+    clouds *= 0.65 + 0.7 * fbm(q * 5.0 + 1.7);
+    // the dark lanes of dust: long, thin and sharp-edged, the Great Rift
+    // splitting the band toward the centre
+    float laneB = b + 0.025 * sin(l * 3.0) + 0.03 * (fbm(q * 0.7 + 9.0) - 0.5);
+    float rift = 1.0 - 0.85 * exp(-pow(laneB / (0.025 + 0.03 * centre), 2.0))
+               * smoothstep(0.35, 0.6, fbm(q * vec2(0.6, 1.4) + 3.0));
+    rift *= 1.0 - 0.4 * smoothstep(0.55, 0.75, fbm(q * vec2(1.0, 2.5) + 5.0));
     // (the band alone goes in alpha: the sky shows it only as dark as the
     // night is, and tints it there, bluer at its edges, warmer at the centre)
     float glowBand = band * clouds * rift * 0.3;
@@ -76,7 +85,9 @@ const MILKY_FRAGMENT = /* glsl */`
     vec3 cell = floor(eq * cells);
     float hc = hash(cell.xy + cell.z * 17.31);
     float hd = hash(cell.yz * 1.7 + cell.x * 3.1);
-    float density = 0.985 - 0.02 * band;
+    // (in the star clouds a dense speckle, a cell in four: that grain is
+    // what makes the band read as stars; thinned in the dust lanes)
+    float density = 0.985 - 0.35 * min(glowBand, 0.7);
     if (hc > density) {
       vec3 at = (cell + 0.5 + (vec3(hd, hash(cell.zx), hash(cell.xy * 0.7)) - 0.5) * 0.6) / cells;
       float d = length(eq - at) * cells;

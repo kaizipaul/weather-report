@@ -438,9 +438,11 @@ const SKY_FRAGMENT = /* glsl */`
       // the Milky Way: a faint glow only a dark night shows. A moon (a
       // quarter is enough to pale it), the city's glow low down and
       // twilight wash it out; on a moonless night it is a clear band
-      float mw = sf.a * 2.6 * (1.0 - 0.9 * sqrt(moonWash))
+      float mw = sf.a * 1.2 * (1.0 - 0.95 * smoothstep(0.0, 0.15, moonWash))
                * smoothstep(0.5, 0.12, bgD);
-      vec3 mwTint = mix(vec3(0.62, 0.7, 0.9), vec3(0.95, 0.86, 0.74), smoothstep(0.08, 0.3, sf.a));
+      // (cream in its bright star clouds, from the old yellow stars; a
+      // cooler grey toward its edges)
+      vec3 mwTint = mix(vec3(0.72, 0.76, 0.88), vec3(1.0, 0.88, 0.74), smoothstep(0.04, 0.2, sf.a));
       col += mwTint * mw * clear * toHdr * (1.0 - landA);
     }
     if (false) {

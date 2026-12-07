@@ -32,6 +32,10 @@ const CLOUD_COMMON = /* glsl */`
   uniform vec3 uCamFwd, uCamRight, uCamUp, uLightDir, uFlashPos;
   uniform vec2 uTan, uRes;
   uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain, uSnow;
+  // blowing snow: how hard (0-1), which way over the ground, how far the
+  // wind has carried it (km)
+  uniform float uBlow, uBlowRun;
+  uniform vec2 uBlowDir;
   // the kind of cloud (clouds/genus.js): uFlat lays the low clouds out flat
   // (0 heaped cumulus, ~0.6 stratocumulus, 1 stratus), the rest are how
   // much there is of each thin high and mid layer
@@ -309,6 +313,17 @@ const CLOUD_COMMON = /* glsl */`
         float vis = mix(4.5, 0.9, smoothstep(0.1, 1.0, uSnow));
         float veils = 0.75 + 0.5 * texture(tShape, vec3(local.xz / 1.8, h * 0.8) + windOffset() * 0.4).g;
         snowD = 3.0 / vis * veils * smoothstep(BASE + 0.2, BASE - 0.4, h);
+      }
+      // and in a gale the lying snow is lifted and driven along the
+      // ground: a white stream a few tens of metres deep, densest at the
+      // surface, in long streamers racing downwind
+      if (uBlow > 0.01 && h < 0.12) {
+        vec2 bp = vec2(-uBlowDir.y, uBlowDir.x);
+        float a = dot(local.xz, uBlowDir) - uBlowRun;
+        float c = dot(local.xz, bp);
+        float stream = texture(tShape, vec3(a / 0.3, c / 0.05, h * 15.0)).r * 0.65
+                     + texture(tShape, vec3(a / 1.2 + 0.3, c / 0.25, 0.5)).g * 0.35;
+        snowD += uBlow * 40.0 * exp(-h / 0.014) * (0.25 + 1.5 * smoothstep(0.3, 0.8, stream));
       }
       float fog = layer * (0.35 + 1.3 * wisp) + rainD + snowD;
       float vis = sunVisible(local, h) * hillLight(local.xz, h);

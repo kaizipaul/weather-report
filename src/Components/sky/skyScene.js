@@ -1116,6 +1116,7 @@ export default function createSky(canvas, {
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
       uGrassDir: { value: new Vector2(-1, 0) },
+      uBlow: { value: 0 },
       uFlash: { value: 0 },
       uRain: { value: 0 },
       uSnow: { value: 0 },
@@ -1351,6 +1352,20 @@ export default function createSky(canvas, {
       grassRun += (speed / 1000) * Math.max(0, clock - grassAt);
       grassAt = clock;
       u.uGrassRun.value = still ? (speed / 1000) * clock : grassRun;
+      // blowing snow: lifted off lying snow from ~9 m/s, a ground blizzard
+      // by ~18 (with fresh, loose snow, whether or not more is falling)
+      const sm = (a, b, x) => {
+        const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+        return t * t * (3 - 2 * t);
+      };
+      const blow = sm(9, 18, speed) * sm(0.3, 0.8, u.uSnowCover.value) * (1 - u.uThaw.value);
+      u.uBlow.value = blow;
+      if (clouds) {
+        const cu = clouds.uniforms;
+        cu.uBlow.value = blow;
+        cu.uBlowRun.value = u.uGrassRun.value;
+        cu.uBlowDir.value.copy(u.uGrassDir.value);
+      }
     }
     r.tSky.value = post ? post.display.texture : skyTarget.texture;
     glass.uniforms.tSky.value = r.tSky.value;

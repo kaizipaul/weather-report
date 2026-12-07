@@ -233,7 +233,7 @@ export const LAND_COMMON = /* glsl */`
 // (clouds/weatherMap.js: weatherAt, uFlat).
 export const LAND_SHADE = /* glsl */`
   // the wind in the grass (skyScene.js: grassWindFor)
-  uniform float uGrassWind, uGrassGust, uGrassRun;
+  uniform float uGrassWind, uGrassGust, uGrassRun, uBlow;
   // the season (land/season.js): how green the grass is, how much in flower
   uniform float uGreen, uBloom;
   // the broadleaves' year (land/flora.js): uTurn how far their leaves
@@ -2314,6 +2314,19 @@ export const LAND_SHADE = /* glsl */`
       alb = mix(alb, snowCol, amt);
       // (the trees' shadows across it, blue)
       alb *= 1.0 - upShad * amt * (1.0 - upTree);
+      // (in a gale, snow streamers racing over it: long ribbons of drift
+      // snow, white over the darker wind-scoured crust between, the
+      // shadows lost under the moving haze)
+      if (uBlow > 0.01 && !face) {
+        vec2 bd = uGrassDir, bp = vec2(-bd.y, bd.x);
+        float a = dot(gp, bd) * 1000.0 - uGrassRun * 1000.0;
+        float c = dot(gp, bp) * 1000.0;
+        float ok = 1.0 - smoothstep(0.003, 0.015, fp);
+        float rib = noise(vec2(a * 0.06, c * 0.9)) * 0.6 + noise(vec2(a * 0.2, c * 2.6) + 7.0) * 0.4;
+        float streamer = smoothstep(0.45, 0.75, rib) * ok;
+        alb = mix(alb, snowCol * 1.06, uBlow * amt * (0.25 + 0.55 * streamer));
+        alb *= 1.0 - 0.12 * uBlow * amt * (1.0 - streamer) * ok;
+      }
       snowAmt = amt;
       // relief: snow is white, so it is drawn by its light and shade, not
       // its colour. Under a low winter sun every drift and wind-ridge has

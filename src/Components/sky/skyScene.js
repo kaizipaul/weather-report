@@ -105,7 +105,10 @@ const SKY_FRAGMENT = /* glsl */`
   // a strong display. Brightest where the sheet is seen edge-on, striated
   // by vertical rays along the field lines, slowly drifting
   vec3 aurora(vec3 dir) {
-    if (uAurora < 0.005 || dir.y < -0.03) return vec3(0.0);
+    // (and only once the sun is well down: in a twilight still bright
+    // enough to light the land it is washed out)
+    float dusk = smoothstep(-0.035, -0.17, normalize(uSunDir).y);
+    if (uAurora < 0.005 || dir.y < -0.03 || dusk < 0.001) return vec3(0.0);
     vec3 east = normalize(cross(uNorth, vec3(0.0, 1.0, 0.0)));
     float dn = dot(dir, uNorth), de = dot(dir, east);
     float el = max(dir.y, 0.0);
@@ -156,7 +159,7 @@ const SKY_FRAGMENT = /* glsl */`
     // (dimmed and reddened low down by the air it shines through)
     float air = smoothstep(-0.03, 0.12, dir.y);
     sum *= mix(vec3(0.6, 0.35, 0.3), vec3(1.0), air) * air;
-    return sum * uAurora * 1.2e-3;
+    return sum * uAurora * 1.2e-3 * dusk;
   }
   vec3 nightGlow(vec3 dir) {
     float alt = max(dir.y, 0.0);

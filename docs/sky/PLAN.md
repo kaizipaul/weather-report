@@ -552,3 +552,41 @@ Useful queries (all with `freeze=1&sky=mid`):
 - Aurora night: `lat=62&date=2026-10-03&weather=1000&time=21:30&land=plain`
 
 `snowdepth` is in metres (0.01 is a dusting).
+
+## 29. Clouds, beams and motion: the refinement pass
+
+A pass over every cloud genus, frames rendered at fixed sun heights (`?sun=`, degrees) and checked against the c0 audit set. Clouds in clouds/shaders.js, the beams in skyScene.js's composite.
+
+### Fixed
+
+- **The arc round a low sun.** The screen-space beams marched toward the sun, but only 1.1 screen heights' worth; pixels further out stopped short of it, and the change drew a hard circle round the sun. They now always march all the way, and fade out smoothly from 0.6 to 1.5 screen heights away.
+- **Beams in a high sun.** Seen in motion only: a cloud edge crossing a sun 45° up threw a stiff, bright fan. Beams are a low sun's (its light crosses many km of hazy air): at full strength below ~9°, a quarter of it from ~37° up. Their brightest stripes are capped too (1.8, was 3).
+
+### Cloud genera
+
+- **Stratocumulus** breaks into cells along its rolls (a Worley field across and along the wind), with slots of sky between them. A cell's thickness follows its lump (0.3–1.7×), so thick hearts go dark and thin rims shine. Each cell is half a cumulus: smaller bubbles on its top, its crisp skin, a little more carving. It no longer looks moulded.
+- **Deck bases** (stratocumulus, stratus, nimbostratus) hang in shallow lumps a km or two across, lower under rain (scud), instead of a flat ceiling. Stratus and rain sheets keep their thickness swings gentle, or thin spots show as bright specks.
+- **Cumulonimbus**: its base hangs in the same lumps, deeper (up to ±0.45 km), and the lowest ones read darker (`gLump`, `hang`): they see less of the bright horizon. A dark lid is now a base with relief.
+- **Lit from below through the deck**: under a deck or storm, the light that reaches its base is what came through it, `exp(-0.035 τ)` instead of `1/(1 + 0.08 τ)`. Thick hearts go much darker than thin rims, which is the relief of a grey sky.
+- **Altocumulus** cloudlets are lumps, not paint: a step toward the sun across the sheet finds how much cloudlet lies between, so each has a lit side and a grey one.
+
+### Light
+
+- **Silver lining**: a narrow third phase lobe (g 0.95, weight 0.04), the droplets' diffraction peak, in the first (single-scattered) octave only. It lights thin backlit edges, not the body.
+- **Sunsets**: the lumpy deck bases catch a sun just under the horizon, lit pink from below. Plain twilight skies were already right and are unchanged.
+
+### Motion
+
+- **Boiling tops**: the detail noise rises through the cloud, fastest in a growing heap's top (0.03 km/s), slow in a deck (0.006). Edges reshape as the cloud drifts instead of sliding by rigidly.
+- **Wind shear**: wind grows 12% per km of height, so towers lean downwind and their shapes shear.
+- High (2.5×) and mid (1.6×) sheets already ran faster than the low clouds.
+
+### Debug
+
+- `?rays=0` turns the screen-space beams off, to compare.
+- With `?freeze=1`, `window.skyStep(seconds, passes)` sets the clock and draws one frame. It is how the time-lapse clips were made: `mv.js` (in the session scratchpad) steps 48 frames 2 s apart, then ffmpeg (12 fps, blended to 24).
+
+### Still weak
+
+- Stratocumulus is softer than cumulus; its edges could carry finer wisps.
+- The motion is only seen in time-lapse; at real speed the boiling is untested.

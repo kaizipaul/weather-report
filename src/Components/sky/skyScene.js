@@ -55,6 +55,8 @@ const SKY_FRAGMENT = /* glsl */`
   uniform vec2 uRes;
   uniform float uFogOd;
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
+  // where the lightning is (km round the viewer: over its strike)
+  uniform vec3 uFlashAt;
   uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
   // what the moon shines through (clouds/genus.js): ice (cirrostratus and
   // kin: the 22° halo) and water droplets (altocumulus, thin cloud edges:
@@ -364,6 +366,19 @@ const SKY_FRAGMENT = /* glsl */`
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
         gSkyBehind = radiance;
         gLandCol = landColor(dir, lh, hz, shade, pix, night);
+        // lightning lights the land: the glowing cloud base over it all,
+        // and the channel itself, the ground near the strike most (falling
+        // off with the distance from it). A close strike throws the
+        // foreground out of the dark for an instant: wet ground and grass,
+        // a cool grey-green, seen through the rain between
+        if (uFlash > 0.001) {
+          vec3 P = dir * lh.y;
+          float d = length(P.xz - uFlashAt.xz);
+          float near = 1.0 / (1.0 + d * d * 0.25);
+          vec3 albedo = vec3(0.075, 0.085, 0.07);
+          float through = exp(-lh.y * (0.05 + 0.25 * uRain));
+          gLandCol += vec3(0.8, 0.85, 1.0) * albedo * uFlash * (0.5 + 4.0 * near) * through * toHdr;
+        }
         // (the sky seen under a parasol tree's crown: as the skyline's
         // antialiased edge is, the sky's share of the pixel, with the
         // clouds and haze over it; and the horizon's sky, not the sky
@@ -1165,6 +1180,7 @@ export default function createSky(canvas, {
       uBlow: { value: 0 },
       uIce: { value: 0 },
       uFlash: { value: 0 },
+      uFlashAt: { value: new Vector3(0, 2, -6) },
       uRain: { value: 0 },
       uSnow: { value: 0 },
       uThemeDark: { value: 0 },
@@ -1555,6 +1571,7 @@ export default function createSky(canvas, {
     const y = ground ? 1.6 + b * 0.6 : 2 + b * 2;
     flashPos.set((flashDir.x / flat) * dist, y, (flashDir.z / flat) * dist);
     clouds?.uniforms.uFlashPos.value.copy(flashPos);
+    sky.uniforms.uFlashAt.value.copy(flashPos);
   };
 
   // lightning (precipitation/lightning.js): the storm's flashes are a

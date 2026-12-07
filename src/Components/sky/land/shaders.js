@@ -2522,19 +2522,33 @@ export const LAND_SHADE = /* glsl */`
         float detail = 1.0 - smoothstep(0.002, 0.012, fp);
         float cracks = (smoothstep(0.05, 0.0, crk) + 0.6 * smoothstep(0.04, 0.0, crk2)) * detail;
         float bub = smoothstep(0.62, 0.82, noise(iq * 0.4 + 3.0)) * detail;
-        float rimI = 1.0 - smoothstep(0.745, 0.755, landLakeK(gp));
+        float kIn = landLakeK(gp);
+        float rimI = 1.0 - smoothstep(0.745, 0.755, kIn);
+        // (the ice grows out from the shore as the cold sets in: first a
+        // fringe in the shallows and the sheltered bays, the middle still
+        // open, dark and rippled; then the whole lake)
+        float reach = mix(0.0, 0.07, smoothstep(0.0, 0.85, uIce)) + step(0.85, uIce);
+        float ragged = (noise(gp * 60.0 + 2.0) - 0.5) * 0.012;
+        float iced = 1.0 - smoothstep(reach - 0.002, reach + 0.002, kIn - 0.745 + ragged);
+        // (new ice at its open edge: grey, thin, a white frill of frozen
+        // slush where the ripples break on it)
+        float frill = smoothstep(0.004, 0.0, abs(kIn - 0.745 + ragged - reach)) * step(uIce, 0.85);
         vec2 bd = uGrassDir, bp = vec2(-bd.y, bd.x);
-        float drift = smoothstep(0.5, 0.75, noise(vec2(dot(gp, bd) * 30.0, dot(gp, bp) * 260.0)) * 0.7
+        float drift = smoothstep(0.58, 0.8, noise(vec2(dot(gp, bd) * 30.0, dot(gp, bp) * 260.0)) * 0.7
                                            + noise(gp * 12.0 + 4.0) * 0.3);
-        float dust = clamp(uSnowCover * 5.0 + uSnow * 0.8 + uBlow, 0.0, 1.0);
+        float dust = clamp(uSnowCover * 1.6 + uSnow * 0.8 + uBlow, 0.0, 1.0);
         vec3 lit = E * max(L.y, 0.0) * shadow / PI + amb;
         vec3 iceRefl = mix(amb * vec3(0.05, 0.065, 0.07), refl * 0.8, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
-        vec3 iceCol = mix(vec3(0.006, 0.009, 0.012) * skyRadiance(up) * 2.2, iceRefl, fres * 0.75);
+        vec3 iceCol = mix(vec3(0.006, 0.009, 0.012) * skyRadiance(up) * 2.2, iceRefl, fres * 0.45);
         iceCol += E * fh * D * 0.15 / (4.0 * max(cosI, 0.08)) * smoothstep(-0.01, 0.03, L.y) * shadow;
         iceCol = mix(iceCol, vec3(0.5, 0.53, 0.56) * lit, clamp(cracks * 0.55 + bub * 0.2, 0.0, 0.7));
         iceCol = mix(iceCol, vec3(0.62, 0.65, 0.68) * lit, rimI * 0.8);
         iceCol = mix(iceCol, vec3(0.8, 0.82, 0.86) * lit, drift * dust);
-        wcol = mix(wcol, iceCol, uIce);
+        // (thin new ice: grey and matte, the dark water seen through it)
+        float thin = smoothstep(0.85, 0.4, uIce) * (1.0 - rimI);
+        iceCol = mix(iceCol, mix(vec3(0.02, 0.024, 0.028) * skyRadiance(up) * 2.2, iceRefl * 0.5, fres * 0.5), thin * 0.6);
+        iceCol = mix(iceCol, vec3(0.6, 0.63, 0.66) * lit, frill * 0.7);
+        wcol = mix(wcol, iceCol, iced);
       }
       col = mix(col, wcol, water);
     }

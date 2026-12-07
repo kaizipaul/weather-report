@@ -328,8 +328,10 @@ const CLOUD_COMMON = /* glsl */`
         float stream = texture(tShape, vec3(a / 0.3, c / 0.05, hGr * 40.0)).r * 0.65
                      + texture(tShape, vec3(a / 1.2 + 0.3, c / 0.25, 0.5)).g * 0.35;
         // (its top ragged: the stream heaves up in billows as it goes)
-        float top = mix(0.005, 0.009, stream);
-        snowD += uBlow * 45.0 * exp(-hGr / top) * (0.25 + 1.5 * smoothstep(0.3, 0.8, stream));
+        // (a defined top, not a long fade: dense to a few metres, nearly
+        // clear by twenty)
+        float top = mix(0.006, 0.011, stream);
+        snowD += uBlow * 70.0 * exp(-pow(hGr / top, 1.6)) * (0.25 + 1.5 * smoothstep(0.3, 0.8, stream));
       }
       float fog = layer * (0.35 + 1.3 * wisp) + rainD + snowD;
       float vis = sunVisible(local, h) * hillLight(local.xz, h);

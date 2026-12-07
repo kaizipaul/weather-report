@@ -83,6 +83,8 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     tStars: { value: null },
     uStars: { value: 0 },
     uMoonWash: { value: 0 },
+    // and how much light pollution (0 a dark site, 1 a city)
+    uGlow: { value: 1 },
     uTime: { value: 0 },
     uGrain: { value: 0.012 },
     uFilm: { value: 0 },

@@ -20,9 +20,11 @@
 // relative: the sun is 1, and exposure brings it to display range.
 
 export const ATMOSPHERE_COMMON = /* glsl */`
-  // a city's light reflected off cloud and haze at night: today mostly
-  // white LEDs with some old sodium amber, a pale peach overall
-  const vec3 CITY_GLOW = vec3(0.8, 0.79, 0.8);
+  // a city's light reflected off cloud and haze at night, by the scene's
+  // light pollution (celestial/skyGlow.js): its lamps' colour times how
+  // much there is; a city's mix of LEDs and sodium is vec3(0.8, 0.79, 0.8)
+  uniform vec3 uCityGlow;
+  #define CITY_GLOW uCityGlow
   // under a closed deck the light has scattered through a kilometre of
   // cloud, which whitens it: the low sun's warmth (and the warm horizon
   // facing it) is lost, leaving a cool neutral grey. amount 0..1

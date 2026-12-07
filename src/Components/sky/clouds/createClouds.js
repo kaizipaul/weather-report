@@ -82,6 +82,8 @@ export default function createClouds(renderer, {
       uAs: { value: 0 },
       uWind: { value: 0 },
       uNight: { value: 0 },
+      // the city's light pollution (celestial/skyGlow.js)
+      uCityGlow: { value: new Vector3(0.8, 0.79, 0.8) },
       uHaze: { value: 1 },
       uFog: { value: 0 },
       uRain: { value: 0 },

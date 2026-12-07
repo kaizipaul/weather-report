@@ -13,7 +13,8 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  Aperture, Cloud, CloudRain, Clock, Gauge, Mountain, RotateCcw, Sparkles, Timer, Wind, X,
+  Aperture, Cloud, CloudRain, Clock, Gauge, Lightbulb, Mountain, RotateCcw, Sparkles, Timer,
+  Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
@@ -158,6 +159,8 @@ const SkyLab = () => {
   const lab = useSkyLab();
   const city = useSkyWeather();
   const scene = useSetting(settings.skyScene);
+  const glow = useSetting(settings.skyGlow);
+  const lamps = useSetting(settings.skyLamps);
   const style = useSkyStyle();
 
   // ?lab=1 opens it; Shift+L toggles it (not while typing) when Sky lab is on in Settings
@@ -317,6 +320,30 @@ const SkyLab = () => {
               {scene === 'land'
                 ? 'The sky over the land and water: City follows the land around the city, the sea on a coast, else hills or plains. Still being worked on.'
                 : 'The sky alone, the horizon just below the screen. Kept on this device.'}
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Light pollution">
+            <GroupTitle icon={Lightbulb} title="Light pollution" />
+            <Choice
+              label="Light pollution"
+              value={glow}
+              options={[['dark', 'Dark sky'], ['rural', 'Rural'], ['suburb', 'Suburb'], ['city', 'City']]}
+              onChange={(next) => settings.skyGlow.set(next)}
+            />
+            {glow !== 'dark' && (
+              <Choice
+                label="Street lights"
+                value={lamps}
+                options={[['sodium', 'Sodium'], ['mixed', 'Mixed'], ['led', 'LED']]}
+                onChange={(next) => settings.skyLamps.set(next)}
+              />
+            )}
+            <p className="lab-note">
+              The city&rsquo;s light at night, on the clouds and low in the sky. It washes out the
+              faint stars and the Milky Way: from a dark site the sky is full of them, from a city
+              only the brightest show. Sodium lamps glow amber, LEDs a cool white. Kept on this
+              device.
             </p>
           </section>
 

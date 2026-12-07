@@ -31,6 +31,7 @@ import './skyWeather.css';
 import { lakeIce } from './land/lakeIce';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 import settings, { useSetting } from '../../lib/settings';
+import { GLOW_LAMPS, GLOW_LEVELS, skyGlow } from './celestial/skyGlow';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
@@ -47,6 +48,8 @@ import settings, { useSetting } from '../../lib/settings';
 //                 the clock to match, for the date and latitude (an equinox
 //                 date keeps the glow's clock and the sun's height agreed)
 //   ?rays=0       no screen-space crepuscular stripes (to compare)
+//   ?glow=dark|rural|suburb|city&lamps=sodium|mixed|led   light pollution
+//                 (Settings' choice otherwise: celestial/skyGlow.js)
 //   ?scene=sky|land  the sky alone, or over the land and water (Settings'
 //                 choice otherwise; a ?land= shows the land)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
@@ -93,6 +96,8 @@ const readDebug = () => {
     scene: ['sky', 'land'].includes(q.get('scene')) ? q.get('scene') : null,
     sun: num('sun'),
     rays: q.get('rays') !== '0',
+    glow: GLOW_LEVELS.includes(q.get('glow')) ? q.get('glow') : null,
+    lamps: GLOW_LAMPS.includes(q.get('lamps')) ? q.get('lamps') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
@@ -426,6 +431,14 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setScene(scene);
   }, [ready, scene]);
+  // light pollution at night: the lab's choice (or the URL's)
+  const chosenGlow = useSetting(settings.skyGlow);
+  const chosenLamps = useSetting(settings.skyLamps);
+  const glowLevel = debug.glow ?? chosenGlow;
+  const glowLamps = debug.lamps ?? chosenLamps;
+  useEffect(() => {
+    if (ready) skyRef.current?.setSkyGlow?.(skyGlow(glowLevel, glowLamps));
+  }, [ready, glowLevel, glowLamps]);
   // (debug: ?rays=0 turns the screen-space crepuscular stripes off)
   const { rays } = debug;
   useEffect(() => {

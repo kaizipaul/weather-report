@@ -232,7 +232,7 @@ export const FILM_GLSL = /* glsl */`
 export const FINAL_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky, tStars;
-  uniform float uGrain, uStars, uMoonWash, uTime;
+  uniform float uGrain, uStars, uMoonWash, uTime, uGlow;
   varying vec2 vUv;
   ${FILM_GLSL}
 
@@ -266,7 +266,8 @@ export const FINAL_FRAGMENT = /* glsl */`
       // under a bright moon, and the brightest stay (the limiting magnitude)
       float bg = dot(c, vec3(0.2126, 0.7152, 0.0722));
       float stL = dot(st, vec3(0.2126, 0.7152, 0.0722));
-      st *= stL / (stL + bg * mix(0.12, 0.6, uMoonWash) + 1e-5);
+      // (a city's glow too: from a dark site the faint ones crowd in)
+      st *= stL / (stL + bg * mix(0.12, 0.6, uMoonWash) * mix(0.5, 1.6, uGlow) + 1e-5);
       // (added as light, not paint: the picture is display-encoded, the
       // stars' values are linear)
       c = pow(pow(max(c, 0.0), vec3(2.2)) + st * sky.a, vec3(1.0 / 2.2));

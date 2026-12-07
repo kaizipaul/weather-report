@@ -20,6 +20,11 @@ const settings = {
   // horizon sits just under the screen, or (experimental, from Sky lab) the
   // sky over the land and water around the city
   skyScene: pref('sky-scene', ['sky', 'land'], 'sky'),
+  // Light pollution at night (no weather service reports it): how much,
+  // from a dark-sky site to a city centre, and the street lamps' colour
+  // (Components/sky/celestial/skyGlow.js)
+  skyGlow: pref('sky-glow', ['dark', 'rural', 'suburb', 'city'], 'city'),
+  skyLamps: pref('sky-lamps', ['sodium', 'mixed', 'led'], 'mixed'),
   // How one city looks in full screen: A · Ambient or B · Studio
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),
   // Seconds before the slideshow moves on to the next city

@@ -79,7 +79,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform sampler2D tStars, tMoon, tMoonHeight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
-  uniform float uSunLight, uMoonLight, uExpoMax;
+  uniform float uSunLight, uMoonLight, uExpoMax, uGlowAmount;
   // the aurora: toward the nearer magnetic pole (taken as the geographic
   // one), how active it is tonight (0-1), how far off its oval lies (km,
   // poleward of us; negative past it)
@@ -438,7 +438,10 @@ const SKY_FRAGMENT = /* glsl */`
       // the Milky Way: a faint glow only a dark night shows. A moon (a
       // quarter is enough to pale it), the city's glow low down and
       // twilight wash it out; on a moonless night it is a clear band
+      // (and a city's own glow: from its centre the Milky Way is gone,
+      // milkyWayThrough in celestial/skyGlow.js)
       float mw = sf.a * 1.2 * (1.0 - 0.95 * smoothstep(0.0, 0.15, moonWash))
+               * (1.0 - 0.7 * pow(uGlowAmount, 0.7))
                * smoothstep(0.5, 0.12, bgD);
       // (cream in its bright star clouds, from the old yellow stars; a
       // cooler grey toward its edges)
@@ -1139,6 +1142,9 @@ export default function createSky(canvas, {
       uSunP: { value: new Vector2(-10, -10) },
       uSunLight: { value: 1 },
       uMoonLight: { value: 0 },
+      // light pollution: its colour and amount (celestial/skyGlow.js)
+      uCityGlow: { value: new Vector3(0.8, 0.79, 0.8) },
+      uGlowAmount: { value: 1 },
       // how far auto-exposure may brighten a dark sky (keeps night night)
       uExpoMax: { value: 60 },
       uHaze: { value: 1 },
@@ -1924,6 +1930,14 @@ export default function createSky(canvas, {
     // what the scene shows: 'sky', the sky alone (the camera raised, the
     // horizon just under the screen), or 'land', the sky over the land
     // and water round the city
+    // light pollution: { rgb, amount } from celestial/skyGlow.js
+    setSkyGlow({ rgb, amount }) {
+      sky.uniforms.uCityGlow.value.fromArray(rgb);
+      sky.uniforms.uGlowAmount.value = amount;
+      clouds?.uniforms.uCityGlow.value.fromArray(rgb);
+      if (post) post.film.uGlow.value = amount;
+      if (!frame) render();
+    },
     setScene(mode) {
       view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
       clouds?.reset();

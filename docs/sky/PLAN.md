@@ -513,3 +513,42 @@ The same plain and hills, dressed by their climate and season instead of a scene
   - The seasons: the rains follow the sun overhead (land/season.js), twice a year near the equator (March–May, October–December), once nearer the tropics (the Sahel's July–September), the day's humidity a nudge. In the rains the grass, the low rises and the canopies green, the acacias deeper and fuller; in the dry season the canopies thin and grey-olive, the grass golden.
 
 Next: the climate from the city's own record (Open-Meteo's archive: twelve months of temperature and rain, soil moisture) in place of the latitude, for saved cities only; never the viewer's own location.
+
+## 28. The land scenes: paused, and where they stand
+
+The land and water are on hold while the sky is fine-tuned for release. The app ships the sky alone: the `skyScene` setting (`sky` | `land`, src/lib/settings.js) defaults to `sky`, which raises the camera so the horizon sits just under the screen (atmosphere/view.js, `SKY_ONLY_NDC`), and no land is drawn. The land is still all there behind Sky lab: Scene → *Sky and land* (tagged Experimental), then City · Sea · Hills · Plain. For screenshots, `?scene=land` or any `?land=` shows it.
+
+### Built, and seen in renders
+
+- **The boreal north** (a mix of the Finnish forest and the Canadian Shield, `?flora=boreal` or ~55° and up):
+  - *Plain.* Open mire (moss, heath, lichen, pools, cotton grass), closing to forest at its edges. Upright trees at true scale out to the near distance, laid out in rings round the eye, each with its shadow: black spruce (stepped spires), Scots pine (orange stem, ragged crown, stunted on the wet moss), birch (white stem, airy crown) and larch.
+  - *Hills.* Shield granite and bare fell tops; face woods clumped with deciduous stands, upright trees on the nearer rows.
+  - *Skyline.* The plain's rises carry the forest's roof, serrated with spires, stands of different ages, gaps and the odd tall pine; on the hills the groves keep to their own and the fells stay bare.
+- **Larches** (§27's flora): broad, open cones of level boughs. Bright green in summer, gold about 12 days after the birches, then a bare grey-brown cone. In loose stands of their own among the spruce, on the plain and the hills. They don't carry the spruce's winter snow.
+- **Autumn by latitude.** Further north, autumn comes earlier and spring later, 2 days per degree past 50°: at 62° the birches are gold by early September and bare by mid-October (`leafYear`, land/flora.js).
+- **Lakes.** Sparse dark lakes, a few in the foreground and one guaranteed near the eye. Ragged, domain-warped shores with boulders, reed and shrub at the edge. No tree stands with its foot in the water. The water mirrors the sky, with a dark band under the far shore, the near treeline mirrored, and glints.
+- **Lake ice** (land/lakeIce.js). After a spell of cold, not one cold morning. The ice grows out from the shore: first a fringe with a grey thin edge and a white frill, the middle still open; then the whole lake. Black ice with cracks and bubbles. A dusting is blown into streaks with black ice between, and deep snow covers it.
+- **Winter.** Snow on the boreal land (tykky clumps on the spruce, bare twigs on the birches, tree shadows on the snow), snowfall, and the aurora. The aurora only shows once the sun is 2–10° under the horizon, never over a sunlit land.
+- **Blowing snow.** A ground blizzard under a clear sky, a low drifting layer from about 9 m/s over lying snow, with the tall treetops standing out of it. The forest breaks the wind: the drift is about 65% thinner over wooded ground than over the open bog, the lakes and the fells (`gShelter`, land/shaders.js, applied in skyScene.js's composite).
+
+### Open (in the order to pick them up)
+
+1. **The seam with the sky.** Inspected at 3× zoom and sound: the composite reads the cloud texture on each pixel's own side of the skyline. One look still fools the eye: a distant fell top under overcast hazes to almost the horizon sky's own tone and reads as a gap in the land. Give the far fells some mottle (rock and lichen) that survives the haze.
+2. **Ice streaks** are blotchy; they should run with the wind, as long ridges (sastrugi).
+3. **Forest shelter** is in but unproven: the blizzard frames were too even to judge it. Render one over a plain with an open bog beside a wood.
+4. **From §26:** the contour stripes on the near-left hill under deep snow, and the out-of-focus blizzard flakes that streak as dashes instead of smudges.
+5. **The climate from the city's own record** (§27's next step), for saved cities only.
+6. **The cheapest tier** (`low`, the painted sky) has its own fixed horizon, so *Sky only* doesn't raise it there. Unchecked.
+
+### Rendering the land while it's paused
+
+The physical sky compiles for about 6 minutes in headless Chromium's software GPU. Swapping scenes on an already loaded page takes 12 s to 3 min: sky.jsx re-reads its debug URL on `popstate`, so a script can `history.pushState` a new query and dispatch `popstate` instead of reloading. Changing the snow costs the most, since it rebuilds more. `DRAFT=1` at 640×360 for quick looks.
+
+Useful queries (all with `freeze=1&sky=mid`):
+- Gold larches: `lat=62&date=2026-10-03&weather=1003&time=12:00&land=plain`
+- Hills: the same with `land=hills`
+- Dusted ice: `lat=62&date=2026-12-10&weather=1003&land=plain&snowdepth=0.01&temp=-12`
+- Ground blizzard: `lat=62&date=2026-01-20&weather=1003&land=plain&snowdepth=0.3&snowfresh=20&temp=-15&wind=55&gust=80`
+- Aurora night: `lat=62&date=2026-10-03&weather=1000&time=21:30&land=plain`
+
+`snowdepth` is in metres (0.01 is a dusting).

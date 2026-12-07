@@ -96,8 +96,15 @@ const CLOUD_COMMON = /* glsl */`
     // stratus deck hangs lower, a few hundred metres up
     float base0 = BASE + ((wx.w - 0.5) * 1.2 + (wx.z - 0.5) * 0.6) * uDark
                 - 0.45 * smoothstep(0.75, 1.0, uFlat);
+    // a deck seen from below is never a flat ceiling: its base hangs in
+    // shallow lumps a kilometre or two across (what draws a grey sky's
+    // relief), and under rain in ragged, lower shreds (scud)
+    vec2 bq = pos.xz + windOffset().xz;
+    float lump = texture(tShape, vec3(bq / 2.4, 0.18)).g;
+    base0 -= uFlat * (lump - 0.5) * mix(0.18, 0.35, uDark);
     // laid flat: a sheet a few hundred metres to a kilometre or so thick
-    float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat);
+    float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat)
+              * mix(1.0, 0.55 + 0.9 * lump, uFlat * 0.8);
     float hf = (h - base0) / (top - base0);
     // rounded bottoms are flat (the condensation level), tops domed (or
     // flat too, under an inversion)
@@ -110,7 +117,13 @@ const CLOUD_COMMON = /* glsl */`
     vec2 wq = pos.xz + windOffset().xz;
     float across = dot(wq, normalize(vec2(0.35, -1.0)));
     float roll = 0.5 + 0.5 * sin(across * 2.2 + wx.w * 5.0);
-    coverage *= mix(1.0, 0.45 + 0.75 * roll, sc);
+    // (and broken into cells along each roll: dark, thick hearts with thin
+    // bright rims and slots of sky between them, as stratocumulus is seen
+    // from below)
+    float along = dot(wq, normalize(vec2(1.0, 0.35)));
+    float cellN = texture(tShape, vec3(across / 2.2, along / 3.4, 0.62)).g;
+    roll = roll * 0.6 + cellN * 0.55;
+    coverage *= mix(1.0, 0.3 + 0.85 * roll, sc);
     coverage = mix(coverage, sat(coverage * 1.5 + 0.25), sheet * uCover);
     // the anvil: a thin, wide sheet the storm spreads out at the tropopause
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
@@ -122,7 +135,10 @@ const CLOUD_COMMON = /* glsl */`
     if (shapeAmt <= 0.001) return 0.0;
 
     vec3 wind = windOffset();
-    vec3 sp = vec3(pos.x, h, pos.z) + wind + vec3(0.0, uTime * 0.004, 0.0);
+    // (the wind picks up with height: a tower's top runs ahead of its
+    // foot, so it leans downwind and its shape shears as it drifts)
+    vec3 sp = vec3(pos.x, h, pos.z) + wind * (1.0 + 0.12 * (h - BASE))
+            + vec3(0.0, uTime * 0.004, 0.0);
     vec4 s = texture(tShape, sp / 7.5);
     float lowFbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
     float base = remap(s.r, lowFbm - 1.0, 1.0, 0.0, 1.0);
@@ -137,7 +153,11 @@ const CLOUD_COMMON = /* glsl */`
     // small and tightly packed toward the top, where it boils hardest)
     float heap = (1.0 - uFlat) * (1.0 - 0.5 * uDark);
     float bubble = mix(1.4, mix(2.0, 0.85, sat(hf)), heap);
-    vec3 d = texture(tDetail, (sp + wind * 0.5) / bubble).rgb;
+    // (the bubbles are not carried rigidly with the cloud: they rise
+    // through it, fastest in a growing heap's top, so the edges boil and
+    // change shape as it drifts; a deck's churn is slow)
+    vec3 rise = vec3(0.0, uTime * mix(0.006, 0.03, heap * sat(hf * 1.5)), 0.0);
+    vec3 d = texture(tDetail, (sp + wind * 0.5 - rise) / bubble).rgb;
     float dfbm = d.r * 0.625 + d.g * 0.25 + d.b * 0.125;
     float dmod = mix(dfbm, 1.0 - dfbm, sat(hf * 4.0));
     float carve = mix(0.4, 0.55, (1.0 - uDark) * (1.0 - uFlat)) * mix(1.0, 0.45, sheet);
@@ -154,8 +174,12 @@ const CLOUD_COMMON = /* glsl */`
     return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * c, 1.5));
   }
   // bright forward lobe (the silver lining) and a little back-scatter
+  // (and a narrow third lobe, the diffraction peak of the droplets: only
+  // the first, single-scattered octave keeps it, so it lights the thin
+  // edges of a cloud in front of the sun and not its body)
   float phase(float c, float k) {
-    return mix(hg(c, -0.2 * k), hg(c, 0.8 * k), 0.75);
+    float p = mix(hg(c, -0.2 * k), hg(c, 0.8 * k), 0.75);
+    return k > 0.99 ? p + 0.04 * hg(c, 0.95) : p;
   }
 
   // optical depth from a point toward the light, in six growing steps
@@ -477,6 +501,14 @@ const CLOUD_COMMON = /* glsl */`
       float od = high ? highOd(pos.xz, far) : midOd(pos.xz, far);
       // (lit as the sun is seen from up there: the afterglow on cirrus)
       E = lightAt(pos);
+      // altocumulus cloudlets are lumps, not paint: a step toward the sun
+      // finds how much of the cloudlet lies between, so each one has a lit
+      // side and a grey, shadowed one (the low sun's long shading)
+      if (!high && uAc > 0.005 && od > 0.05) {
+        vec2 toSun = uLightDir.xz / max(length(uLightDir.xz), 1e-3);
+        float ahead = midOd(pos.xz + toSun * mix(0.25, 0.6, 1.0 - max(uLightDir.y, 0.0)), far);
+        E *= mix(1.0, exp(-max(ahead - od * 0.6, 0.0) * 0.55), (1.0 - far) * sat(uAc * 2.0));
+      }
       // (a veil's forward glow is wide and soft: small plates, mixed)
       vec4 L = sheetLight(od, high ? mix(0.85, 0.6, uCs) : 0.7, E, amb, cosT);
       if (high && uCs > 0.005) {

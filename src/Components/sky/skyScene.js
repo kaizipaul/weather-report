@@ -74,6 +74,8 @@ const SKY_FRAGMENT = /* glsl */`
   ${SKYVIEW_LOOKUP}
   uniform sampler2D tTransmittance, tSkySun, tSkyMoon, tExposure, tLight, tClouds, tSunMask;
   uniform float uMaskR;
+  // (the screen-space stripes on or off: ?rays=0, for comparing)
+  uniform float uRays;
   uniform sampler2D tStars, tMoon, tMoonHeight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
@@ -697,10 +699,13 @@ const SKY_FRAGMENT = /* glsl */`
     // toward the sun over the cloud texture: a line that ends in a gap is
     // lit, one that ends on cloud is in shadow. Cubed, so they separate.
     vec2 sunUv = vec2(uSunP.x / aspect, uSunP.y);
-    if (uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
+    if (uRays > 0.5 && uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
       vec2 toSunUv = sunUv - uv;
       float len = length(toSunUv * vec2(aspect, 1.0));
-      vec2 stepUv = toSunUv * min(1.0, 1.1 / max(len, 1e-3)) / float(RAY_TAPS);
+      // (all the way to the sun, from every pixel: a march cut short past
+      // some reach changed what each pixel saw at that radius, and drew a
+      // hard arc across the sky round the sun)
+      vec2 stepUv = toSunUv / float(RAY_TAPS);
       vec2 at = uv;
       float lit = 0.0, open = 0.0;
       for (int i = 0; i < RAY_TAPS; i++) {
@@ -724,7 +729,9 @@ const SKY_FRAGMENT = /* glsl */`
       float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken;
-      float glowAt = 0.3 + 0.7 * exp(-len * 1.8);
+      // (strongest near the sun and gone smoothly a screen or so out: a
+      // beam far from its source is too faint to see against the sky)
+      float glowAt = (0.3 + 0.7 * exp(-len * 1.8)) * smoothstep(1.5, 0.6, len);
       // contrast only, round the average light: beams lighter, the shadows
       // between them darker, the sky's overall brightness kept (an added
       // glow greys the whole fan)
@@ -1090,6 +1097,7 @@ export default function createSky(canvas, {
       uCs: clouds ? clouds.uniforms.uCs : { value: 0 },
       tSunMask: { value: null },
       uMaskR: { value: MASK_RADIUS },
+      uRays: { value: 1 },
       tStars: { value: stars?.texture ?? null },
       tMoon: { value: moonMaps?.color ?? null },
       tMoonHeight: { value: moonMaps?.height ?? null },
@@ -1856,6 +1864,11 @@ export default function createSky(canvas, {
     // what the scene shows: 'sky', the sky alone (the camera raised, the
     // horizon just under the screen), or 'land', the sky over the land
     // and water round the city
+    // (debug: the screen-space crepuscular stripes on or off)
+    setRays(on) {
+      sky.uniforms.uRays.value = on ? 1 : 0;
+      if (!frame) render();
+    },
     setScene(mode) {
       view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
       clouds?.reset();

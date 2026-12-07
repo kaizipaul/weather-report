@@ -46,6 +46,7 @@ import settings, { useSetting } from '../../lib/settings';
 //                 twilight): sunrise and sunset are set to 06:00 and 18:00 and
 //                 the clock to match, for the date and latitude (an equinox
 //                 date keeps the glow's clock and the sun's height agreed)
+//   ?rays=0       no screen-space crepuscular stripes (to compare)
 //   ?scene=sky|land  the sky alone, or over the land and water (Settings'
 //                 choice otherwise; a ?land= shows the land)
 //   ?perf=1       time each pass on the GPU (logged each 2 s; also in the lab)
@@ -91,6 +92,7 @@ const readDebug = () => {
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     scene: ['sky', 'land'].includes(q.get('scene')) ? q.get('scene') : null,
     sun: num('sun'),
+    rays: q.get('rays') !== '0',
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
@@ -421,6 +423,11 @@ const Sky = () => {
     if (!ready) return;
     skyRef.current?.setScene(scene);
   }, [ready, scene]);
+  // (debug: ?rays=0 turns the screen-space crepuscular stripes off)
+  const { rays } = debug;
+  useEffect(() => {
+    if (ready) skyRef.current?.setRays?.(rays);
+  }, [ready, rays]);
 
   // the land under the sky: the lab's, the URL's, or the city's own (the
   // sea until it is known)

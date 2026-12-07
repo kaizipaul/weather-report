@@ -136,7 +136,9 @@ export const LAND_COMMON = /* glsl */`
     // a dark saw-edged wall along every rise)
     float roofOn = max(uHills, smoothstep(0.5, 0.8, uConifer));
     if (roofOn > 0.01) {
-      float g = smoothstep(0.25, 0.75, landGrove(i, az) + 0.25 * smoothstep(0.5, 0.8, uConifer)) * (1.0 - uSavanna);
+      // (the taiga's woods paint every rise's face, so its crest carries
+      // their roof too, but for the gaps below)
+      float g = smoothstep(0.25, 0.75, landGrove(i, az) + 0.6 * smoothstep(0.5, 0.8, uConifer)) * (1.0 - uSavanna);
       float roof = g * mix(0.0058, 0.016, smoothstep(0.5, 0.8, uConifer) * (1.0 - uHills)) * (0.8 + 0.2 * landNoise(x * 45.0 + float(i) * 4.0))
                  * (0.9 + 0.1 * landNoise(x * 160.0)) * roofOn;
       // (a conifer forest's roof is a saw of spires, one every few metres)

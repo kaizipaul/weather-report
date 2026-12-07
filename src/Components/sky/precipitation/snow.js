@@ -158,7 +158,7 @@ const SNOW_FRAGMENT = /* glsl */`
   }
 `;
 
-export const MAX_FLAKES = 7000;
+export const MAX_FLAKES = 11000;
 
 export default function createSnow() {
   const geo = new InstancedBufferGeometry();

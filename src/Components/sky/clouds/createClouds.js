@@ -85,6 +85,7 @@ export default function createClouds(renderer, {
       uHaze: { value: 1 },
       uFog: { value: 0 },
       uRain: { value: 0 },
+      uSnow: { value: 0 },
       uFrame: { value: 0 },
       uSteps: { value: steps },
       uLand: { value: 0 },

@@ -31,7 +31,7 @@ const CLOUD_COMMON = /* glsl */`
   uniform sampler2D tLight;
   uniform vec3 uCamFwd, uCamRight, uCamUp, uLightDir, uFlashPos;
   uniform vec2 uTan, uRes;
-  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain;
+  uniform float uTime, uCover, uDark, uStorm, uWind, uFrame, uFlash, uNight, uFog, uRain, uSnow;
   // the kind of cloud (clouds/genus.js): uFlat lays the low clouds out flat
   // (0 heaped cumulus, ~0.6 stratocumulus, 1 stratus), the rest are how
   // much there is of each thin high and mid layer
@@ -299,7 +299,18 @@ const CLOUD_COMMON = /* glsl */`
       float wisp = texture(tShape, wp / 2.5).r;
       float layer = uFog * 3.0 * exp(-h / 0.3);
       float rainD = rainCurtain(local, h);
-      float fog = layer * (0.35 + 1.3 * wisp) + rainD;
+      // falling snow: it fills the air under the deck evenly (visibility
+      // ~4 km in light snow, ~900 m in heavy: extinction 3/V per km), in
+      // slow drifting veils, and unlike rain it is white and lit from
+      // every side, so the far land fades into a pale glow, not a grey
+      // wall; in a heavy fall the horizon is lost altogether
+      float snowD = 0.0;
+      if (uSnow > 0.01) {
+        float vis = mix(4.5, 0.9, smoothstep(0.1, 1.0, uSnow));
+        float veils = 0.75 + 0.5 * texture(tShape, vec3(local.xz / 1.8, h * 0.8) + windOffset() * 0.4).g;
+        snowD = 3.0 / vis * veils * smoothstep(BASE + 0.2, BASE - 0.4, h);
+      }
+      float fog = layer * (0.35 + 1.3 * wisp) + rainD + snowD;
       float vis = sunVisible(local, h) * hillLight(local.xz, h);
       // the sun reaches into the fog through the fog above: a low sun
       // barely does; light scattered many times inside it comes out
@@ -317,7 +328,8 @@ const CLOUD_COMMON = /* glsl */`
       // (rain shafts are lit only from above, through the cloud they fall
       // from: they hang darker than the sky beyond them)
       float rainShare = fog > 1e-5 ? rainD / fog : 0.0;
-      vec3 S = (sun + fill) * mix(1.0, 0.45, rainShare) * fog;
+      float snowShare = fog > 1e-5 ? snowD / fog : 0.0;
+      vec3 S = (sun * mix(1.0, 0.35, snowShare) + fill * mix(1.0, 1.25, snowShare)) * mix(1.0, 0.45, rainShare) * fog;
       float stepT = exp(-fog * st);
       scat += T * (fog > 1e-5 ? (S - S * stepT) / fog : vec3(0.0));
       // the air (haze and the blue), denser low down

@@ -1292,6 +1292,7 @@ export default function createSky(canvas, {
       c.uHaze.value = haze;
       c.uFog.value = now.fog;
       c.uRain.value = now.rain;
+      c.uSnow.value = now.snow;
       c.uLand.value = land.land;
       c.uHills.value = land.hills;
       c.uLandSeed.value = u.uLandSeed.value;

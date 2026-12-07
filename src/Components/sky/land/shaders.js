@@ -2434,7 +2434,9 @@ export const LAND_SHADE = /* glsl */`
     float sheen = grass * (pow(toward, 3.0) * 0.7 * (0.4 + 0.6 * dry) + pow(away, 10.0) * 0.45);
     // (bent over, the grass also shines more where the sun is behind it)
     sheen *= 1.0 + bend * 0.8;
-    float sun = lambert * shadow * (1.0 - cs * 0.88) * (1.0 + sheen);
+    // (while it snows the sun barely reaches the ground: the falling
+    // snow scatters it away, the light comes softly from everywhere)
+    float sun = lambert * shadow * (1.0 - cs * 0.88) * (1.0 + sheen) * (1.0 - 0.7 * smoothstep(0.1, 0.6, uSnow));
     // skylight from the open sky above: less of it in the gullies and on
     // faces turned down toward the valley
     // (under cloud, the deck's grey glow instead of the blue: an overcast

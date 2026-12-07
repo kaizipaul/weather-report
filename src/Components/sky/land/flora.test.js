@@ -38,4 +38,10 @@ describe('floraFor', () => {
     expect(s.bare).toBeLessThan(0.1);
     expect(floraFor({ lat: 62, day: 130 }).bare).toBeGreaterThan(0.5);
   });
+  it('turns the larches gold after the birches', () => {
+    const f = floraFor({ lat: 62, day: 262 });
+    expect(f.larchTurn).toBeLessThan(f.turn);
+    expect(floraFor({ lat: 62, day: 308 }).larchBare).toBeGreaterThan(0.5);
+    expect(floraFor({ lat: 62, day: 200 }).larchTurn).toBe(0);
+  });
 });

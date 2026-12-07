@@ -633,8 +633,12 @@ const SKY_FRAGMENT = /* glsl */`
     }
     // (a treetop out of a ground blizzard: only the share of the march's
     // air that lies in front of it)
-    if (landA > 0.0 && gAirK < 0.999 && uBlow > 0.01) {
-      float k = mix(1.0, gAirK, uBlow);
+    // (and over the forest the wind is broken, the drift thinner: the
+    // snow falling from the clouds still there, the snow lifted off the
+    // ground less)
+    float shelterK = mix(1.0, 0.35, gShelter * (1.0 - 0.7 * smoothstep(0.3, 1.0, uSnow)));
+    if (landA > 0.0 && gAirK * shelterK < 0.999 && uBlow > 0.01) {
+      float k = mix(1.0, gAirK * shelterK, uBlow);
       float Ta = clamp(cl.a, 1e-4, 1.0);
       float Tn = pow(Ta, k);
       cl.rgb *= (1.0 - Tn) / max(1.0 - Ta, 1e-4);
@@ -1122,6 +1126,7 @@ export default function createSky(canvas, {
       uWet: { value: 0.5 },
       uTurn: { value: 0 },
       uBare: { value: 0 },
+      uLarch: { value: new Vector2(0, 0) },
       uGrassGust: { value: 0 },
       uGrassRun: { value: 0 },
       uGrassDir: { value: new Vector2(-1, 0) },
@@ -1777,6 +1782,7 @@ export default function createSky(canvas, {
     // the plants (land/flora.js): { conifer, med, savanna, turn, bare }, 0–1
     setFlora({
       conifer = 0.15, med = 0, savanna = 0, turn = 0, bare = 0, wet = 0.5,
+      larchTurn = turn, larchBare = bare,
     } = {}) {
       const u = sky.uniforms;
       u.uConifer.value = conifer;
@@ -1785,6 +1791,7 @@ export default function createSky(canvas, {
       u.uWet.value = wet;
       u.uTurn.value = turn;
       u.uBare.value = bare;
+      u.uLarch.value.set(larchTurn, larchBare);
       if (!frame) render();
     },
     setLand({ kind, seed = 0 }, instant = false) {

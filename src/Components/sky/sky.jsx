@@ -404,13 +404,16 @@ const Sky = () => {
   });
   if (debug.turn !== null) flora.turn = debug.turn;
   if (debug.bare !== null) flora.bare = debug.bare;
+  if (debug.turn !== null) flora.larchTurn = debug.turn;
+  if (debug.bare !== null) flora.larchBare = debug.bare;
   if (debug.wet !== null) flora.wet = debug.wet;
-  const floraKey = ['conifer', 'med', 'savanna', 'turn', 'bare', 'wet'].map((k) => flora[k]).join();
+  const floraKey = ['conifer', 'med', 'savanna', 'turn', 'bare', 'wet', 'larchTurn', 'larchBare'].map((k) => flora[k]).join();
   useEffect(() => {
     if (!ready) return;
-    const [conifer, med, savanna, turn, bare, wet] = floraKey.split(',').map(Number);
+    const [conifer, med, savanna, turn, bare, wet, larchTurn, larchBare] = floraKey
+      .split(',').map(Number);
     skyRef.current?.setFlora({
-      conifer, med, savanna, turn, bare, wet,
+      conifer, med, savanna, turn, bare, wet, larchTurn, larchBare,
     });
   }, [ready, floraKey]);
 

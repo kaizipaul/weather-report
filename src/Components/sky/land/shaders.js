@@ -241,6 +241,8 @@ export const LAND_SHADE = /* glsl */`
   // the broadleaves' year (land/flora.js): uTurn how far their leaves
   // have turned (gold, orange, red), uBare how many have fallen
   uniform float uTurn, uBare;
+  // the larches' year: (turned, bare), a fortnight behind the birches
+  uniform vec2 uLarch;
   // a broadleaf's leaves through the year: green, then turning (each tree
   // in its own time, t its random number: gold, orange, rust, red, some
   // still green), then falling to the bare twigs, a purple-brown haze
@@ -433,10 +435,14 @@ export const LAND_SHADE = /* glsl */`
   // a ground blizzard, which the march (stopping at the ground beyond it)
   // would bury in the drift behind
   float gAirK = 1.0;
+  // how wooded the ground about this pixel is: the forest breaks the wind,
+  // the snow lifting only off the open bog, the lakes and the bare tops
+  float gShelter = 0.0;
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
     gSeeThru = 0.0;
     gLake = 0.0;
     gAirK = 1.0;
+    gShelter = 0.0;
     float seeThru = 0.0;
     float row = hit.x;
     float t = hit.y;
@@ -1074,6 +1080,7 @@ export const LAND_SHADE = /* glsl */`
       float wl = mix(0.47, 0.36, smoothstep(0.5, 0.9, uConifer)) + (0.5 - uWet) * 0.3;
       wood = smoothstep(wl, wl + 0.1, lay) * (1.0 - rock) * max(uHills, bor)
            * (1.0 - uSavanna) * (1.0 - 0.3 * uMed);
+      gShelter = wood;
       if (wood > 0.001) {
         // (crowns scattered as a canopy grows, not on a grid: the nearest
         // of the neighbouring crowns, each its own size, packed close)
@@ -1812,6 +1819,8 @@ export const LAND_SHADE = /* glsl */`
       float row0 = floor(yq);
       float autumnB = smoothstep(0.1, 0.6, uTurn);
       float bareB = smoothstep(0.3, 0.9, uBare);
+      float larchA = smoothstep(0.1, 0.6, uLarch.x);
+      float larchB = smoothstep(0.3, 0.9, uLarch.y);
       for (int ky = -6; ky <= 1; ky++) {
         float rowi = row0 + float(ky);
         float rr = exp((rowi + 0.5) / sr);
@@ -1838,19 +1847,22 @@ export const LAND_SHADE = /* glsl */`
           // (0 spruce, 1 pine, 2 birch; birch in its own stands)
           float birchy = smoothstep(0.45, 0.65, noise(gT * 6.0 + 11.0));
           float kind = kh < 0.25 + 0.5 * birchy ? 2.0 : kh < 0.55 + 0.3 * birchy ? 1.0 : 0.0;
+          // (3 larch: among the spruce, in loose stands of their own)
+          if (kind == 0.0 && fract(hp * 61.0) < 0.75 * smoothstep(0.42, 0.66, noise(gT * 3.0 + 29.0))) kind = 3.0;
           // (out on the open mire stunted: a few metres)
           float grow = mix(0.3, 1.0, forest) * mix(0.75, 1.15, fract(hp * 13.0));
-          float Hm = (kind == 0.0 ? 20.0 : kind == 1.0 ? 18.0 : 14.0) * grow;
-          float Wm = kind == 0.0 ? Hm * 0.17 : kind == 1.0 ? mix(3.0, 5.0, fract(hp * 7.0)) * grow : Hm * mix(0.42, 0.55, fract(hp * 11.0));
+          float Hm = (kind == 0.0 ? 20.0 : kind == 1.0 ? 18.0 : kind == 3.0 ? 22.0 : 14.0) * grow;
+          float Wm = kind == 0.0 ? Hm * 0.17 : kind == 1.0 ? mix(3.0, 5.0, fract(hp * 7.0)) * grow
+                   : kind == 3.0 ? Hm * mix(0.26, 0.34, fract(hp * 11.0)) : Hm * mix(0.42, 0.55, fract(hp * 11.0));
           if (shLitP > 0.0) {
             vec2 a = vec2(q.x * cs, (q.y + 0.4) * rr / sr);
             vec2 S = shK * Hm * 0.001;
             float tt = clamp(dot(a, S) / max(dot(S, S), 1e-12), 0.0, 1.0);
-            float wS = Wm * 0.0005 * (kind == 0.0 ? (1.0 - tt) : kind == 1.0 ? step(0.6, tt) : step(0.3, tt) * 0.8) + 0.00015;
+            float wS = Wm * 0.0005 * (kind == 0.0 || kind == 3.0 ? (1.0 - tt) : kind == 1.0 ? step(0.6, tt) : step(0.3, tt) * 0.8) + 0.00015;
             float dS = length(a - S * tt);
             float aaS = 0.5 * fpw + 0.25 * fp * abs(S.y) / max(length(S), 1e-6) + 1e-6;
             shad = max(shad, (1.0 - smoothstep(wS - aaS, wS + aaS, dS)) * min(1.0, wS / aaS + 0.05)
-                             * (kind == 2.0 ? mix(0.4, 0.75, 1.0 - bareB) : 0.85));
+                             * (kind == 2.0 ? mix(0.4, 0.75, 1.0 - bareB) : kind == 3.0 ? mix(0.3, 0.65, 1.0 - larchB) : 0.85));
           }
           if (Y < -aaM || Y > Hm * 1.02) continue;
           float h = Y / Hm;
@@ -1884,6 +1896,27 @@ export const LAND_SHADE = /* glsl */`
             vec3 bark = mix(vec3(0.1, 0.075, 0.06), vec3(0.24, 0.13, 0.07), smoothstep(0.3, 0.6, h))
                       * mix(0.6, 1.1, smoothstep(-1.0, 1.0, X / tw * sunX));
             col = mix(needles * (0.85 + 0.3 * lum), bark, trunk * (1.0 - inC) / max(c, 1e-4));
+          } else if (kind == 3.0) {
+            // (the larch: a broad, open cone of level boughs with sky
+            // through them, the soft needles bright green, gold in
+            // October; then a bare grey-brown cone of twigs round the
+            // stem)
+            float tier = fract(Y / mix(1.2, 1.7, fract(hp * 5.0)) + hp * 3.0);
+            float w = Wm * 0.5 * pow(max(1.0 - h, 0.0), 0.8) * (0.55 + 0.55 * tier) * smoothstep(0.0, 0.12, h);
+            float edge = smoothstep(w + aaM, max(w - aaM, 0.0), abs(X)) * min(1.0, w / aaM + 0.05);
+            float lacy = mix(smoothstep(0.32, 0.5, noise(vec2(X * 2.8, Y * 3.2) + id * 4.0) + 0.3 * tier - 0.15),
+                             0.78, smoothstep(0.08, 0.3, aaM));
+            lacy = mix(lacy, 0.45 + 0.25 * noise(vec2(X * 9.0, Y * 9.0) + id), larchB);
+            inC = edge * lacy;
+            float tw = 0.14 * grow + 0.03;
+            float trunk = smoothstep(tw + aaM, max(tw - aaM, 0.0), abs(X)) * min(1.0, tw / aaM + 0.05) * step(h, 0.96);
+            c = max(inC, trunk);
+            float side = smoothstep(-1.0, 1.0, X / max(w, 0.05) * sunX);
+            vec3 nd = mix(vec3(0.07, 0.11, 0.035), mix(vec3(0.46, 0.29, 0.035), vec3(0.4, 0.22, 0.03), fract(hp * 3.0)), larchA);
+            nd = mix(nd, mix(vec3(0.045, 0.032, 0.028), vec3(0.075, 0.055, 0.045), tier), larchB);
+            nd *= mix(0.6, 1.1, side * 0.6 + tier * 0.4) * (0.85 + 0.3 * lum);
+            vec3 bark = vec3(0.13, 0.085, 0.06) * mix(0.6, 1.1, smoothstep(-1.0, 1.0, X / tw * sunX));
+            col = mix(nd, bark, trunk * (1.0 - inC) / max(c, 1e-4));
           } else {
             // (the birch: an airy oval of small leaves, gold in September,
             // then twigs; a white stem marked black)
@@ -1917,6 +1950,11 @@ export const LAND_SHADE = /* glsl */`
         }
       }
       upCon = max(upCon, conB);
+      // (the wind dropping among the trees: the forest's lay here, as the
+      // rings above space them, but none over the lakes)
+      float forH = smoothstep(0.5, 0.7, noise(gp * 1.6 + 70.0) * 0.75 + noise(gp * 7.0 + 3.0) * 0.25
+                              + 0.15 * smoothstep(0.2, 0.8, r));
+      gShelter = forH * bor * (1.0 - smoothstep(0.7, 0.74, landLakeK(gp)));
       // (a treetop above the drift: only the thin air in front of it)
       gAirK = mix(1.0, mix(0.85, 0.12, smoothstep(5.0, 16.0, frontY)), cover);
       alb *= 1.0 - 0.7 * shad * shLitP;
@@ -2174,15 +2212,17 @@ export const LAND_SHADE = /* glsl */`
           // (0 spruce, 1 pine, 2 birch; birch and aspen in stands; pine on
           // the dry rock)
           float kind = kh < 0.6 * decid ? 2.0 : kh < 0.25 + 0.5 * rock ? 1.0 : 0.0;
+          // (3 larch, in loose stands among the spruce)
+          if (kind == 0.0 && fract(hp * 61.0) < 0.75 * smoothstep(0.42, 0.66, noise(gp * 3.0 + 29.0))) kind = 3.0;
           float grow = mix(0.55, 1.0, wood) * mix(0.8, 1.15, fract(hp * 13.0));
-          float H = (kind == 0.0 ? 0.02 : kind == 1.0 ? 0.019 : 0.015) * grow;
-          float Rc = kind == 0.0 ? H * 0.11 : kind == 1.0 ? 0.002 : H * 0.22;
+          float H = (kind == 0.0 ? 0.02 : kind == 1.0 ? 0.019 : kind == 3.0 ? 0.022 : 0.015) * grow;
+          float Rc = kind == 0.0 ? H * 0.11 : kind == 1.0 ? 0.002 : kind == 3.0 ? H * 0.15 : H * 0.22;
           float dx = P.x - foot.x, dy = P.y - foot.y;
           if (shLit > 0.0 && wood < 0.5) {
             vec2 a = vec2(dx, dy);
             vec2 seg = shOff * H * 0.8;
             float tt = clamp(dot(a, seg) / max(dot(seg, seg), 1e-12), 0.0, 1.0);
-            float tw = Rc * (kind == 0.0 ? (1.0 - tt) : step(0.5, tt)) * 0.9 + 0.0002;
+            float tw = Rc * (kind == 0.0 || kind == 3.0 ? (1.0 - tt) : step(0.5, tt)) * 0.9 + 0.0002;
             float s2 = smoothstep(tw + aa, max(tw - aa, 0.0), length(a - seg * tt)) * min(1.0, tw / aa + 0.05);
             shad = max(shad, s2 * 0.8);
           }
@@ -2205,6 +2245,20 @@ export const LAND_SHADE = /* glsl */`
             c = max(inC, trunk);
             cA = vec3(0.022, 0.034, 0.022); cB = vec3(0.055, 0.075, 0.038);
             bark = vec3(0.2, 0.11, 0.06);
+          } else if (kind == 3.0) {
+            float tier = fract(dy * 750.0 + hp * 3.0);
+            float w = Rc * pow(max(1.0 - hh, 0.0), 0.8) * (0.6 + 0.5 * tier) * smoothstep(0.0, 0.12, hh);
+            float lB = smoothstep(0.3, 0.9, uLarch.y);
+            inC = smoothstep(w + aa, max(w - aa, 0.0), abs(dx)) * min(1.0, w / aa + 0.05)
+                * mix(mix(0.85, 1.0, tier), 0.55, lB);
+            float tw = 0.00025;
+            float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.95);
+            c = max(inC, trunk);
+            float lA = smoothstep(0.1, 0.6, uLarch.x);
+            cA = mix(vec3(0.05, 0.08, 0.025), vec3(0.26, 0.15, 0.02), lA);
+            cB = mix(vec3(0.09, 0.13, 0.042), vec3(0.47, 0.3, 0.035), lA);
+            cA = mix(cA, vec3(0.04, 0.03, 0.026), lB); cB = mix(cB, vec3(0.08, 0.06, 0.048), lB);
+            bark = vec3(0.12, 0.08, 0.06);
           } else {
             float d = length(vec2(dx / Rc, (hh - 0.6) / 0.42)) + (lum - 0.5) * 0.4;
             inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d) * mix(1.0, 0.6, smoothstep(0.3, 0.9, uBare));
@@ -2480,7 +2534,7 @@ export const LAND_SHADE = /* glsl */`
     // open water on a lake: calm, a mirror of the sky, the dark forest of
     // the far shore along its foot, the sun's glitter on it; a trace of
     // wind ripple. Trees standing in front of it hide it
-    float water = gLake * (1.0 - clamp(shrub, 0.0, 1.0)) * (1.0 - tree) * (1.0 - smoothstep(0.05, 0.3, uSnowCover) * mix(1.0, 0.5, uIce));
+    float water = gLake * (1.0 - clamp(shrub, 0.0, 1.0)) * (1.0 - tree) * (1.0 - smoothstep(0.05, 0.3, uSnowCover) * mix(1.0, 0.15, uIce));
     if (water > 0.001) {
       vec2 wq = gp * 1000.0;
       vec2 rip = vec2(noise(wq * vec2(0.08, 0.5) + uTime * 0.2), noise(wq * vec2(0.5, 0.08) - uTime * 0.17)) - 0.5;
@@ -2533,10 +2587,16 @@ export const LAND_SHADE = /* glsl */`
         // (new ice at its open edge: grey, thin, a white frill of frozen
         // slush where the ripples break on it)
         float frill = smoothstep(0.004, 0.0, abs(kIn - 0.745 + ragged - reach)) * step(uIce, 0.85);
+        // (snow on it: the wind sweeps the bare ice clean, a dusting lying
+        // only in thin streaks and ridges with black ice between; as it
+        // deepens the streaks widen and join, the ice a few scoured
+        // patches in the white)
         vec2 bd = uGrassDir, bp = vec2(-bd.y, bd.x);
-        float drift = smoothstep(0.58, 0.8, noise(vec2(dot(gp, bd) * 30.0, dot(gp, bp) * 260.0)) * 0.7
-                                           + noise(gp * 12.0 + 4.0) * 0.3);
-        float dust = clamp(uSnowCover * 1.6 + uSnow * 0.8 + uBlow, 0.0, 1.0);
+        float cov = clamp(uSnowCover * 2.2 + uBlow * 0.3 + uSnow * 0.15, 0.0, 1.0);
+        float dn = noise(vec2(dot(gp, bd) * 30.0, dot(gp, bp) * 260.0)) * 0.7 + noise(gp * 12.0 + 4.0) * 0.3;
+        float drift = smoothstep(mix(0.74, 0.4, cov), mix(0.84, 0.6, cov), dn);
+        drift = max(drift, smoothstep(0.35, 0.8, uSnowCover) * mix(0.75, 0.97, dn));
+        float dust = smoothstep(0.0, 0.25, cov);
         vec3 lit = E * max(L.y, 0.0) * shadow / PI + amb;
         vec3 iceRefl = mix(amb * vec3(0.05, 0.065, 0.07), refl * 0.8, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
         vec3 iceCol = mix(vec3(0.006, 0.009, 0.012) * skyRadiance(up) * 2.2, iceRefl, fres * 0.45);
@@ -2544,6 +2604,8 @@ export const LAND_SHADE = /* glsl */`
         iceCol = mix(iceCol, vec3(0.5, 0.53, 0.56) * lit, clamp(cracks * 0.55 + bub * 0.2, 0.0, 0.7));
         iceCol = mix(iceCol, vec3(0.62, 0.65, 0.68) * lit, rimI * 0.8);
         iceCol = mix(iceCol, vec3(0.8, 0.82, 0.86) * lit, drift * dust);
+        // (falling snow settling between: a faint sugaring, soon swept off)
+        iceCol = mix(iceCol, vec3(0.55, 0.58, 0.62) * lit, 0.12 * smoothstep(0.1, 0.6, uSnow) * (1.0 - drift));
         // (thin new ice: grey and matte, the dark water seen through it)
         float thin = smoothstep(0.85, 0.4, uIce) * (1.0 - rimI);
         iceCol = mix(iceCol, mix(vec3(0.02, 0.024, 0.028) * skyRadiance(up) * 2.2, iceRefl * 0.5, fres * 0.5), thin * 0.6);

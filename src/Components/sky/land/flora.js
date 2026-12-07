@@ -9,6 +9,9 @@
 //     over it, few woods and no hedges, red earth between the grass
 //   - turn / bare: how far the broadleaves' leaves have turned (gold,
 //     orange, red) and how many have fallen; temperate lands only
+//   - larchTurn / larchBare: the same for the larches, the conifer that
+//     sheds its needles: gold a fortnight after the birches, bare by
+//     November, green again with them in spring
 // A stand-in, by latitude, for the climate the city's own weather record
 // will give (see docs/sky/PLAN.md §27). The south has its seasons half a
 // year on. All 0–1.
@@ -59,7 +62,9 @@ export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
   };
   // (deciduous woods are the temperate lands'; the Mediterranean's
   // evergreen, the tropics' have no autumn)
-  const { turn, bare } = leafYear(d, 2 * Math.max(0, Math.min(a, 70) - 50));
+  const late = 2 * Math.max(0, Math.min(a, 70) - 50);
+  const { turn, bare } = leafYear(d, late);
+  const larch = leafYear(d, late - 12);
   let decid = 1 - tr;
   if (look) decid = look === 'temperate' || look === 'boreal' ? 1 : 0;
   return {
@@ -68,6 +73,8 @@ export default function floraFor({ lat = 0, day = 172, look = null } = {}) {
     savanna: r2(climate.savanna),
     turn: r2(turn * decid),
     bare: r2(bare * decid),
+    larchTurn: r2(larch.turn * decid),
+    larchBare: r2(larch.bare * decid),
     // (the climate's wetness: as drawn until the city's weather record
     // gives it)
     wet: 0.5,

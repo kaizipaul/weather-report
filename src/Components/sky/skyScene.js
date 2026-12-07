@@ -631,6 +631,15 @@ const SKY_FRAGMENT = /* glsl */`
       cl.rgb *= seaRefl;
       cl.a = 1.0 - (1.0 - cl.a) * seaRefl;
     }
+    // (a treetop out of a ground blizzard: only the share of the march's
+    // air that lies in front of it)
+    if (landA > 0.0 && gAirK < 0.999 && uBlow > 0.01) {
+      float k = mix(1.0, gAirK, uBlow);
+      float Ta = clamp(cl.a, 1e-4, 1.0);
+      float Tn = pow(Ta, k);
+      cl.rgb *= (1.0 - Tn) / max(1.0 - Ta, 1e-4);
+      cl.a = Tn;
+    }
     if (edgeSky > 0.0) {
       vec3 landPart = gLandCol * cl.a + cl.rgb;
       vec3 skyPart = gSkyBehind * clSky.a + clSky.rgb;
@@ -1117,6 +1126,7 @@ export default function createSky(canvas, {
       uGrassRun: { value: 0 },
       uGrassDir: { value: new Vector2(-1, 0) },
       uBlow: { value: 0 },
+      uIce: { value: 0 },
       uFlash: { value: 0 },
       uRain: { value: 0 },
       uSnow: { value: 0 },
@@ -1805,6 +1815,14 @@ export default function createSky(canvas, {
       glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostOnGlass = Number.isFinite(next) ? next : 0;
       frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
+      if (!frame) {
+        apply();
+        render();
+      }
+    },
+    // the lakes frozen, 0-1 (land/lakeIce.js)
+    setLakeIce(next) {
+      sky.uniforms.uIce.value = Number.isFinite(next) ? next : 0;
       if (!frame) {
         apply();
         render();

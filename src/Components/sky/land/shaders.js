@@ -234,6 +234,8 @@ export const LAND_COMMON = /* glsl */`
 export const LAND_SHADE = /* glsl */`
   // the wind in the grass (skyScene.js: grassWindFor)
   uniform float uGrassWind, uGrassGust, uGrassRun, uBlow;
+  // the lakes frozen (land/lakeIce.js), 0 open to 1 ice
+  uniform float uIce;
   // the season (land/season.js): how green the grass is, how much in flower
   uniform float uGreen, uBloom;
   // the broadleaves' year (land/flora.js): uTurn how far their leaves
@@ -426,9 +428,15 @@ export const LAND_SHADE = /* glsl */`
     return smoothstep(0.735, 0.745, landLakeK(g)) * bor;
   }
   float gLake = 0.0;
+  // how much of the air marched to the ground behind this pixel lies in
+  // front of what is drawn here: under 1 for a treetop standing up out of
+  // a ground blizzard, which the march (stopping at the ground beyond it)
+  // would bury in the drift behind
+  float gAirK = 1.0;
   vec3 landColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
     gSeeThru = 0.0;
     gLake = 0.0;
+    gAirK = 1.0;
     float seeThru = 0.0;
     float row = hit.x;
     float t = hit.y;
@@ -1797,7 +1805,7 @@ export const LAND_SHADE = /* glsl */`
       float sunX = sign(dot(normalize(sdP.xz + 1e-5), vec2(-fw.y, fw.x)) + 1e-4);
       float cover = 0.0, shad = 0.0, depthT = 1e9;
       vec3 tcol = vec3(0.0);
-      float conB = 0.0;
+      float conB = 0.0, frontY = 0.0;
       float cs = 0.008;
       float sr = EYE_KM / (cs * 0.45);
       float yq = log(r) * sr;
@@ -1903,12 +1911,14 @@ export const LAND_SHADE = /* glsl */`
           if (c > 0.002) {
             vec3 colT = col * c;
             float cc = kind < 1.5 ? c : 0.0;
-            if (rr < depthT) { tcol = colT + tcol * (1.0 - c); conB = cc + conB * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; }
+            if (rr < depthT) { tcol = colT + tcol * (1.0 - c); conB = cc + conB * (1.0 - c); cover = c + cover * (1.0 - c); depthT = rr; frontY = Y; }
             else { tcol += colT * (1.0 - cover); conB += cc * (1.0 - cover); cover += c * (1.0 - cover); }
           }
         }
       }
       upCon = max(upCon, conB);
+      // (a treetop above the drift: only the thin air in front of it)
+      gAirK = mix(1.0, mix(0.85, 0.12, smoothstep(5.0, 16.0, frontY)), cover);
       alb *= 1.0 - 0.7 * shad * shLitP;
       alb = alb * (1.0 - cover) + tcol;
       shrub = max(shrub, cover);
@@ -2324,8 +2334,10 @@ export const LAND_SHADE = /* glsl */`
         float ok = 1.0 - smoothstep(0.003, 0.015, fp);
         float rib = noise(vec2(a * 0.06, c * 0.9)) * 0.6 + noise(vec2(a * 0.2, c * 2.6) + 7.0) * 0.4;
         float streamer = smoothstep(0.45, 0.75, rib) * ok;
-        alb = mix(alb, snowCol * 1.06, uBlow * amt * (0.25 + 0.55 * streamer));
-        alb *= 1.0 - 0.12 * uBlow * amt * (1.0 - streamer) * ok;
+        // (the crust between scoured hard and glazed, a shade darker and
+        // bluer; the streamers soft, bright, their edges feathered)
+        alb *= mix(vec3(1.0), vec3(0.72, 0.78, 0.88), uBlow * amt * (1.0 - streamer) * ok);
+        alb = mix(alb, snowCol * 1.12, uBlow * amt * streamer * 0.85);
       }
       snowAmt = amt;
       // relief: snow is white, so it is drawn by its light and shade, not
@@ -2468,7 +2480,7 @@ export const LAND_SHADE = /* glsl */`
     // open water on a lake: calm, a mirror of the sky, the dark forest of
     // the far shore along its foot, the sun's glitter on it; a trace of
     // wind ripple. Trees standing in front of it hide it
-    float water = gLake * (1.0 - clamp(shrub, 0.0, 1.0)) * (1.0 - tree) * (1.0 - smoothstep(0.05, 0.3, uSnowCover));
+    float water = gLake * (1.0 - clamp(shrub, 0.0, 1.0)) * (1.0 - tree) * (1.0 - smoothstep(0.05, 0.3, uSnowCover) * mix(1.0, 0.5, uIce));
     if (water > 0.001) {
       vec2 wq = gp * 1000.0;
       vec2 rip = vec2(noise(wq * vec2(0.08, 0.5) + uTime * 0.2), noise(wq * vec2(0.5, 0.08) - uTime * 0.17)) - 0.5;
@@ -2499,6 +2511,31 @@ export const LAND_SHADE = /* glsl */`
       float D = exp(-dot(dv, dv) / (2.0 * rough)) / (6.2831853 * rough * pow(max(hv.y, 0.05), 4.0));
       float fh = 0.02 + 0.98 * pow(1.0 - max(dot(hv, -dir), 0.0), 5.0);
       wcol += E * fh * D / (4.0 * max(cosI, 0.08)) * smoothstep(-0.01, 0.03, L.y) * shadow * 0.5;
+      // frozen: black ice, clear and dark, a dull mirror (its face rough
+      // with frost, no ripple); white cracks running across it, frozen
+      // bubbles in it, the shore a rim of white slush ice; and a little
+      // snow driven over it in streaks along the wind, more as it falls
+      if (uIce > 0.01) {
+        vec2 iq = gp * 1000.0;
+        float crk = abs(noise(iq * 0.05) - 0.5) * 2.0;
+        float crk2 = abs(noise(iq * 0.17 + 9.0) - 0.5) * 2.0;
+        float detail = 1.0 - smoothstep(0.002, 0.012, fp);
+        float cracks = (smoothstep(0.05, 0.0, crk) + 0.6 * smoothstep(0.04, 0.0, crk2)) * detail;
+        float bub = smoothstep(0.62, 0.82, noise(iq * 0.4 + 3.0)) * detail;
+        float rimI = 1.0 - smoothstep(0.745, 0.755, landLakeK(gp));
+        vec2 bd = uGrassDir, bp = vec2(-bd.y, bd.x);
+        float drift = smoothstep(0.5, 0.75, noise(vec2(dot(gp, bd) * 30.0, dot(gp, bp) * 260.0)) * 0.7
+                                           + noise(gp * 12.0 + 4.0) * 0.3);
+        float dust = clamp(uSnowCover * 5.0 + uSnow * 0.8 + uBlow, 0.0, 1.0);
+        vec3 lit = E * max(L.y, 0.0) * shadow / PI + amb;
+        vec3 iceRefl = mix(amb * vec3(0.05, 0.065, 0.07), refl * 0.8, smoothstep(shoreH * 0.5, shoreH * 1.6, ry));
+        vec3 iceCol = mix(vec3(0.006, 0.009, 0.012) * skyRadiance(up) * 2.2, iceRefl, fres * 0.75);
+        iceCol += E * fh * D * 0.15 / (4.0 * max(cosI, 0.08)) * smoothstep(-0.01, 0.03, L.y) * shadow;
+        iceCol = mix(iceCol, vec3(0.5, 0.53, 0.56) * lit, clamp(cracks * 0.55 + bub * 0.2, 0.0, 0.7));
+        iceCol = mix(iceCol, vec3(0.62, 0.65, 0.68) * lit, rimI * 0.8);
+        iceCol = mix(iceCol, vec3(0.8, 0.82, 0.86) * lit, drift * dust);
+        wcol = mix(wcol, iceCol, uIce);
+      }
       col = mix(col, wcol, water);
     }
     // snow by moonlight: silver-grey, as the eye sees it at night (too dim

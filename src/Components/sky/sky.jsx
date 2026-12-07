@@ -27,6 +27,7 @@ import {
 import './sky.css';
 import './skyRim.css';
 import './skyWeather.css';
+import { lakeIce } from './land/lakeIce';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
@@ -304,6 +305,15 @@ const Sky = () => {
     }, !shown.current);
     shown.current = true;
   }, [ready, code, isDay, sunKey, windKey, lookKey, hourKey, following]);
+
+  // the lakes frozen, from the cold and the season (land/lakeIce.js)
+  const iceKey = lakeIce({
+    tempC: weather?.temperature, lat: weather?.lat ?? 0, day: pos?.day ?? 0,
+  }).toFixed(2);
+  useEffect(() => {
+    if (!ready) return;
+    skyRef.current?.setLakeIce(Number(iceKey));
+  }, [ready, iceKey]);
 
   // the fog on the glass, from the air's humidity and temperature
   const fog = glassFog({

@@ -47,6 +47,7 @@ import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 //   ?flora=boreal|temperate|med|savanna   the plants, whatever the latitude;
 //                 ?turn=0.8&bare=0.3 the broadleaves' leaves (land/flora.js);
 //                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
+//   ?aurora=0.8   tonight's aurora, 0 quiet to 1 a great storm
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
 const debug = (() => {
   const q = new URLSearchParams(window.location.search);
@@ -74,6 +75,7 @@ const debug = (() => {
     turn: num('turn'),
     bare: num('bare'),
     wet: num('wet'),
+    aurora: num('aurora'),
     land: LAND_KINDS.includes(q.get('land')) ? q.get('land') : null,
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
@@ -470,7 +472,9 @@ const Sky = () => {
   useEffect(() => {
     if (!ready || !starKey) return;
     const [hour, day, lat] = starKey.split(',').map(Number);
-    skyRef.current?.setStars({ hour, day, lat });
+    skyRef.current?.setStars({
+      hour, day, lat, aurora: debug.aurora,
+    });
   }, [ready, starKey]);
 
   // tonight's moon, mirrored for cities south of the equator, and only

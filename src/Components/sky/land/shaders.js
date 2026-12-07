@@ -1882,14 +1882,17 @@ export const LAND_SHADE = /* glsl */`
             float dC = length(vec2(X / (Wm * 0.5), (h - 0.62) / 0.4)) + (lum - 0.5) * 0.4;
             float leafy = 1.0 - bareB;
             inC = smoothstep(1.0 + aaM / Wm, 1.0 - aaM / Wm, dC)
-                * mix(smoothstep(0.3, 0.45, noise(vec2(X * 3.5, Y * 3.5) + id * 2.0)), 0.8, smoothstep(0.08, 0.3, aaM))
-                * mix(0.3, 1.0, leafy);
+                * mix(mix(smoothstep(0.3, 0.45, noise(vec2(X * 3.5, Y * 3.5) + id * 2.0)), 0.8, smoothstep(0.08, 0.3, aaM)),
+                      0.62 + 0.3 * noise(vec2(X * 9.0, Y * 9.0) + id), bareB)
+                * mix(0.95, 1.0, leafy);
             float tw = 0.11 * grow + 0.03;
             float trunk = smoothstep(tw + aaM, max(tw - aaM, 0.0), abs(X - 0.1 * sin(Y * 0.5 + hp * 5.0)))
                         * min(1.0, tw / aaM + 0.05) * step(h, 0.85);
             c = max(inC, trunk);
             vec3 lv = mix(vec3(0.075, 0.11, 0.035), mix(vec3(0.42, 0.3, 0.025), vec3(0.38, 0.19, 0.03), fract(hp * 3.0) * 0.6), autumnB);
-            lv = mix(lv, vec3(0.09, 0.07, 0.065), bareB);
+            // (bare: the fine twigs a purple-brown haze, darker toward the
+            // crown's heart)
+            lv = mix(lv, mix(vec3(0.03, 0.018, 0.02), vec3(0.06, 0.04, 0.04), smoothstep(0.5, 1.0, dC)), bareB);
             float side = smoothstep(-1.0, 1.0, X / max(Wm * 0.5, 0.1) * sunX);
             lv *= mix(0.65, 1.1, side * 0.6 + 0.4 * h) * (0.85 + 0.3 * lum);
             float marks = step(0.82, noise(vec2(X * 6.0, Y * 2.5) + id));
@@ -2194,7 +2197,7 @@ export const LAND_SHADE = /* glsl */`
             bark = vec3(0.2, 0.11, 0.06);
           } else {
             float d = length(vec2(dx / Rc, (hh - 0.6) / 0.42)) + (lum - 0.5) * 0.4;
-            inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d) * mix(1.0, 0.35, smoothstep(0.3, 0.9, uBare));
+            inC = smoothstep(1.0 + aa / Rc, 1.0 - aa / Rc, d) * mix(1.0, 0.6, smoothstep(0.3, 0.9, uBare));
             float tw = 0.0002;
             float trunk = smoothstep(tw + aa, max(tw - aa, 0.0), abs(dx)) * min(1.0, tw / aa + 0.05) * step(hh, 0.85);
             c = max(inC, trunk);
@@ -2202,6 +2205,8 @@ export const LAND_SHADE = /* glsl */`
             cB = mix(vec3(0.09, 0.12, 0.04), vec3(0.44, 0.31, 0.03), autumnB);
             // (an aspen here and there red-orange)
             if (fract(hp * 91.0) < 0.2) { cA = mix(cA, vec3(0.2, 0.06, 0.02), autumnB); cB = mix(cB, vec3(0.38, 0.12, 0.03), autumnB); }
+            float bareH = smoothstep(0.3, 0.9, uBare);
+            cA = mix(cA, vec3(0.04, 0.026, 0.028), bareH); cB = mix(cB, vec3(0.08, 0.055, 0.052), bareH);
             bark = vec3(0.3, 0.29, 0.27);
           }
           if (c > hcov) {

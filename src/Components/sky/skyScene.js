@@ -25,6 +25,7 @@ import { inkFor } from './post/inkPalette';
 import { createFrameWatch } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
+import { auroraTonight } from './celestial/aurora';
 import createRain from './precipitation/rain';
 import createSnow from './precipitation/snow';
 import createGlass from './precipitation/glass';
@@ -73,17 +74,95 @@ const SKY_FRAGMENT = /* glsl */`
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
   uniform vec2 uTan, uSunP;
   uniform float uSunLight, uMoonLight, uExpoMax;
+  // the aurora: toward the nearer magnetic pole (taken as the geographic
+  // one), how active it is tonight (0-1), how far off its oval lies (km,
+  // poleward of us; negative past it)
+  uniform vec3 uNorth;
+  uniform float uAurora, uAuroraN;
 
   // the shared light (see atmosphere LIGHT_FRAGMENT)
   vec3 sharedLight(float i) { return texture2D(tLight, vec2((i + 0.5) / 4.0, 0.5)).rgb; }
 
   // what keeps a moonless night from being black: airglow high up, and the
   // city's sodium/LED glow low down (more of it reflected off cloud)
+  float aurHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float aurNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(aurHash(i), aurHash(i + vec2(1, 0)), u.x),
+               mix(aurHash(i + vec2(0, 1)), aurHash(i + vec2(1, 1)), u.x), u.y);
+  }
+  // The northern (or southern) lights: curtains of light hanging 100 to
+  // 300 km up along the auroral oval, each a thin sheet a few km thick
+  // folded along its length. A ray meets a sheet once, at some height:
+  // the light there is atomic oxygen's green (557.7 nm) from the sharp
+  // lower edge at ~100 km fading upward, its red (630 nm) above ~180 km,
+  // and molecular nitrogen's pink-violet fringe along the lower edge in
+  // a strong display. Brightest where the sheet is seen edge-on, striated
+  // by vertical rays along the field lines, slowly drifting
+  vec3 aurora(vec3 dir) {
+    if (uAurora < 0.005 || dir.y < -0.03) return vec3(0.0);
+    vec3 east = normalize(cross(uNorth, vec3(0.0, 1.0, 0.0)));
+    float dn = dot(dir, uNorth), de = dot(dir, east);
+    float el = max(dir.y, 0.0);
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      // (the arcs: the main one, a fainter one poleward, one equatorward)
+      float N0 = uAuroraN + (fk == 0.0 ? 0.0 : fk == 1.0 ? 70.0 : -55.0);
+      if (dn * N0 <= 0.0) continue;
+      float t = N0 / dn, pe = 0.0, slope = 0.0;
+      for (int it = 0; it < 3; it++) {
+        pe = t * de;
+        float a1 = pe * 0.006 + fk * 2.1 + uTime * 0.01, a2 = pe * 0.017 + fk * 4.0 - uTime * 0.02;
+        float wav = 60.0 * sin(a1) + 22.0 * sin(a2)
+                  + 70.0 * (aurNoise(vec2(pe * 0.008 + fk * 13.0, uTime * 0.005)) - 0.5);
+        slope = 0.36 * cos(a1) + 0.37 * cos(a2);
+        t = (N0 + wav) / dn;
+        if (t <= 0.0) break;
+      }
+      if (t <= 0.0 || t > 2600.0) continue;
+      // (how many km of the curtain's length a pixel spans there: where it
+      // is seen end-on, its fine rays are too fine to draw, only their
+      // glow; looking along it, the fold can't be solved, so it fades)
+      float rd = abs(de / dn);
+      float dpe = t * 0.0018 * (1.0 + rd) * (1.0 + rd);
+      float grazeOk = smoothstep(0.06, 0.2, abs(dn) / max(length(vec2(dn, de)), 1e-4));
+      // (its height there, the earth curving away under it)
+      float hk = t * el + t * t / 12742.0;
+      float base = 98.0 + 14.0 * aurNoise(vec2(pe * 0.025, fk * 5.0));
+      float topH = mix(200.0, 330.0, uAurora);
+      if (hk < base - 4.0 || hk > topH) continue;
+      float lowE = smoothstep(base - 2.0, base + 3.0, hk) * (1.0 - smoothstep(topH - 60.0, topH, hk));
+      float green = exp(-max(hk - base, 0.0) / mix(35.0, 55.0, uAurora));
+      float red = smoothstep(160.0, 240.0, hk) * (0.08 + 0.3 * uAurora);
+      float pink = exp(-pow((hk - base) / 7.0, 2.0)) * smoothstep(0.5, 0.9, uAurora);
+      // (rays up the field lines, some bright, some faint; and along its
+      // length the curtain brightens and fades)
+      float r1 = mix(aurNoise(vec2(pe * 0.5 + fk * 7.0, uTime * 0.15)), 0.5, smoothstep(0.6, 2.5, dpe));
+      float r2 = mix(aurNoise(vec2(pe * 1.7, fk + uTime * 0.3)), 0.5, smoothstep(0.2, 0.8, dpe));
+      float rays = 0.3 + 0.7 * smoothstep(0.2, 0.9, r1 * 0.7 + r2 * 0.3);
+      float along = smoothstep(0.15, 0.65, aurNoise(vec2(pe * 0.004 + fk * 3.0, 1.0 + uTime * 0.003)));
+      vec3 em = vec3(0.12, 1.0, 0.32) * green + vec3(1.0, 0.1, 0.18) * red + vec3(0.75, 0.15, 0.9) * pink;
+      // (through the sheet, ~6 km thick, at its angle)
+      vec3 nr = normalize(uNorth - east * slope);
+      float path = 6.0 / max(abs(dot(dir, nr)), 0.15);
+      sum += em * lowE * rays * along * path * grazeOk * (fk == 0.0 ? 1.0 : 0.55);
+    }
+    // (dimmed and reddened low down by the air it shines through)
+    float air = smoothstep(-0.03, 0.12, dir.y);
+    sum *= mix(vec3(0.6, 0.35, 0.3), vec3(1.0), air) * air;
+    return sum * uAurora * 1.2e-3;
+  }
   vec3 nightGlow(vec3 dir) {
     float alt = max(dir.y, 0.0);
     vec3 airglow = vec3(0.3, 0.45, 1.0) * 1.1e-3 * (0.65 + 0.35 * exp(-alt * 3.0));
     vec3 city = CITY_GLOW * 2.0e-3 * exp(-alt * 6.0) * (0.5 + uCover * 1.2);
-    return airglow + city;
+    return airglow + city + aurora(dir);
   }
 
   // the sky's radiance in a direction: sunlight and moonlight scattered by
@@ -1044,6 +1123,9 @@ export default function createSky(canvas, {
       uMoonPhase: { value: 0.5 },
       uMoonFlip: { value: 1 },
       uMoonUp: { value: 1 },
+      uNorth: { value: new Vector3(0, 0, -1) },
+      uAurora: { value: 0 },
+      uAuroraN: { value: 1000 },
       uGlow: { value: 0 },
       uHeight: { value: 0.8 },
       uRising: { value: 0 },
@@ -1733,9 +1815,24 @@ export default function createSky(canvas, {
     },
     // where the stars stand: the sun's hour angle (radians from solar
     // noon), the day of the year and the latitude (degrees)
-    setStars({ hour, day, lat }) {
+    setStars({
+      hour, day, lat, aurora = null,
+    }) {
       if (!stars) return;
-      stars.setOrientation(skyOrientation({ hour, day, lat }));
+      const m = skyOrientation({ hour, day, lat });
+      stars.setOrientation(m);
+      // the aurora (see the shader): toward the nearer pole; tonight's
+      // activity, the oval reaching further from the pole the stronger it
+      // is (its edge from ~67° to ~55° of latitude)
+      const pole = lat < 0 ? -1 : 1;
+      const nx = m[6] * pole;
+      const nz = m[8] * pole;
+      const nl = Math.hypot(nx, nz) || 1;
+      const act = aurora ?? auroraTonight(day);
+      const u = sky.uniforms;
+      u.uNorth.value.set(nx / nl, 0, nz / nl);
+      u.uAurora.value = act;
+      u.uAuroraN.value = (67 - 9 * act - Math.abs(lat)) * 111;
       if (!frame) render();
     },
     setTheme(dark, bg) {

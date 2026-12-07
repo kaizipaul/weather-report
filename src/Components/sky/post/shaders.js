@@ -152,7 +152,8 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
     }
     float v = length((vUv - 0.5) * vec2(1.0, 1.25));
     c *= 1.0 - uVignette * smoothstep(0.35, 0.95, v);
-    gl_FragColor = vec4(c, 1.0);
+    // (alpha: where the stars get through, for the last pass)
+    gl_FragColor = vec4(c, texture2D(tHdr, vUv).a);
   }
 `;
 
@@ -230,15 +231,46 @@ export const FILM_GLSL = /* glsl */`
 // so it can't crawl.
 export const FINAL_FRAGMENT = /* glsl */`
   precision highp float;
-  uniform sampler2D tSky;
-  uniform float uGrain;
+  uniform sampler2D tSky, tStars;
+  uniform float uGrain, uStars, uMoonWash, uTime;
   varying vec2 vUv;
   ${FILM_GLSL}
 
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  float hash12(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x),
+               mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+  }
 
   void main() {
-    vec3 c = texture2D(tSky, vUv).rgb;
+    vec4 sky = texture2D(tSky, vUv);
+    vec3 c = sky.rgb;
+    // the stars, at the screen's own sharpness (celestial/starField.js),
+    // where the sky lets them through (its alpha: the night's clear share
+    // past the clouds, the land and the moon)
+    if (uStars > 0.5 && sky.a > 0.003) {
+      vec3 st = texture2D(tStars, vUv).rgb;
+      // scintillation: they twinkle, most low down, where their light
+      // crosses the most air
+      float tw = vnoise(gl_FragCoord.xy * 0.35 + vec2(uTime * 7.0, -uTime * 5.0));
+      st *= 1.0 + (tw - 0.5) * mix(0.25, 0.9, smoothstep(0.45, 0.05, vUv.y));
+      // a star shows by its contrast with the sky behind it: the faint ones
+      // go first, by the moon, low in the city's glow, in twilight and
+      // under a bright moon, and the brightest stay (the limiting magnitude)
+      float bg = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float stL = dot(st, vec3(0.2126, 0.7152, 0.0722));
+      st *= stL / (stL + bg * mix(0.12, 0.6, uMoonWash) + 1e-5);
+      // (added as light, not paint: the picture is display-encoded, the
+      // stars' values are linear)
+      c = pow(pow(max(c, 0.0), vec3(2.2)) + st * sky.a, vec3(1.0 / 2.2));
+    }
     float n = ign(gl_FragCoord.xy);
     // a fine film grain, strongest in the mid-tones, as on film
     float mid = 1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0);

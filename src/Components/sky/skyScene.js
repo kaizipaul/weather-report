@@ -255,6 +255,11 @@ const SKY_FRAGMENT = /* glsl */`
   }
   // (this pixel's own row, set as the land is drawn)
   float gLandRow = -1.0;
+  // how much of a star behind this pixel gets through to us: the night's
+  // clear share, less the land, the clouds and the moon's disk in front.
+  // Written to the HDR alpha; the last pass adds the full-sharpness stars
+  // by it (post/shaders.js)
+  float gStarVis = 0.0;
   // (on the skyline's edge: the sky behind it and the land, apart, so
   // each takes its own clouds before they are blended)
   vec3 gSkyBehind = vec3(0.0), gLandCol = vec3(0.0);
@@ -422,10 +427,21 @@ const SKY_FRAGMENT = /* glsl */`
     // the real stars and the Milky Way (celestial/starField.js), fading as
     // twilight brightens the sky; scintillation twinkles them, most low down
     if (clear > 0.01) {
-      vec3 st = texture2D(tStars, uv).rgb;
-      float tw = noise(gl_FragCoord.xy * 0.7 + vec2(uTime * 7.0, -uTime * 5.0));
-      st *= 1.0 + (tw - 0.5) * mix(0.25, 0.9, smoothstep(0.55, 0.15, h));
-      col += st * clear * toHdr * (1.0 - landA);
+      vec4 sf = texture2D(tStars, uv);
+      // (the stars themselves are added at the screen's full sharpness, in
+      // the last pass, where this pixel lets them through: see gStarVis)
+      gStarVis = clear * (1.0 - landA);
+      // how bright the sky is behind, in display terms, and how much of the
+      // full moon's light is up (0 none, 1 a full moon high)
+      float bgD = dot(col, vec3(0.2126, 0.7152, 0.0722)) / toHdr;
+      float moonWash = clamp(uMoonLight / 1.2e-2, 0.0, 1.0);
+      // the Milky Way: a faint glow only a dark night shows. A moon (a
+      // quarter is enough to pale it), the city's glow low down and
+      // twilight wash it out; on a moonless night it is a clear band
+      float mw = sf.a * 2.6 * (1.0 - 0.9 * sqrt(moonWash))
+               * smoothstep(0.5, 0.12, bgD);
+      vec3 mwTint = mix(vec3(0.62, 0.7, 0.9), vec3(0.95, 0.86, 0.74), smoothstep(0.08, 0.3, sf.a));
+      col += mwTint * mw * clear * toHdr * (1.0 - landA);
     }
     if (false) {
   #else
@@ -545,6 +561,7 @@ const SKY_FRAGMENT = /* glsl */`
     // (a crescent can hang in the twilight too, as in the harbour photo)
     col *= 1.0 - 0.2 * moonCover * (1.0 - sunlit) * (1.0 - twilight);
     col += mix(earthshine, moonSurface, sunlit) * moonTint * moonCover;
+    gStarVis *= 1.0 - disk * moonUp;
     }
 
   #ifdef PHYSICAL
@@ -660,6 +677,7 @@ const SKY_FRAGMENT = /* glsl */`
     } else {
       col = col * cl.a + cl.rgb;
     }
+    gStarVis *= cl.a;
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere
@@ -918,7 +936,7 @@ const SKY_FRAGMENT = /* glsl */`
 
   #ifdef PHYSICAL
     // HDR out: exposure, bloom, tone mapping and the grade follow in post
-    gl_FragColor = vec4(max(col, 0.0), 1.0);
+    gl_FragColor = vec4(max(col, 0.0), gStarVis);
   #else
     col = mix(clamp(col, 0.0, 1.0), grade(clamp(col, 0.0, 1.0), uv), uGradeAmt);
 
@@ -1063,6 +1081,11 @@ export default function createSky(canvas, {
     // eslint-disable-next-line no-use-before-define
     onLoad: () => { if (!frame) render(); },
   }) : null;
+  // (the stars reach the screen in the last pass, at its full sharpness)
+  if (post && stars) {
+    post.film.tStars.value = stars.texture;
+    post.film.uStars.value = 1;
+  }
   // the Moon's colour and elevation maps (NASA LRO), loaded after first paint
   const moonMaps = physical ? (() => {
     const loader = new TextureLoader();
@@ -1326,6 +1349,10 @@ export default function createSky(canvas, {
       const haze = 1 + now.fog * 2 + now.cover * 1.5 + now.rain * 2 + now.snow * 2;
       u.uHaze.value = haze;
       u.uMoonLight.value = moonLight;
+      if (post) {
+        post.film.uMoonWash.value = clamp01(moonLight / 1.2e-2);
+        post.film.uTime.value = clock;
+      }
       u.uSunP.value.set(...view.toP(sunDir));
       const c = clouds.uniforms;
       c.uTime.value = clock;
@@ -1767,7 +1794,12 @@ export default function createSky(canvas, {
     sky.uniforms.uRes.value.set(sw, sh);
     view.resize(sw, sh);
     clouds?.setSize(sw, sh);
-    stars?.setSize(sw, sh, Math.min(1.6, Math.max(1, sh / 700)));
+    // (the stars at the screen's own sharpness: at the sky's smaller size
+    // they were soft blobs)
+    const pr = renderer.getPixelRatio();
+    const fw = Math.round(w * pr);
+    const fh = Math.round(h * pr);
+    stars?.setSize(fw, fh, Math.min(2.2, Math.max(1, fh / 700)));
     sky.uniforms.uTan.value.set(view.tan.x, view.tan.y);
     rain.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);
     snow.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), camera.fov);

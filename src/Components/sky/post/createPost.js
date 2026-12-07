@@ -78,6 +78,12 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
   }, { blending: NoBlending });
   const final = material(FINAL_FRAGMENT, {
     tSky: { value: display.texture },
+    // the stars at full sharpness (set by the sky), how much of a full
+    // moon's light is up, and the clock (they twinkle)
+    tStars: { value: null },
+    uStars: { value: 0 },
+    uMoonWash: { value: 0 },
+    uTime: { value: 0 },
     uGrain: { value: 0.012 },
     uFilm: { value: 0 },
     uFilmSeed: { value: 0 },

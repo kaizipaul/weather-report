@@ -556,16 +556,18 @@ const Sky = () => {
   const south = (weather?.lat ?? 0) < 0;
   const clock = minutes(weather?.localTime);
   const labMoon = lab.set.moon ?? null;
+  // (?moon= too: a scene swapped in by popstate may change only the moon)
+  const debugMoon = debug.moon;
   useEffect(() => {
     if (!ready) return undefined;
     const update = () => {
-      const phase = debug.moon ?? labMoon ?? moonPhase();
+      const phase = debugMoon ?? labMoon ?? moonPhase();
       skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
     };
     update();
     const hourly = setInterval(update, 3600000);
     return () => clearInterval(hourly);
-  }, [ready, south, clock, labMoon]);
+  }, [ready, south, clock, labMoon, debugMoon]);
 
   return (
     <>

@@ -1,7 +1,7 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, HalfFloatType, LinearFilter, Matrix3, Mesh,
-  NoBlending, OrthographicCamera, PlaneGeometry, Points, RGBAFormat, Scene, ShaderMaterial,
-  Vector2, WebGLRenderTarget,
+  BufferAttribute, CustomBlending, BufferGeometry, HalfFloatType, LinearFilter, Matrix3, Mesh,
+  NoBlending, OneFactor, OrthographicCamera, PlaneGeometry, Points, RGBAFormat, Scene,
+  ShaderMaterial, Vector2, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 
 // The night sky behind the air and the clouds: the real stars (Yale Bright
@@ -9,7 +9,8 @@ import {
 // and time, and the Milky Way along the true galactic plane. Drawn into a
 // texture at the sky's resolution only when the view or the time moves;
 // the sky shader adds it, fades it by the air (airmass) and twinkles it.
-// Values are in display terms (the sky scales them by 1 / exposure).
+// Values are in display terms (the sky scales them by 1 / exposure): the
+// stars in rgb, the Milky Way's glow (a luminance) in alpha.
 
 const MILKY_VERTEX = /* glsl */`
   void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }
@@ -63,8 +64,10 @@ const MILKY_FRAGMENT = /* glsl */`
     float clouds = 0.55 + 0.9 * fbm(q * 1.3) * fbm(q * 0.6 + 7.0);
     float rift = 1.0 - 0.75 * exp(-pow((b + 0.02 * sin(l * 3.0)) / (0.045 + 0.04 * centre), 2.0))
                * smoothstep(0.3, 0.7, fbm(q * 0.9 + 3.0));
-    vec3 tint = mix(vec3(0.62, 0.68, 0.85), vec3(0.95, 0.85, 0.72), centre);
-    vec3 col = tint * band * clouds * rift * 0.3;
+    // (the band alone goes in alpha: the sky shows it only as dark as the
+    // night is, and tints it there, bluer at its edges, warmer at the centre)
+    float glowBand = band * clouds * rift * 0.3;
+    vec3 col = vec3(0.0);
     // the countless faint stars a long exposure picks up, beyond the
     // catalogue: a fixed 3D grid on the celestial sphere, a star in some
     // cells, many more of them along the galactic plane
@@ -81,8 +84,8 @@ const MILKY_FRAGMENT = /* glsl */`
       col += mix(vec3(0.8, 0.86, 1.0), vec3(1.0, 0.88, 0.75), hd) * bright * exp(-d * d * 9.0);
     }
     // dimmed by the air low down, as the catalogue stars are
-    col *= exp(-0.1 / max(dir.y, 0.04));
-    gl_FragColor = vec4(col, 1.0);
+    float air = exp(-0.1 / max(dir.y, 0.04));
+    gl_FragColor = vec4(col * air, glowBand * air);
   }
 `;
 
@@ -129,7 +132,8 @@ const STAR_FRAGMENT = /* glsl */`
   void main() {
     vec2 d = gl_PointCoord - 0.5;
     float g = exp(-dot(d, d) * 14.0);
-    gl_FragColor = vec4(vColor * g, 1.0);
+    // (alpha is the Milky Way's, which the stars leave as it is)
+    gl_FragColor = vec4(vColor * g, 0.0);
   }
 `;
 
@@ -198,7 +202,12 @@ export default function createStarField(renderer, {
     depthTest: false,
     depthWrite: false,
     transparent: true,
-    blending: AdditiveBlending,
+    // (added to the colour; the alpha, the Milky Way, kept)
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
     uniforms: { ...shared, uScale: { value: 1 } },
   });
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);

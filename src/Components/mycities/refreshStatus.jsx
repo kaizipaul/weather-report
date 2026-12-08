@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '@ui-sdk/react/button';
 import { RefreshCw } from 'lucide-react';
@@ -58,6 +60,14 @@ const RefreshStatus = () => {
   ));
   const [now, setNow] = useState(Date.now());
   const [spelled, setSpelled] = useState(true);
+  // the word's own width, which its box opens to and closes from (a grid
+  // column going 0fr to 1fr stuck part-way in Safari: "Updajust now")
+  const wordRef = useRef(null);
+  const [wordWidth, setWordWidth] = useState(null);
+  useLayoutEffect(() => {
+    const w = wordRef.current?.scrollWidth;
+    if (w && w !== wordWidth) setWordWidth(w);
+  });
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 30000);
@@ -84,8 +94,11 @@ const RefreshStatus = () => {
       <span key={updatedAt} className="live-dot" aria-hidden="true" />
       <span className="sr-only">{ageInFull(since)}</span>
       <span className="refresh-text" aria-hidden="true">
-        <span className="refresh-word">
-          <span>{'Updated\u00a0'}</span>
+        <span
+          className="refresh-word"
+          style={wordWidth ? { '--refresh-word-width': `${wordWidth}px` } : undefined}
+        >
+          <span ref={wordRef}>{'Updated\u00a0'}</span>
         </span>
         <span key={short} className="refresh-age">{short}</span>
       </span>

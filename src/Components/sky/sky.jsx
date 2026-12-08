@@ -233,6 +233,14 @@ const Sky = () => {
   // from a background tab) gets a fresh canvas and scene once it is back
   const [generation, setGeneration] = useState(0);
 
+  // what the scene shows: the sky alone (the default, while the land
+  // scenes are worked on), or the sky over the land and water (Sky lab)
+  const chosenScene = useSetting(settings.skyScene);
+  const scene = debug.scene ?? (debug.land ? 'land' : chosenScene);
+  // (read when the sky is built: it compiles the land's shading only
+  // for the land scene)
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || typeof window.WebGLRenderingContext === 'undefined') return undefined;
@@ -257,6 +265,7 @@ const Sky = () => {
           still,
           seed: debug.freeze ? 42 : null,
           tier,
+          scene: sceneRef.current,
           gradeMode: debug.grade,
           flash: debug.flash,
           onTone: (lum, rgb, edges) => {
@@ -456,10 +465,6 @@ const Sky = () => {
     skyRef.current?.setStyle(style);
   }, [ready, style]);
 
-  // what the scene shows: the sky alone (the default, while the land
-  // scenes are worked on), or the sky over the land and water (Sky lab)
-  const chosenScene = useSetting(settings.skyScene);
-  const scene = debug.scene ?? (debug.land ? 'land' : chosenScene);
   useEffect(() => {
     if (!ready) return;
     skyRef.current?.setScene(scene);

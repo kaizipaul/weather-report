@@ -326,6 +326,10 @@ const SKY_FRAGMENT = /* glsl */`
     radiance += sunT * (0.03 * exp(-ang * 45.0) + 0.006 * exp(-ang * 7.0));
 
     // ---- the sea, or the land (land/shaders.js) ----
+    // (compiled only for the land scene: in the sky alone the horizon is
+    // under the screen's bottom edge, and the land's shading is most of
+    // this shader, seconds of compiling on the page's first frame)
+  #ifdef LAND
     {
       // the horizon's colour in this direction: what the far sea and the
       // far hills sink into (in a storm's shadow, as the haze is)
@@ -389,6 +393,7 @@ const SKY_FRAGMENT = /* glsl */`
         radiance = mix(radiance, gLandCol, landA);
       }
     }
+  #endif
 
     vec3 col = radiance;
     // shared light for everything else: what the sun (or moon) and sky lend
@@ -1039,12 +1044,13 @@ export const gustAt = (t) => {
  * a second argument, its average colour as sRGB [r, g, b]; as a third its
  * edges: { top, bottom } as [r, g, b] 0-255, the sky's colour along the
  * screen's top and bottom rows, for what the browser paints beyond it).
+ * scene: 'sky' (the default) or 'land', the scene it starts on (setScene).
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  onSlow = null, onLight = null, onFlash = null, onStrike = null,
+  onSlow = null, onLight = null, onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
@@ -1108,7 +1114,10 @@ export default function createSky(canvas, {
   const sky = new ShaderMaterial({
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,
-    defines: physical ? { PHYSICAL: '', RAY_TAPS: tierSet.rays } : {},
+    defines: {
+      ...(physical ? { PHYSICAL: '', RAY_TAPS: tierSet.rays } : {}),
+      ...(scene === 'land' ? { LAND: '' } : {}),
+    },
     depthTest: false,
     depthWrite: false,
     uniforms: {
@@ -2023,6 +2032,13 @@ export default function createSky(canvas, {
     },
     setScene(mode) {
       view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
+      // (the land's shading compiled in only when it shows)
+      const withLand = mode !== 'sky';
+      if (withLand !== ('LAND' in sky.defines)) {
+        if (withLand) sky.defines.LAND = '';
+        else delete sky.defines.LAND;
+        sky.needsUpdate = true;
+      }
       clouds?.reset();
       resize();
       if (frame) render();

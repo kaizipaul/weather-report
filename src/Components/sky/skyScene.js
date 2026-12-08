@@ -256,6 +256,28 @@ const SKY_FRAGMENT = /* glsl */`
     return landHit(normalize(uCamFwd + n.x * uTan.x * uCamRight + n.y * uTan.y * uCamUp)).x;
   }
   // (this pixel's own row, set as the land is drawn)
+  // the clouds' texture, magnified smoothly: it is rendered at a fraction
+  // of the screen (a quarter on lite), and plain bilinear filtering left
+  // its texel grid as steps along a cloud's edge. A cubic B-spline over the
+  // 4x4 texels round the point, in four bilinear taps (the weights folded
+  // into where each tap lands): soft as a cloud's edge is, no stairs, no
+  // ringing (its weights are never negative)
+  vec4 cloudsSmooth(vec2 uv) {
+    vec2 size = vec2(textureSize(tClouds, 0));
+    vec2 p = uv * size - 0.5;
+    vec2 f = fract(p);
+    vec2 i = p - f;
+    vec2 f2 = f * f, f3 = f2 * f;
+    vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+    vec2 w3 = f3 / 6.0;
+    vec2 g0 = w0 + w1, g1 = w2 + w3;
+    vec2 h0 = (i - 0.5 + w1 / g0) / size;
+    vec2 h1 = (i + 1.5 + w3 / g1) / size;
+    return (texture2D(tClouds, vec2(h0.x, h0.y)) * g0.x + texture2D(tClouds, vec2(h1.x, h0.y)) * g1.x) * g0.y
+         + (texture2D(tClouds, vec2(h0.x, h1.y)) * g0.x + texture2D(tClouds, vec2(h1.x, h1.y)) * g1.x) * g1.y;
+  }
   float gLandRow = -1.0;
   // (on the skyline's edge: the sky behind it and the land, apart, so
   // each takes its own clouds before they are blended)
@@ -667,7 +689,9 @@ const SKY_FRAGMENT = /* glsl */`
       // this texel doesn't hold)
       seaRefl = mix(1.0, clamp(gSeaFres / flatFr, 0.0, 2.5), 0.55) * (1.0 - uLand);
     }
-    vec4 cl = texture2D(tClouds, clUv);
+    // (the open sky smoothly; over the land and the sea the texel rules
+    // above decide which texels count)
+    vec4 cl = landA == 0.0 && seaRefl == 1.0 ? cloudsSmooth(clUv) : texture2D(tClouds, clUv);
     // (an edge pixel: the land under its air, the sky behind its clouds,
     // then blended; blending first let the clear sky behind the clouds
     // through, a pale line along the crests)

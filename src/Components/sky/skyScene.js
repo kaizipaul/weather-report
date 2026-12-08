@@ -9,7 +9,8 @@
 // numbers toward the next city's weather, so changing city fades the sky
 // across rather than cutting.
 import {
-  Color, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene,
+  Color, DataUtils, HalfFloatType, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
+  Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
   SRGBColorSpace, TextureLoader,
 } from 'three';
@@ -1698,7 +1699,8 @@ export default function createSky(canvas, {
 
   // the average relative luminance of the finished sky across the upper
   // part of the screen (where titles and the hero sit over it), from a few
-  // rows of the 8-bit picture; read rarely, since a read waits on the GPU
+  // rows of the graded picture (half float, or 8 bits on the painted sky);
+  // read rarely, since a read waits on the GPU
   const measureTone = (shown) => {
     if (!onTone || toneAge < TONE_EVERY || toneBusy) return;
     toneAge = 0;
@@ -1707,10 +1709,20 @@ export default function createSky(canvas, {
     // target's rows run from the bottom)
     const rows = [0.45, 0.55, 0.65, 0.75, 0.85].map((f) => Math.floor(shown.height * f))
       .concat([shown.height - 1, 0]);
-    if (toneBufs.length !== rows.length || toneBufs[0].length < w * 4) {
-      toneBufs = rows.map(() => new Uint8Array(w * 4));
+    const half = shown.texture.type === HalfFloatType;
+    const Buf = half ? Uint16Array : Uint8Array;
+    if (toneBufs.length !== rows.length || toneBufs[0].length < w * 4
+      || !(toneBufs[0] instanceof Buf)) {
+      toneBufs = rows.map(() => new Buf(w * 4));
     }
     const finish = () => {
+      // as 0-255, whichever the picture is stored in
+      const px = half
+        ? toneBufs.map((row) => Uint8Array.from(
+          row,
+          (v) => Math.round(255 * Math.min(1, Math.max(0, DataUtils.fromHalfFloat(v)))),
+        ))
+        : toneBufs;
       const lin = (v) => {
         const c = v / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -1720,7 +1732,7 @@ export default function createSky(canvas, {
       // and its average colour (linear, back to sRGB below), for the glass tint
       const rgb = [0, 0, 0];
       for (let r = 0; r < 5; r += 1) {
-        const row = toneBufs[r];
+        const row = px[r];
         for (let x = 0; x < w; x += 4) {
           const i = x * 4;
           const cr = lin(row[i]);
@@ -1750,7 +1762,7 @@ export default function createSky(canvas, {
         }
         return c.map((v) => Math.round(v / Math.max(1, k)));
       };
-      const edges = { top: edge(toneBufs[5]), bottom: edge(toneBufs[6]) };
+      const edges = { top: edge(px[5]), bottom: edge(px[6]) };
       onTone(sum / Math.max(1, n), rgb.map(srgb), edges);
     };
     // read without waiting on the GPU where it can (WebGL2: the rows come

@@ -172,11 +172,6 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
     }
     float v = length((vUv - 0.5) * vec2(1.0, 1.25));
     c *= 1.0 - uVignette * smoothstep(0.35, 0.95, v);
-    // dithered as it is rounded to the 8-bit picture: the last pass
-    // stretches this to the screen, and the steps of a slow gradient
-    // (an overcast, a clear sky's blue), baked in here, came out as
-    // soft rings rippling across it, which its own dither can't undo
-    c += dither8(gl_FragCoord.xy);
     // (alpha: where the stars get through, for the last pass)
     gl_FragColor = vec4(c, texture2D(tHdr, vUv).a);
   }

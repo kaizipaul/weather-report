@@ -1,5 +1,6 @@
 import {
-  FramebufferTexture, LinearFilter, Mesh, NoBlending, NormalBlending, OrthographicCamera,
+  FramebufferTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, NormalBlending,
+  OrthographicCamera,
   PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget,
 } from 'three';
 
@@ -46,10 +47,9 @@ const VERTEX = /* glsl */`
   }
 `;
 
-// ±1 step of 8-bit colour, triangular, from an integer hash: the blur is
-// stored in a small 8-bit target the lens magnifies, and the lens is drawn
-// in 8 bits too; undithered, the steps of a slow gradient (an overcast)
-// came out as soft rings across the glass
+// ±1 step of 8-bit colour, triangular, from an integer hash, at the
+// screen's own pixels: the lens is drawn in 8 bits, and undithered the
+// steps of a slow gradient (an overcast) show as bands across the glass
 const DITHER_GLSL = /* glsl */`
   float hash12(vec2 p, uint salt) {
     uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u) + salt;
@@ -144,7 +144,6 @@ const BLUR_FRAGMENT = /* glsl */`
   uniform sampler2D tFrame;
   uniform vec2 uTexel;
   varying vec2 vUv;
-  ${DITHER_GLSL}
   void main() {
     vec3 c = vec3(0.0);
     float w = 0.0;
@@ -154,7 +153,7 @@ const BLUR_FRAGMENT = /* glsl */`
       c += texture2D(tFrame, vUv + vec2(x, y) * uTexel).rgb * k;
       w += k;
     }
-    gl_FragColor = vec4(c / w + dither8(gl_FragCoord.xy), 1.0);
+    gl_FragColor = vec4(c / w, 1.0);
   }
 `;
 
@@ -162,8 +161,15 @@ export default function createSkyLenses(renderer) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const size = new Vector2();
   let frame = null;
+  // half float where the GPU can draw it: an 8-bit copy this small,
+  // magnified, rings in an overcast
+  const ext = renderer.extensions;
   const soft = new WebGLRenderTarget(1, 1, {
-    minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
+    ...(ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float')
+      ? { type: HalfFloatType } : {}),
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
   });
 
   const lens = new ShaderMaterial({

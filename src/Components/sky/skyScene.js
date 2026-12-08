@@ -931,7 +931,10 @@ const SKY_FRAGMENT = /* glsl */`
     // lightning lights the clouds from within
   #ifdef PHYSICAL
     // (inside the volume; here only the rain-filled air glows a little)
-    col += uFlash * vec3(0.75, 0.8, 1.0) * 0.06 * toHdr;
+    // (and low down, the rain between us and the ground, lit through:
+    // in a downpour the flash shows a wall of lit rain, not the land)
+    float lowAir = smoothstep(0.08, -0.12, dir.y) * uRain;
+    col += uFlash * vec3(0.75, 0.8, 1.0) * (0.06 + 0.35 * lowAir) * toHdr;
   #else
     col += uFlash * vec3(0.75, 0.8, 1.0) * (0.18 + near * 0.6) * toHdr * 1.5;
   #endif

@@ -193,7 +193,11 @@ const FRAGMENT = /* glsl */`
     float foot = 1.0 - smoothstep(0.95, 1.0, down) * 0.6;
     float tip = 1.0 + 1.5 * smoothstep(0.04, 0.0, uLeader - down) * step(uLeader, 0.999);
     float k = bright * top * foot * tip * uFade;
-    vec3 col = vec3(1.0, 0.98, 1.0) * c * mix(1.0, 0.7, uHaze) + vec3(0.62, 0.64, 1.0) * g;
+    // a white-hot core, overexposed (it is far brighter than anything
+    // else in view), a tight bloom round it, and the wide violet glow
+    float bloom = exp(-px / max(core * 2.2, 0.5)) * 0.55;
+    vec3 col = vec3(1.0, 0.98, 1.0) * (c * 2.2 + bloom) * mix(1.0, 0.75, uHaze)
+             + vec3(0.62, 0.64, 1.0) * g * 1.3;
     gl_FragColor = vec4(col * k, 1.0);
   }
 `;

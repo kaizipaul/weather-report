@@ -257,11 +257,6 @@ const SKY_FRAGMENT = /* glsl */`
   }
   // (this pixel's own row, set as the land is drawn)
   float gLandRow = -1.0;
-  // how much of a star behind this pixel gets through to us: the night's
-  // clear share, less the land, the clouds and the moon's disk in front.
-  // Written to the HDR alpha; the last pass adds the full-sharpness stars
-  // by it (post/shaders.js)
-  float gStarVis = 0.0;
   // (on the skyline's edge: the sky behind it and the land, apart, so
   // each takes its own clouds before they are blended)
   vec3 gSkyBehind = vec3(0.0), gLandCol = vec3(0.0);
@@ -271,6 +266,12 @@ const SKY_FRAGMENT = /* glsl */`
     return landHit(normalize(uCamFwd + n.x * uTan.x * uCamRight + n.y * uTan.y * uCamUp)).x >= 0.0;
   }
   #endif
+  // (declared for every tier: the last line writes it)
+  // how much of a star behind this pixel gets through to us: the night's
+  // clear share, less the land, the clouds and the moon's disk in front.
+  // Written to the HDR alpha; the last pass adds the full-sharpness stars
+  // by it (post/shaders.js)
+  float gStarVis = 0.0;
   void main() {
     vec2 uv = gl_FragCoord.xy / uRes;
     float aspect = uRes.x / uRes.y;

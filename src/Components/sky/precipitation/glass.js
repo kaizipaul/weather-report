@@ -524,14 +524,14 @@ const FRAGMENT = /* glsl */`
     if (rc.x > density) return o;
     // seconds since this one hit
     float age = fract(cyc) / rate;
-    if (age > 0.75) return o;
+    if (age > 1.0) return o;
     vec2 c = (rc.yz - 0.5) * 0.3;
     float rad0 = mix(0.14, 0.22, rc.z);
     // flat and wide as it hits, round by ~0.15 s (a wobble as it settles);
     // then it thins out into the film over the next half second
     float settle = smoothstep(0.0, 0.15, age);
     float rad = rad0 * (1.0 + (0.45 + 0.1 * sin(age * 60.0)) * (1.0 - settle));
-    float fade = 1.0 - smoothstep(0.35, 0.75, age);
+    float fade = 1.0 - smoothstep(0.55, 1.0, age);
     vec2 d = f - c;
     d.y *= mix(1.25, 1.0, settle) * (d.y > 0.0 ? 1.1 : 0.95);
     float dist = length(d);
@@ -542,15 +542,34 @@ const FRAGMENT = /* glsl */`
     o.soft = soft * rad * cell * 0.16;
     // the crown: flung out in the first instants, drawn back by ~0.4 s;
     // sprayed downwind (the wind across the pane) and sagging as they go
-    float out1 = smoothstep(0.0, 0.03, age);
-    float pull = smoothstep(0.05, 0.4, age);
+    float out1 = smoothstep(0.0, 0.04, age);
+    float pull = smoothstep(0.12, 0.6, age);
+    // the instant of the hit: a thin, broken ring of water thrown out
+    // round it (the crown's rim, seen flat on), spreading and gone in a
+    // seventh of a second, the droplets left where it broke up
+    if (age < 0.14) {
+      float k = age / 0.14;
+      float R = rad0 * mix(1.1, 2.4, sqrt(k));
+      float th = rad0 * 0.16 * (1.0 - k);
+      float ang = atan(d.y, d.x);
+      float broken = sin(ang * 7.0 + r.x * 20.0) + 0.6 * sin(ang * 11.0 + r.y * 9.0);
+      if (broken > -0.5) {
+        Drop ring = NO_DROP;
+        ring.sd = (abs(dist - R) - th) * cell;
+        ring.r = max(th, 1e-3) * cell * 2.0;
+        ring.n = (d / max(dist, 1e-4)) * clamp((dist - R) / max(th, 1e-4), -1.0, 1.0);
+        ring.w = 1.0 - k * k;
+        ring.soft = o.soft;
+        keep(o, ring);
+      }
+    }
     vec2 wind = vec2(clamp(uLean, -1.0, 1.0) * 0.35, 0.0);
     for (int i = 0; i < 7; i++) {
       vec3 hs = hash32(id + seed + float(i) * 3.71 + floor(cyc) * 2.3);
       if (hs.z < 0.2) continue;
       float ang = (float(i) + hs.x * 0.7) * 0.8976;
       vec2 dir = normalize(vec2(cos(ang), sin(ang)) + wind + 1e-5);
-      float reach = rad0 * mix(1.7, 2.9, hs.y) * out1 * mix(1.0, 0.45, pull);
+      float reach = rad0 * mix(1.9, 3.2, hs.y) * out1 * mix(1.0, 0.45, pull);
       vec2 sc = c + dir * reach - vec2(0.0, 0.12 * pull * hs.y);
       // (kept inside the cell)
       sc = clamp(sc, vec2(-0.45), vec2(0.45));
@@ -724,7 +743,7 @@ const FRAGMENT = /* glsl */`
       b.w *= (1.0 - 0.9 * ui) * swept; keep(best, b);
       // and the rain hitting it: dozens of splashes a second in a
       // downpour, a few in a shower (fewer over the text)
-      b = impacts(p, 0.055, 0.4, smoothstep(0.1, 0.9, uRain) * 0.4, 53.0, mist);
+      b = impacts(p, 0.055, 0.55, smoothstep(0.1, 0.9, uRain) * 0.5, 53.0, mist);
       b.w *= (1.0 - 0.7 * ui) * (1.0 - 0.5 * header); keep(best, b);
       keep(best, run);
       keep(best, run2);

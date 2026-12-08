@@ -405,21 +405,44 @@ const FRAGMENT = /* glsl */`
   ${COMMON}
   const float REF_PX = ${REF_PX.toFixed(1)};
 
-  // one drop, as the shading needs it: where across it (xy, -1..1), how
-  // much of the pixel it covers (z), and how much fog it has cleared (w)
-  // (and its radius in pixels, and the wet edge of a wiped track)
-  struct Drop { vec2 n; float cover; float clear; float px; float edge; };
+  // the water on the pane, as the shading needs it: its outline as a
+  // signed distance (reference units; < 0 inside), its radius, which way
+  // and how far across it (n: the unit circle's), how strongly it shows,
+  // how soft its edge (seen through mist), and how far it clears the mist
+  // round it and the wet edge of a track (kept, but the mist is on the
+  // inner face, out of their reach)
+  struct Drop { vec2 n; float sd; float r; float w; float soft; float clear; float edge; };
+  #define NO_DROP Drop(vec2(0.0), 1e3, 0.0, 0.0, 0.0, 0.0, 0.0)
 
-  void keep(inout Drop best, Drop d) {
-    if (d.cover > best.cover) { best.n = d.n; best.cover = d.cover; best.px = d.px; }
-    best.clear = max(best.clear, d.clear);
-    best.edge = max(best.edge, d.edge);
+  // Two drops that touch merge: water pulls itself into one body, so
+  // their outlines are joined with a smooth minimum (a neck of water
+  // grows between them as they near, a third of the smaller one's radius
+  // ahead), and inside it the lens turns from one to the other. So beads
+  // that touch flow together, a runner swallows the beads in its way, and
+  // a splash's droplets are drawn back into the drop that threw them.
+  void keep(inout Drop b, Drop d) {
+    b.clear = max(b.clear, d.clear);
+    b.edge = max(b.edge, d.edge);
+    if (d.sd > 100.0 || d.w <= 0.001) return;
+    if (b.sd > 100.0) {
+      b.n = d.n; b.sd = d.sd; b.r = d.r; b.w = d.w; b.soft = d.soft;
+      return;
+    }
+    float k = 0.45 * min(b.r, d.r) + 1e-5;
+    // (h: 1 where the one kept so far is the nearer)
+    float h = clamp(0.5 + 0.5 * (d.sd - b.sd) / k, 0.0, 1.0);
+    b.sd = mix(d.sd, b.sd, h) - k * h * (1.0 - h);
+    b.n = mix(d.n, b.n, h);
+    b.r = mix(d.r, b.r, h);
+    b.w = mix(d.w, b.w, h);
+    b.soft = mix(d.soft, b.soft, h);
   }
 
   // one layer of beads in cells "cell" reference units across: each cell
-  // may hold one, which lands at a random moment, sits and evaporates
-  Drop beads(vec2 p, float cell, float rate, float density, float seed, float soft) {
-    Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+  // may hold one, which lands at a random moment, sits and evaporates.
+  // splash (0..1): how often a landing throws droplets
+  Drop beads(vec2 p, float cell, float rate, float density, float seed, float soft, float splash) {
+    Drop o = NO_DROP;
     vec2 g = p / cell;
     vec2 id = floor(g);
     vec2 f = fract(g) - 0.5;
@@ -432,9 +455,16 @@ const FRAGMENT = /* glsl */`
     // drier glass. Never an even grid of dots)
     float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
     if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
+    // seconds since it landed
+    float age = life / rate;
     vec2 c = (rc.yz - 0.5) * 0.5;
     // (sizes spread wide: a few big for many small)
-    float rad = mix(0.07, 0.3, pow(r2.x, 2.5)) * smoothstep(0.0, 0.02, life) * (1.0 - life * 0.6);
+    float rad0 = mix(0.07, 0.3, pow(r2.x, 2.5));
+    // it lands flattened and wide, and pulls itself round within a fifth
+    // of a second, wobbling as it settles
+    float settle = smoothstep(0.0, 0.2, age);
+    float rad = rad0 * smoothstep(0.0, 0.02, age) * (1.0 - life * 0.6)
+              * (1.0 + (0.3 + 0.08 * sin(age * 45.0)) * (1.0 - settle));
     vec2 d = f - c;
     // (sitting on vertical glass: a flatter top, fuller below, never round)
     d.y *= d.y > 0.0 ? 1.12 : 0.94;
@@ -442,30 +472,54 @@ const FRAGMENT = /* glsl */`
     rad *= 1.0 + 0.08 * sin(a * 2.0 + r2.z * 6.3) + 0.05 * sin(a * 3.0 + r.x * 6.3);
     float dist = length(d);
     float fade = smoothstep(1.0, 0.85, life);
-    // (edge antialiased over about a pixel)
-    // (about a pixel; capped, or the jump at a cell's edge draws a line)
-    // (seen through mist, its outline blurs)
-    float aa = min(fwidth(dist), 0.05) + soft * rad * 0.16;
-    o.cover = smoothstep(rad + aa, rad - aa, dist) * fade;
+    o.sd = (dist - rad) * cell;
+    o.r = rad * cell;
     o.n = d / max(rad, 1e-4);
-    o.px = rad * cell * REF_PX;
-    // a drop gathers the mist round it as it grows
+    o.w = fade;
+    // (seen through mist, its outline blurs)
+    o.soft = soft * rad * cell * 0.16;
     o.clear = smoothstep(rad * 2.0, rad * 1.15, dist) * fade;
+    // the splash: a crown of tiny droplets flung out round it as it hits,
+    // drawn back in and swallowed within about a third of a second (each
+    // merges into it: keep() grows the neck), sagging a little as they go
+    if (splash > 0.0 && age < 0.4) {
+      float pull = smoothstep(0.02, 0.38, age);
+      for (int i = 0; i < 6; i++) {
+        vec3 hs = hash32(id + seed + float(i) * 7.13 + floor(cyc) * 1.7);
+        if (hs.z > splash) continue;
+        float ang = (float(i) + hs.x * 0.8) * 1.0472;
+        float reach = rad0 * mix(1.5, 2.4, hs.y) * mix(1.0, 0.5, pull);
+        vec2 sc = c + vec2(cos(ang), sin(ang) * 0.85 - 0.3 * pull * hs.y) * reach;
+        // (kept inside the cell, or it would be cut off at its edge)
+        sc = clamp(sc, vec2(-0.44), vec2(0.44));
+        float sr = rad0 * mix(0.1, 0.24, hs.z) * (1.0 - 0.8 * pull);
+        vec2 ds = f - sc;
+        Drop sp = NO_DROP;
+        sp.sd = (length(ds) - sr) * cell;
+        sp.r = sr * cell;
+        sp.n = ds / max(sr, 1e-4);
+        sp.w = fade;
+        sp.soft = o.soft;
+        keep(o, sp);
+      }
+    }
     return o;
   }
 
-  // drops running down columns w wide and hgt tall (reference units), a few
-  // of them holding a drop that slides down its cell in jerks, leaving a
-  // trail of droplets behind it
-  Drop runners(vec2 p, float w, float hgt, float seed, float soft) {
-    Drop o = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+  // drops running down columns w wide and hgt tall (reference units): in
+  // some, a drop that slides down its cell in jerks, a thin wet streak
+  // behind it and a trail of droplets left in it. density: how many
+  // columns have one
+  Drop runners(vec2 p, float w, float hgt, float seed, float soft, float density) {
+    Drop o = NO_DROP;
     vec2 g = vec2(p.x / w, p.y / hgt);
     vec2 id = floor(g);
     vec2 f = fract(g);
     vec3 r = hash32(id + seed);
-    if (r.x > 0.15 + uRain * 0.6) return o;
+    if (r.x > density) return o;
     // stop-start: the speed varies with a wobble that never runs backward
-    float speed = mix(0.06, 0.16, r.y);
+    // (faster the more water there is to feed it)
+    float speed = mix(0.06, 0.16, r.y) * (0.7 + 0.8 * uRain);
     float ph = uTime * speed + r.z * 5.0;
     float ph2 = ph - 0.045 * sin(ph * 14.0 + r.x * 30.0);
     float y = 1.0 - fract(ph2);
@@ -483,29 +537,46 @@ const FRAGMENT = /* glsl */`
     d.x *= 1.0 + 0.25 * smoothstep(0.0, -rad, d.y);   // flatter, wider foot
     float dist = length(d);
     float alive = smoothstep(0.98, 0.9, y) * smoothstep(0.0, 0.05, y);
-    float aa = min(fwidth(dist), 0.05) + soft * rad * 0.16;
-    o.cover = smoothstep(rad + aa, rad - aa, dist) * alive;
+    o.sd = (dist - rad) * w;
+    o.r = rad * w;
     o.n = d / rad;
-    o.px = rad * w * REF_PX;
+    o.w = alive;
+    o.soft = soft * rad * w * 0.16;
     o.clear = smoothstep(rad * 1.8, rad * 1.05, dist) * alive;
-    // the track above it: wiped clear, narrowing and misting over again
-    // the further back it is
     float above = f.y - y;
     float back = smoothstep(1.0 - y, 0.0, above);
     float off = abs(f.x - pathX);
     float track = smoothstep(rad * 1.25, rad * 0.95, off) * step(0.0, above);
     o.clear = max(o.clear, track * back * alive);
-    // (its wet borders: a thin line where the film meets the mist)
     o.edge = smoothstep(rad * 0.18, 0.0, abs(off - rad * 1.12)) * step(0.0, above) * back * alive;
+    // the wet streak it leaves: a thin film down its track, a long, narrow
+    // lens (curved across, flat along), thinning and drying further back,
+    // joined to the head (keep() merges them)
+    float filmW = rad * 0.32 * back * smoothstep(0.0, 0.04, above);
+    if (above > 0.0 && filmW > 0.01) {
+      Drop fm = NO_DROP;
+      fm.sd = (off - filmW) * w;
+      fm.r = filmW * w;
+      fm.n = vec2((f.x - pathX) / filmW, 0.0);
+      fm.w = alive * 0.8;
+      fm.soft = o.soft;
+      keep(o, fm);
+    }
     // beaded with droplets left behind, smaller further back
     float n = aspect * 3.0;
     float ty = fract(f.y * n);
     vec3 tr = hash32(vec2(id.x, floor(f.y * n)) + seed);
     vec2 td = vec2(f.x - pathX + (tr.x - 0.5) * rad * 0.6, (ty - 0.5) * aspect / n);
     float trad = rad * mix(0.18, 0.42, tr.y) * back * step(0.35, tr.z);
-    float taa = min(fwidth(length(td)), 0.05);
-    float tm = smoothstep(trad + taa, trad - taa, length(td)) * track * alive;
-    if (tm > o.cover) { o.n = td / max(trad, 1e-4); o.cover = tm; o.px = trad * w * REF_PX; }
+    if (above > 0.0 && trad > 0.005) {
+      Drop t = NO_DROP;
+      t.sd = (length(td) - trad) * w;
+      t.r = trad * w;
+      t.n = td / trad;
+      t.w = alive;
+      t.soft = o.soft;
+      keep(o, t);
+    }
     return o;
   }
 
@@ -556,36 +627,52 @@ const FRAGMENT = /* glsl */`
     float fogA = mist * 0.95;
 
     // ---- the rain on the outer face, behind the mist
-    Drop best = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
+    Drop best = NO_DROP;
     if (uRain > 0.01) {
       Drop b;
       // the runners first: as one slides down it gathers up the beads in
-      // its way, so its track is swept clean (but for the droplets it
-      // leaves behind itself)
-      Drop run = runners(p, 0.06, 0.36, 3.0, mist);
-      Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist);
-      run.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
-      run2.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
-      float swept = 1.0 - smoothstep(0.35, 0.85, max(run.clear, run2.clear));
-      // many small, fewer large: four sizes, the large ones rarest
-      // (faded, not thinned, behind text: a drop is never cut in half)
-      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist);
-      b.cover *= (1.0 - 0.4 * ui) * swept; keep(best, b);
-      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist);
-      b.cover *= (1.0 - 0.6 * ui) * swept; keep(best, b);
-      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist);
-      b.cover *= (1.0 - 0.85 * ui) * swept; keep(best, b);
-      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist);
-      b.cover *= (1.0 - 0.9 * ui) * swept; keep(best, b);
+      // its way, so its track is swept clean (but for its own streak and
+      // droplets). In heavy rain a third, finer set: a window in a
+      // downpour runs with them
+      float dens = 0.15 + uRain * 0.6;
+      float heavy = smoothstep(0.5, 0.9, uRain);
+      Drop run = runners(p, 0.06, 0.36, 3.0, mist, dens);
+      Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist, dens);
+      Drop run3 = runners(p + vec2(0.017, 0.41), 0.045, 0.3, 19.0, mist, heavy * 0.8);
+      // (fainter over the header and the page's text, never gone)
+      float keepRun = (1.0 - 0.6 * header) * (1.0 - 0.75 * ui);
+      run.w *= keepRun;
+      run2.w *= keepRun;
+      run3.w *= keepRun;
+      float swept = 1.0 - smoothstep(0.35, 0.85, max(max(run.clear, run2.clear), run3.clear));
+      // many small, fewer large: four sizes, the large ones rarest; the
+      // harder it rains, the more often they land, the bigger ones with a
+      // splash (faded, not thinned, behind text: never cut in half)
+      float pace = 0.6 + 0.8 * uRain;
+      float spl = 0.3 + 0.6 * uRain;
+      b = beads(p, 0.009, 0.09 * pace, 0.35 + uRain * 0.6, 23.0, mist, 0.0);
+      b.w *= (1.0 - 0.4 * ui) * swept; keep(best, b);
+      b = beads(p, 0.018, 0.07 * pace, 0.2 + uRain * 0.7, 31.0, mist, 0.0);
+      b.w *= (1.0 - 0.6 * ui) * swept; keep(best, b);
+      b = beads(p, 0.034, 0.05 * pace, uRain * 0.7, 7.0, mist, spl * 0.6);
+      b.w *= (1.0 - 0.85 * ui) * swept; keep(best, b);
+      b = beads(p, 0.07, 0.03 * pace, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist, spl);
+      b.w *= (1.0 - 0.9 * ui) * swept; keep(best, b);
       keep(best, run);
       keep(best, run2);
+      keep(best, run3);
     }
 
     // ---- the drops: lenses onto the sharp world outside, lit from behind
     vec3 dropCol = vec3(0.0);
-    float a = best.cover;
+    // (its outline antialiased over about a pixel, softer through mist)
+    float pxA = 0.7 / REF_PX + best.soft;
+    float a = best.sd < 100.0 ? smoothstep(pxA, -pxA, best.sd) * best.w : 0.0;
+    float dropPx = best.r * REF_PX;
     if (a > 0.003) {
-      vec2 n = best.n;
+      // (where across the merged body: toward its edge as its outline
+      // nears, so a neck between two drops shades as an edge too)
+      vec2 n = normalize(best.n + 1e-5) * clamp(1.0 + best.sd / max(best.r, 1e-5), 0.0, 1.0);
       float r = min(length(n), 1.0);
       float z = sqrt(max(0.0, 1.0 - r * r));
       vec3 sky = texture2D(tSky, vec2(0.5, 0.95)).rgb;
@@ -629,7 +716,7 @@ const FRAGMENT = /* glsl */`
       // every drop that looks its way (the drop sees a wide view, so most
       // hold it somewhere, near their rim if not at their middle)
       if (uBolt > 0.5) seen += texture2D(tBolt, uv).rgb * 1.6;
-      if (best.px < 2.5) {
+      if (dropPx < 2.5) {
         // too small to see into: a faint lighter speck
         dropCol = mix(around, lit, 0.3) * 1.1 + 0.004 + 0.018 * uNight;
         a *= 0.55;
@@ -643,7 +730,7 @@ const FRAGMENT = /* glsl */`
         dropCol *= 1.0 - mix(0.5, 0.32, uNight) * edge * side;
         // the contact line: a hairline where the water wets the glass, all
         // round, that says it sits on the pane (about a pixel wide)
-        float px1 = 1.0 / max(best.px, 1.0);
+        float px1 = 1.0 / max(dropPx, 1.0);
         float contact = smoothstep(1.0 - 2.2 * px1, 1.0 - 0.6 * px1, r);
         dropCol *= 1.0 - 0.35 * contact * (1.0 - smoothstep(-0.5, -0.9, n.y));
         // the bright sky outside, focused through it: a lip along the

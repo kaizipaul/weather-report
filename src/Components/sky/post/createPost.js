@@ -1,6 +1,6 @@
 import {
   CustomBlending, HalfFloatType, LinearFilter, Mesh, NoBlending, OneFactor, OrthographicCamera,
-  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3,
+  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3,
   WebGLRenderTarget,
 } from 'three';
 import {
@@ -22,7 +22,7 @@ const target = (type) => new WebGLRenderTarget(1, 1, {
 
 /**
  * The HDR sky's post stack. `hdr` is the target the sky renders into;
- * compose() turns it into the 8-bit `display` target, present() draws that
+ * compose() turns it into the graded `display` target, present() draws that
  * on screen. Returns { hdr, display, uniforms, setSize, compose, present,
  * setGrade, dispose }.
  */
@@ -33,7 +33,10 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
   scene.add(quad);
 
   const hdr = target(HalfFloatType);
-  const display = target(UnsignedByteType);
+  // half float, not 8 bits: the last pass stretches it to the screen, and a
+  // slow gradient's 8-bit steps (an overcast) came out as rings; dithering
+  // them here put a coarse grain on the sky instead
+  const display = target(HalfFloatType);
   const mips = Array.from({ length: MIPS }, () => target(HalfFloatType));
 
   const material = (fragmentShader, uniforms, extra = {}) => new ShaderMaterial({

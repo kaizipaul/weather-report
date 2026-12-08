@@ -31,24 +31,26 @@
   align-items: baseline;
 }
 
-/* "Updated" folds away a few seconds after fresh readings land: its
-   column closes from its full width to nothing as it fades */
+/* "Updated" folds away a few seconds after fresh readings land: its box
+   closes from the word's measured width (refreshStatus.jsx) to nothing
+   as it fades */
 .refresh-word {
-  display: inline-grid;
-  grid-template-columns: 0fr;
+  display: inline-block;
+  overflow: hidden;
+  max-width: 0;
+  vertical-align: bottom;
   opacity: 0;
   transition:
-    grid-template-columns 0.5s var(--ease-out),
+    max-width 0.5s var(--ease-out),
     opacity 0.3s ease;
 }
 
 .refresh-word > span {
-  min-width: 0;
-  overflow: hidden;
+  display: inline-block;
 }
 
 .refresh-status[data-spelled] .refresh-word {
-  grid-template-columns: 1fr;
+  max-width: var(--refresh-word-width, 5em);
   opacity: 1;
 }
 

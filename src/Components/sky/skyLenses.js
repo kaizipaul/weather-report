@@ -1,5 +1,6 @@
 import {
-  FramebufferTexture, LinearFilter, Mesh, NoBlending, NormalBlending, OrthographicCamera,
+  FramebufferTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, NormalBlending,
+  OrthographicCamera,
   PlaneGeometry, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget,
 } from 'three';
 
@@ -46,6 +47,21 @@ const VERTEX = /* glsl */`
   }
 `;
 
+// ±1 step of 8-bit colour, triangular, from an integer hash, at the
+// screen's own pixels: the lens is drawn in 8 bits, and undithered the
+// steps of a slow gradient (an overcast) show as bands across the glass
+const DITHER_GLSL = /* glsl */`
+  float hash12(vec2 p, uint salt) {
+    uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u) + salt;
+    uint n = (q.x ^ q.y) * 1597334673u;
+    n ^= n >> 16u;
+    n *= 2246822519u;
+    n ^= n >> 13u;
+    return float(n) * (1.0 / 4294967295.0);
+  }
+  float dither8(vec2 p) { return (hash12(p, 7919u) - hash12(p, 104729u)) / 255.0; }
+`;
+
 const LENS_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tFrame, tSoft;
@@ -53,6 +69,7 @@ const LENS_FRAGMENT = /* glsl */`
   uniform vec2 uRes;
   uniform float uRadius, uBevel, uBend, uZoom, uDisp, uFrost, uDpr;
   uniform vec4 uTint;
+  ${DITHER_GLSL}
   uniform float uAlpha;
 
   vec3 look(vec2 px) {
@@ -113,7 +130,7 @@ const LENS_FRAGMENT = /* glsl */`
 
     // antialiased edge
     float cover = clamp(0.5 - sd, 0.0, 1.0);
-    gl_FragColor = vec4(col, cover * uAlpha);
+    gl_FragColor = vec4(col + dither8(gl_FragCoord.xy), cover * uAlpha);
   }
 `;
 
@@ -144,8 +161,15 @@ export default function createSkyLenses(renderer) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const size = new Vector2();
   let frame = null;
+  // half float where the GPU can draw it: an 8-bit copy this small,
+  // magnified, rings in an overcast
+  const ext = renderer.extensions;
   const soft = new WebGLRenderTarget(1, 1, {
-    minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
+    ...(ext.has('EXT_color_buffer_half_float') || ext.has('EXT_color_buffer_float')
+      ? { type: HalfFloatType } : {}),
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
   });
 
   const lens = new ShaderMaterial({

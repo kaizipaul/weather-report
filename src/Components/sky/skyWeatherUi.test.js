@@ -1,5 +1,5 @@
 import {
-  applyWeatherUi, clearWeatherUi, dewTile, weatherUiFor,
+  applyWeatherUi, clearWeatherUi, weatherUiFor,
 } from './skyWeatherUi';
 
 describe('weatherUiFor', () => {
@@ -17,7 +17,7 @@ describe('weatherUiFor', () => {
     expect(weatherUiFor({ windMean: 5, windSide: -1 }).dir).toBe('left');
   });
 
-  it('beads the cards only on a humid day', () => {
+  it('mists the cards only on a humid day', () => {
     expect(weatherUiFor({ fog: null }).dew).toBe(0);
     expect(weatherUiFor({ fog: 0.1 }).dew).toBe(0);
     expect(weatherUiFor({ fog: 0.95 }).dew).toBe(1);
@@ -38,13 +38,5 @@ describe('applyWeatherUi', () => {
     clearWeatherUi(root);
     expect(root.style.getPropertyValue('--sky-dew')).toBe('');
     expect(root.dataset.skyWind).toBeUndefined();
-  });
-});
-
-describe('dewTile', () => {
-  it('is nothing on a dry day and the same beads every time', () => {
-    expect(dewTile(0)).toBe('none');
-    expect(dewTile(0.3)).toBe(dewTile(0.3));
-    expect(dewTile(0.3)).toMatch(/^url\("data:image\/svg\+xml,/);
   });
 });

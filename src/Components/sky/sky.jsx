@@ -179,6 +179,17 @@ const aimRims = () => {
 // One animated three.js sky behind the whole app, showing the weather of
 // the city in view. three.js loads on its own after the page, and without
 // WebGL the plain page background stays.
+// The golden hour painted from the first paint (index.html) goes once the
+// sky has faded in over it (sky.css: 1.6 s), or at once if there is no sky.
+const endDawn = (after) => {
+  const dawn = document.getElementById('sky-dawn');
+  if (!dawn) return;
+  setTimeout(() => {
+    dawn.classList.add('is-gone');
+    setTimeout(() => dawn.remove(), 700);
+  }, after);
+};
+
 const Sky = () => {
   const canvasRef = useRef(null);
   // thunder after each flash, if chosen (read by the sky's callback)
@@ -233,13 +244,32 @@ const Sky = () => {
   // from a background tab) gets a fresh canvas and scene once it is back
   const [generation, setGeneration] = useState(0);
 
+  // what the scene shows: the sky alone (the default, while the land
+  // scenes are worked on), or the sky over the land and water (Sky lab)
+  const chosenScene = useSetting(settings.skyScene);
+  const scene = debug.scene ?? (debug.land ? 'land' : chosenScene);
+  // (read when the sky is built: it compiles the land's shading only
+  // for the land scene)
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || typeof window.WebGLRenderingContext === 'undefined') return undefined;
+    if (!canvas || typeof window.WebGLRenderingContext === 'undefined') {
+      endDawn(0);
+      return undefined;
+    }
     let alive = true;
     let stop = () => {};
 
-    import('./skyScene').then(({ default: createSky }) => {
+    // (the sky starts once the page has painted and the browser is idle:
+    // its first frame compiles every shader, which holds the page, and in
+    // Firefox that can't happen in the background; the cards and the
+    // weather come first, the sky fades in behind them)
+    const idle = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 1500 })
+      : (fn) => setTimeout(fn, 200);
+    const whenIdle = () => new Promise((r) => { requestAnimationFrame(() => idle(r)); });
+    Promise.all([import('./skyScene'), whenIdle()]).then(([{ default: createSky }]) => {
       if (!alive) return;
       const still = debug.freeze
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -249,6 +279,7 @@ const Sky = () => {
           still,
           seed: debug.freeze ? 42 : null,
           tier,
+          scene: sceneRef.current,
           gradeMode: debug.grade,
           flash: debug.flash,
           onTone: (lum, rgb, edges) => {
@@ -271,6 +302,7 @@ const Sky = () => {
           },
         });
       } catch {
+        endDawn(0);
         return; // no WebGL after all
       }
       skyRef.current = sky;
@@ -305,6 +337,7 @@ const Sky = () => {
       canvas.addEventListener('webglcontextlost', lost);
       canvas.addEventListener('webglcontextrestored', restored);
       setReady((n) => n + 1);
+      endDawn(1700);
 
       stop = () => {
         resize.disconnect();
@@ -323,7 +356,7 @@ const Sky = () => {
         sky.dispose();
         skyRef.current = null;
       };
-    }).catch(() => {});
+    }).catch(() => endDawn(0));
 
     return () => {
       alive = false;
@@ -448,10 +481,6 @@ const Sky = () => {
     skyRef.current?.setStyle(style);
   }, [ready, style]);
 
-  // what the scene shows: the sky alone (the default, while the land
-  // scenes are worked on), or the sky over the land and water (Sky lab)
-  const chosenScene = useSetting(settings.skyScene);
-  const scene = debug.scene ?? (debug.land ? 'land' : chosenScene);
   useEffect(() => {
     if (!ready) return;
     skyRef.current?.setScene(scene);

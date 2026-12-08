@@ -5,9 +5,10 @@
      the wind: more often and quicker the harder it blows (--sky-wind,
      --sky-wind-period), the way it blows (data-sky-wind), as bright as the
      light the glass catches (--sky-light, skyLight.js);
-   - condensation on a humid day (--sky-dew): fine beads, a little mist
-     gathered toward the bottom edge, as on a cold glass, kept faint over
-     the card's text.
+   - condensation on a humid day (--sky-dew): a little mist gathered
+     toward the bottom edge, as on a cold glass, kept faint over the
+     card's text. (The beads are the window's, drawn by the sky: a
+     repeating tile of them on the cards read as a glitch.)
    On low-power devices and with reduced motion the sheen stays still,
    resting off the glass. */
 .has-sky :is(.card, .city-panel)::before {
@@ -29,9 +30,7 @@
       transparent 58%
     )
     120% 0 / 320% 100% no-repeat,
-    /* condensation: beads scattered at random (skyWeatherUi.js) */
-    var(--sky-dew-beads, none) 0 0 / 140px 140px,
-    /* and the mist they sit in, thicker low down */
+    /* condensation: a mist, thicker low down */
     linear-gradient(
       to top,
       light-dark(
@@ -42,7 +41,7 @@
     );
   content: '';
 
-  /* (the beads thin out up the card, so text stays clear; the sheen is
+  /* (the mist thins out up the card, so text stays clear; the sheen is
      barely touched by this) */
   mask: linear-gradient(to top, #000, rgb(0 0 0 / calc(1 - var(--dew) * 0.55)) 75%);
   pointer-events: none;
@@ -51,10 +50,10 @@
 
 /* a gust passes, then the glass rests until the next one */
 @keyframes sky-sheen {
-  0% { background-position: 120% 0, 0 0, 0 0; }
+  0% { background-position: 120% 0, 0 0; }
 
   45%,
-  100% { background-position: -20% 0, 0 0, 0 0; }
+  100% { background-position: -20% 0, 0 0; }
 }
 
 /* low-power devices and reduced motion: no sweep, the sheen off the glass */

@@ -670,3 +670,9 @@ Audit (baseline renders of day and night rain, storms and drizzle): the day rain
 
 **Bolt shape**: the channel kept long flat or rising jogs (a cartoon zigzag). Now every step goes down (at least a third of a segment), with less sideways throw (main 0.13, branches 0.2 of their length).
 
+
+**Drops that merge, splash and run** (after the glass clip: the runners were hard to find, drops overlapped as two circles):
+- Every piece of water on the pane is a signed distance (reference units), combined with a smooth minimum (`keep()`, k = 0.45 × the smaller radius): touching beads flow into one body with a neck between them, a runner swallows the beads it meets, a splash's droplets are pulled back in. The lens is shaded from the merged outline (its normal's length from `1 + sd / r`), so a neck shades as an edge too.
+- Landing: the bigger beads hit flattened and wide and pull round within ~0.2 s, wobbling; they throw a crown of up to six droplets that sag and are drawn back in within ~0.4 s (more often the harder it rains). Heavier rain lands more often.
+- Runners: a third, finer set in heavy rain; faster with more water; each trailed by a faint wet sheen (a narrow lens, a third of a drop's strength, drying out before its cell ends); heads of many sizes; fainter over the header and the page's text, never gone (they were all but hidden there before).
+- Found: the drops' and tracks' "clear the mist" values were never used. Right as it is: the rain is on the outer face, the mist on the inner.

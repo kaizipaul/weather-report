@@ -47,6 +47,21 @@ const CLOUD_COMMON = /* glsl */`
   uniform vec3 uSunDir, uMoonDir;
   uniform float uSunLight, uMoonLight;
   uniform int uSteps;
+  // the inner loops' sizes, per tier (createClouds.js CLOUD_TIERS): the
+  // light march toward the sun at each step in cloud (its steps, the first
+  // one's length in km and how much each grows: the same ~4 km reach), the
+  // fine steps through a cloud's skin, and the fog's samples
+  #ifndef LIGHT_STEPS
+  #define LIGHT_STEPS 6
+  #define LIGHT_FIRST 0.08
+  #define LIGHT_GROW 1.9
+  #endif
+  #ifndef FINE_STEPS
+  #define FINE_STEPS 16
+  #endif
+  #ifndef FOG_STEPS
+  #define FOG_STEPS 16
+  #endif
   ${LAND_COMMON}
 
   const float BASE = 1.2;        // cloud base, km above the ground
@@ -195,13 +210,13 @@ const CLOUD_COMMON = /* glsl */`
   float lightDepth(vec3 pos, float h) {
     float od = 0.0;
     float t = 0.0;
-    float step = 0.08;
-    for (int i = 0; i < 6; i++) {
+    float step = LIGHT_FIRST;
+    for (int i = 0; i < LIGHT_STEPS; i++) {
       t += step;
       vec3 q = pos + uLightDir * (t - step * 0.5);
       float qh = h + uLightDir.y * (t - step * 0.5);
       od += density(q, qh, i > 1) * step;
-      step *= 1.9;
+      step *= LIGHT_GROW;
     }
     return od * SIGMA;
   }
@@ -319,7 +334,7 @@ const CLOUD_COMMON = /* glsl */`
     // the shafts' own glow: wider, so they fan out across the sky
     float phB = mix(hg(cosT, 0.3), hg(cosT, 0.8), 0.5);
     float airOd = 0.0, shadowOd = 0.0;
-    const int N = 16;
+    const int N = FOG_STEPS;
     for (int i = 0; i < N; i++) {
       // more samples near the eye, where the fog and the shafts change
       // fastest; squared spacing
@@ -637,7 +652,8 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // coarse steps through empty air; on first touching cloud, step back
     // and go through its skin in fine steps, where the light changes
     // fastest (a sunset lights only a thin layer under a storm's base)
-    float fineDt = dt * 0.25;
+    // (the fine steps cover the same four coarse ones, however many)
+    float fineDt = dt * 4.0 / float(FINE_STEPS);
     int fineLeft = -1;   // -1: not in cloud yet
     for (int i = 0; i < 200; i++) {
       if (!lowCloud || i >= uSteps + 24 || T < 0.003 || t > t1) break;
@@ -656,7 +672,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
       // light from the open horizon, and read darker
       float hang = mix(1.0, 1.45 - 0.9 * gLump, sat(max(uStorm, uDark * uFlat) * 0.8));
       if (dens > 0.001 && fineLeft < 0) {
-        fineLeft = 16;
+        fineLeft = FINE_STEPS;
         t = max(t0, t - dt * 0.9);
         continue;
       }

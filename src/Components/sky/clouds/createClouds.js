@@ -9,11 +9,27 @@ import {
 
 // how finely the clouds are marched, per quality tier (and the share of the
 // sky texture's resolution they render at)
+// (lite, also: the light march toward the sun in 5 longer steps, not 6,
+// over the same reach; 12 fine steps through a cloud's skin, not 16; the
+// fog and its shafts in 10 samples, not 16. Fewer than that showed: 8
+// fine steps hatched an overcast with fine diagonal lines, 4 light steps
+// hardened its contrast)
 export const CLOUD_TIERS = {
-  lite: { steps: 40, scale: 0.4, mask: 192 },
+  lite: {
+    steps: 40, scale: 0.4, mask: 192, light: [5, 0.08, 2.3], fine: 12, fog: 10,
+  },
   mid: { steps: 56, scale: 0.5, mask: 256 },
   high: { steps: 96, scale: 0.75, mask: 384 },
 };
+
+// the shader defines for a tier's inner loops (none: the shader's own)
+export const cloudDefines = ({ light, fine, fog } = {}) => ({
+  ...(light ? {
+    LIGHT_STEPS: light[0], LIGHT_FIRST: light[1].toFixed(3), LIGHT_GROW: light[2].toFixed(3),
+  } : {}),
+  ...(fine ? { FINE_STEPS: fine } : {}),
+  ...(fog ? { FOG_STEPS: fog } : {}),
+});
 
 // the sun close-up's half-width, in screen heights
 export const MASK_RADIUS = 0.22;
@@ -36,7 +52,9 @@ const target = () => new WebGLRenderTarget(1, 1, {
 export default function createClouds(renderer, {
   view, light, transmittance, sunDir, moonDir, tier = 'mid',
 }) {
-  const { steps, scale, mask: maskSize } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
+  const tierSet = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
+  const { steps, scale, mask: maskSize } = tierSet;
+  const defines = cloudDefines(tierSet);
   const noise = createCloudNoise(renderer);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new Mesh(new PlaneGeometry(2, 2));
@@ -50,6 +68,7 @@ export default function createClouds(renderer, {
   const march = new ShaderMaterial({
     vertexShader: CLOUD_VERTEX,
     fragmentShader: CLOUD_FRAGMENT,
+    defines,
     depthTest: false,
     depthWrite: false,
     blending: NoBlending,
@@ -109,6 +128,7 @@ export default function createClouds(renderer, {
   const sunMask = new ShaderMaterial({
     vertexShader: CLOUD_VERTEX,
     fragmentShader: SUNMASK_FRAGMENT,
+    defines,
     depthTest: false,
     depthWrite: false,
     blending: NoBlending,

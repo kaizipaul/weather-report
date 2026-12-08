@@ -530,7 +530,7 @@ const FRAGMENT = /* glsl */`
     float lean = clamp(uLean, -1.0, 1.0) * 0.17;
     float pathX = 0.5 + 0.12 * sin(f.y * 9.0 + r.y * 40.0) * (0.4 + r.z) - lean * (2.0 * f.y - 1.0);
     float x = 0.5 + 0.12 * sin(y * 9.0 + r.y * 40.0) * (0.4 + r.z) - lean * (2.0 * y - 1.0);
-    float rad = mix(0.2, 0.3, r.y);
+    float rad = mix(0.13, 0.3, r.y * r.y);
     vec2 d = vec2(f.x - x, (f.y - y) * aspect);
     // (a round head below; above, it draws out where it pulls free)
     d.y *= d.y > 0.0 ? 0.62 : 1.08;
@@ -552,13 +552,16 @@ const FRAGMENT = /* glsl */`
     // the wet streak it leaves: a thin film down its track, a long, narrow
     // lens (curved across, flat along), thinning and drying further back,
     // joined to the head (keep() merges them)
-    float filmW = rad * 0.32 * back * smoothstep(0.0, 0.04, above);
+    // (and drying out before its cell ends: never cut off)
+    float dry = smoothstep(0.0, 0.55, back);
+    float filmW = rad * 0.28 * dry * smoothstep(0.0, 0.04, above);
     if (above > 0.0 && filmW > 0.01) {
       Drop fm = NO_DROP;
       fm.sd = (off - filmW) * w;
       fm.r = filmW * w;
       fm.n = vec2((f.x - pathX) / filmW, 0.0);
-      fm.w = alive * 0.8;
+      // (a sheen, far fainter than a drop)
+      fm.w = alive * 0.32 * dry;
       fm.soft = o.soft;
       keep(o, fm);
     }
@@ -638,7 +641,7 @@ const FRAGMENT = /* glsl */`
       float heavy = smoothstep(0.5, 0.9, uRain);
       Drop run = runners(p, 0.06, 0.36, 3.0, mist, dens);
       Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist, dens);
-      Drop run3 = runners(p + vec2(0.017, 0.41), 0.045, 0.3, 19.0, mist, heavy * 0.8);
+      Drop run3 = runners(p + vec2(0.017, 0.41), 0.045, 0.3, 19.0, mist, heavy * 0.45);
       // (fainter over the header and the page's text, never gone)
       float keepRun = (1.0 - 0.6 * header) * (1.0 - 0.75 * ui);
       run.w *= keepRun;

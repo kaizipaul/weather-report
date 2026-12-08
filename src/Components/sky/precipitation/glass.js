@@ -526,7 +526,7 @@ const FRAGMENT = /* glsl */`
     float age = fract(cyc) / rate;
     if (age > 1.0) return o;
     vec2 c = (rc.yz - 0.5) * 0.3;
-    float rad0 = mix(0.14, 0.22, rc.z);
+    float rad0 = mix(0.1, 0.15, rc.z);
     // flat and wide as it hits, round by ~0.15 s (a wobble as it settles);
     // then it thins out into the film over the next half second
     float settle = smoothstep(0.0, 0.15, age);
@@ -540,17 +540,17 @@ const FRAGMENT = /* glsl */`
     o.n = d / rad;
     o.w = fade;
     o.soft = soft * rad * cell * 0.16;
-    // the crown: flung out in the first instants, drawn back by ~0.4 s;
+    // the crown: flung out in the first instants, left lying as beads;
     // sprayed downwind (the wind across the pane) and sagging as they go
     float out1 = smoothstep(0.0, 0.04, age);
     float pull = smoothstep(0.12, 0.6, age);
     // the instant of the hit: a thin, broken ring of water thrown out
     // round it (the crown's rim, seen flat on), spreading and gone in a
-    // seventh of a second, the droplets left where it broke up
-    if (age < 0.14) {
-      float k = age / 0.14;
-      float R = rad0 * mix(1.1, 2.4, sqrt(k));
-      float th = rad0 * 0.16 * (1.0 - k);
+    // fifth of a second, the droplets left where it broke up
+    if (age < 0.22) {
+      float k = age / 0.22;
+      float R = rad0 * mix(1.1, 3.0, sqrt(k));
+      float th = rad0 * 0.22 * (1.0 - k * 0.7);
       float ang = atan(d.y, d.x);
       float broken = sin(ang * 7.0 + r.x * 20.0) + 0.6 * sin(ang * 11.0 + r.y * 9.0);
       if (broken > -0.5) {
@@ -569,11 +569,12 @@ const FRAGMENT = /* glsl */`
       if (hs.z < 0.2) continue;
       float ang = (float(i) + hs.x * 0.7) * 0.8976;
       vec2 dir = normalize(vec2(cos(ang), sin(ang)) + wind + 1e-5);
-      float reach = rad0 * mix(1.9, 3.2, hs.y) * out1 * mix(1.0, 0.45, pull);
-      vec2 sc = c + dir * reach - vec2(0.0, 0.12 * pull * hs.y);
+      // (most stay where they land, as beads: only the nearest are drawn back)
+      float reach = rad0 * mix(2.2, 4.2, hs.y) * out1 * mix(1.0, 0.7, pull * (1.0 - hs.y));
+      vec2 sc = c + dir * reach - vec2(0.0, 0.05 * pull * hs.y);
       // (kept inside the cell)
       sc = clamp(sc, vec2(-0.45), vec2(0.45));
-      float sr = rad0 * mix(0.3, 0.5, hs.z) * (1.0 - 0.75 * pull);
+      float sr = rad0 * mix(0.28, 0.45, hs.z) * (1.0 - 0.3 * pull);
       vec2 ds = f - sc;
       Drop sp = NO_DROP;
       sp.sd = (length(ds) - sr) * cell;
@@ -743,7 +744,7 @@ const FRAGMENT = /* glsl */`
       b.w *= (1.0 - 0.9 * ui) * swept; keep(best, b);
       // and the rain hitting it: dozens of splashes a second in a
       // downpour, a few in a shower (fewer over the text)
-      b = impacts(p, 0.055, 0.55, smoothstep(0.1, 0.9, uRain) * 0.5, 53.0, mist);
+      b = impacts(p, 0.09, 0.8, smoothstep(0.1, 0.9, uRain) * 0.6, 53.0, mist);
       b.w *= (1.0 - 0.7 * ui) * (1.0 - 0.5 * header); keep(best, b);
       keep(best, run);
       keep(best, run2);

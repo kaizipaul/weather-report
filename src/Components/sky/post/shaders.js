@@ -100,6 +100,25 @@ const AGX = /* glsl */`
   }
 `;
 
+// a 2D integer hash of the pixel: white noise, no pattern between pixels
+// (the dither and the grain)
+const HASH_GLSL = /* glsl */`
+  // (a 2D integer hash: each pixel its own value, no pattern between them)
+  float hash12(vec2 p, uint salt) {
+    uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u) + salt;
+    uint n = (q.x ^ q.y) * 1597334673u;
+    n ^= n >> 16u;
+    n *= 2246822519u;
+    n ^= n >> 13u;
+    return float(n) * (1.0 / 4294967295.0);
+  }
+  // ±1 step of 8-bit colour, triangular (two values' difference): spread
+  // under a rounding to 8 bits, it hides the steps evenly
+  float dither8(vec2 p) {
+    return (hash12(p, 7919u) - hash12(p, 104729u)) / 255.0;
+  }
+`;
+
 // the grade as a function, kept to verify the baked LUTs against
 // (?grade=fn); same maths as scripts/sky/lutFormat.cjs baseGrade
 const GRADE_FN = /* glsl */`
@@ -125,6 +144,7 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
 
   // 32³ LUT with the half-texel correction, so 0 and 1 land on texel centres
   vec3 lut(sampler3D t, vec3 c) { return texture(t, c * (31.0 / 32.0) + 0.5 / 32.0).rgb; }
+  ${HASH_GLSL}
 
   void main() {
     // the bloom chain sums its five levels; divide back to unit energy
@@ -152,6 +172,11 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
     }
     float v = length((vUv - 0.5) * vec2(1.0, 1.25));
     c *= 1.0 - uVignette * smoothstep(0.35, 0.95, v);
+    // dithered as it is rounded to the 8-bit picture: the last pass
+    // stretches this to the screen, and the steps of a slow gradient
+    // (an overcast, a clear sky's blue), baked in here, came out as
+    // soft rings rippling across it, which its own dither can't undo
+    c += dither8(gl_FragCoord.xy);
     // (alpha: where the stars get through, for the last pass)
     gl_FragColor = vec4(c, texture2D(tHdr, vUv).a);
   }
@@ -238,15 +263,7 @@ export const FINAL_FRAGMENT = /* glsl */`
   varying vec2 vUv;
   ${FILM_GLSL}
 
-  // (a 2D integer hash: each pixel its own value, no pattern between them)
-  float hash12(vec2 p, uint salt) {
-    uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u) + salt;
-    uint n = (q.x ^ q.y) * 1597334673u;
-    n ^= n >> 16u;
-    n *= 2246822519u;
-    n ^= n >> 13u;
-    return float(n) * (1.0 / 4294967295.0);
-  }
+  ${HASH_GLSL}
 
   void main() {
     vec4 sky = texture2D(tSky, vUv);
@@ -276,8 +293,7 @@ export const FINAL_FRAGMENT = /* glsl */`
     float quiet = quietAt(vUv);
     c = film(halftone(c, gl_FragCoord.xy, quiet), gl_FragCoord.xy, quiet);
     // and a dither below one 8-bit step, which is what stops gradients banding
-    // (triangular: two values' difference, which hides the steps evenly)
-    c += (hash12(gl_FragCoord.xy, 7919u) - hash12(gl_FragCoord.xy, 104729u)) / 255.0;
+    c += dither8(gl_FragCoord.xy);
     gl_FragColor = vec4(c, 1.0);
   }
 `;

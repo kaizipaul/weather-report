@@ -295,10 +295,20 @@ export default function createLightning() {
     const segLen = a.distanceTo(b) / n;
     for (let i = 1; i < n; i += 1) {
       const s = spine[from + i];
-      s.p.x += (r() - 0.5) * segLen * 0.9;
-      s.p.z += (r() - 0.5) * segLen * 0.9;
-      s.p.y += (r() - 0.5) * segLen * 0.3;
+      s.p.x += (r() - 0.5) * segLen * 0.6;
+      s.p.z += (r() - 0.5) * segLen * 0.6;
     }
+    // and always downward: each step drops at least a third of a segment
+    // (no flat or rising runs: the leader works its way down the field,
+    // so the channel is never a cartoon zigzag)
+    const minDrop = ((a.y - b.y) / n) * 0.35;
+    for (let i = 1; i <= n; i += 1) {
+      const s = spine[from + i];
+      const up = spine[from + i - 1].p.y;
+      if (s.p.y > up - minDrop) s.p.y = up - minDrop;
+    }
+    // (the last point stays at its end: the ground, or the branch's tip)
+    spine[from + n].p.y = Math.min(spine[from + n].p.y, b.y);
   };
 
   // build the flash's channel: top in the cloud base above the place it
@@ -309,7 +319,7 @@ export default function createLightning() {
     const b = vb.set(at.x + (r() - 0.5) * 2.5, 0, at.z + (r() - 0.5) * 2.5);
     used = 0;
     strips.length = 0;
-    path(r, 0, SEG, a, b, 0.22, 0, 1);
+    path(r, 0, SEG, a, b, 0.13, 0, 1);
     strips.push({
       from: 0, count: SEG + 1, level: 0, width: 1,
     });
@@ -329,7 +339,7 @@ export default function createLightning() {
       );
       const downEnd = Math.min(1.2, s0.down + (s0.p.y - end.y) / a.y);
       const from = used;
-      path(r, from, BRANCH_SEG, s0.p, end, 0.3, s0.down, downEnd);
+      path(r, from, BRANCH_SEG, s0.p, end, 0.2, s0.down, downEnd);
       strips.push({
         from, count: BRANCH_SEG + 1, level: 1, width: 0.6,
       });
@@ -347,7 +357,7 @@ export default function createLightning() {
         );
         const from2 = used;
         const down2 = Math.min(1.2, sj.down + (sj.p.y - e2.y) / a.y);
-        path(r, from2, BRANCH_SEG, sj.p, e2, 0.3, sj.down, down2);
+        path(r, from2, BRANCH_SEG, sj.p, e2, 0.2, sj.down, down2);
         strips.push({
           from: from2, count: BRANCH_SEG + 1, level: 2, width: 0.4,
         });

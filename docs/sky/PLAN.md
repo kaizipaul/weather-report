@@ -654,5 +654,19 @@ Audit (baseline renders of day and night rain, storms and drizzle): the day rain
 - Every point of the channel kinked (no straight runs); branches follow the field down.
 - Bugs found on the way: the held flash's id clashed with "nothing built"; the ribbon needed `DoubleSide` (its winding flips with the channel's direction).
 
-**Next**: lightning glinting on the sea; the drops on the glass refracting the bolt itself (they only see the brighter sky); thunder (audio) timed to the distance.
+**Parked (another day): lightning on the sea.** A flash should glint across the water under a strike: the sea's surface mirroring the bolt and the lit cloud base, broken by the waves (`seaColor` in the sky shader).
+
+## 32. The glass with the storm: the bolt in the drops, thunder
+
+**The bolt in the drops.** `lightning.js` draws the bolt a second time into a half-resolution texture (`glowTexture`, only while there is one); the glass samples it: every drop, a tiny fisheye lens, holds a sharp flipped copy wherever its view reaches the bolt; the mist on the inner face scatters it into a soft band along it (a few wide taps). The bolt itself is drawn over the glass.
+
+**Glass audit and fixes**:
+- The finest beads were an even polka-dot grid, all one size. Now in patches (where the spray landed, wetter; between, drier glass) and with sizes spread wide.
+- A runner gathers up the beads in its way: its track is swept clean but for the droplets it leaves itself (computed first; the beads fade where its track is).
+- Runners lean with the wind across the pane (`uLean`, the rain's wind across the screen / 15 m/s), further the further they have come down.
+- (earlier this pass: at night the room's lamp catches each drop's near face, a thin warm rim and a glint; a flash lights every lens and the mist.)
+
+**Thunder** (`sound/thunder.js`, new): made on the device with Web Audio, no sound files, nothing fetched. Heard ~3 s per km after its flash (`km / 0.343`); close by (under ~2.5 km) a bright crack first; then a rumble of 5-9 noise swells arriving one after another (the channel's stretches at their different distances), each lower and softer; the air takes the high notes with distance (low-pass from ~4 kHz close to ~150 Hz far), and past ~22 km nothing. A flash in the cloud: later and softer. Seeded by the flash, so the same flash sounds the same. The sky calls `onStrike({ km, seed, inCloud })` as each flash strikes (live skies only). Off unless chosen: settings `skySound`, the sky lab's Sound section (on/off only); started from that click, as browsers require. Not heard with reduced motion (the sky is still: no lightning).
+
+**Bolt shape**: the channel kept long flat or rising jogs (a cartoon zigzag). Now every step goes down (at least a third of a segment), with less sideways throw (main 0.13, branches 0.2 of their length).
 

@@ -374,10 +374,10 @@ const SKY_FRAGMENT = /* glsl */`
         if (uFlash > 0.001) {
           vec3 P = dir * lh.y;
           float d = length(P.xz - uFlashAt.xz);
-          float near = 1.0 / (1.0 + d * d * 0.25);
+          float near = 1.0 / (1.0 + d * d * 0.1);
           vec3 albedo = vec3(0.075, 0.085, 0.07);
-          float through = exp(-lh.y * (0.05 + 0.25 * uRain));
-          gLandCol += vec3(0.8, 0.85, 1.0) * albedo * uFlash * (0.5 + 4.0 * near) * through * toHdr;
+          float through = exp(-lh.y * (0.03 + 0.12 * uRain));
+          gLandCol += vec3(0.8, 0.85, 1.0) * albedo * uFlash * (3.0 + 14.0 * near) * through * toHdr;
         }
         // (the sky seen under a parasol tree's crown: as the skyline's
         // antialiased edge is, the sky's share of the pixel, with the
@@ -1455,7 +1455,7 @@ export default function createSky(canvas, {
     glass.uniforms.uTime.value = clock;
     glass.uniforms.uRain.value = now.rain;
     glass.uniforms.uNight.value = 1 - now.day;
-    glass.uniforms.uFlash.value = sky.uniforms.uFlash.value / 0.55;
+    glass.uniforms.uFlash.value = sky.uniforms.uFlash.value / 0.3;
     // the window mists over in wet weather (rain, mist, fog), as heavily as
     // the air's humidity and temperature say (a guess without them)
     {
@@ -1615,9 +1615,11 @@ export default function createSky(canvas, {
     // (a close strike lights everything; a distant one only flickers on
     // the horizon)
     const strength = f ? Math.min(1, 0.2 + 2.5 / flashDist) * Math.min(1, storm * 4) : 0;
-    sky.uniforms.uFlash.value = Math.min(1, st.sky) * (themeDark ? 0.55 : 0.35) * strength;
-    tellFlash(st.sky > 0.02 ? Math.min(1, st.sky) * strength : 0);
-    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, st.cloud) * strength;
+    // (the channel is far brighter than anything it lights: the clouds
+    // and the sky lit, never washed white, so the bolt stands out)
+    sky.uniforms.uFlash.value = Math.min(1, st.sky) * (themeDark ? 0.3 : 0.2) * strength;
+    tellFlash(st.sky > 0.02 ? Math.min(1, st.sky) * strength * 0.7 : 0);
+    if (clouds) clouds.uniforms.uFlash.value = Math.min(1, st.cloud) * strength * 0.35;
     const pr = renderer.getPixelRatio();
     boltShown = lightning.update(f, st, flashPos, view, Math.min(1, now.rain), pr, flashDist);
   };

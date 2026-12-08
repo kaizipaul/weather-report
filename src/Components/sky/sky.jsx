@@ -179,6 +179,17 @@ const aimRims = () => {
 // One animated three.js sky behind the whole app, showing the weather of
 // the city in view. three.js loads on its own after the page, and without
 // WebGL the plain page background stays.
+// The golden hour painted from the first paint (index.html) goes once the
+// sky has faded in over it (sky.css: 1.6 s), or at once if there is no sky.
+const endDawn = (after) => {
+  const dawn = document.getElementById('sky-dawn');
+  if (!dawn) return;
+  setTimeout(() => {
+    dawn.classList.add('is-gone');
+    setTimeout(() => dawn.remove(), 700);
+  }, after);
+};
+
 const Sky = () => {
   const canvasRef = useRef(null);
   // thunder after each flash, if chosen (read by the sky's callback)
@@ -243,7 +254,10 @@ const Sky = () => {
   sceneRef.current = scene;
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || typeof window.WebGLRenderingContext === 'undefined') return undefined;
+    if (!canvas || typeof window.WebGLRenderingContext === 'undefined') {
+      endDawn(0);
+      return undefined;
+    }
     let alive = true;
     let stop = () => {};
 
@@ -288,6 +302,7 @@ const Sky = () => {
           },
         });
       } catch {
+        endDawn(0);
         return; // no WebGL after all
       }
       skyRef.current = sky;
@@ -322,6 +337,7 @@ const Sky = () => {
       canvas.addEventListener('webglcontextlost', lost);
       canvas.addEventListener('webglcontextrestored', restored);
       setReady((n) => n + 1);
+      endDawn(1700);
 
       stop = () => {
         resize.disconnect();
@@ -340,7 +356,7 @@ const Sky = () => {
         sky.dispose();
         skyRef.current = null;
       };
-    }).catch(() => {});
+    }).catch(() => endDawn(0));
 
     return () => {
       alive = false;

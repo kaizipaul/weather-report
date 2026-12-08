@@ -16,9 +16,85 @@
     -->
     <link rel="manifest" href="/manifest.json" />
     <title>Weather Report</title>
+    <style>
+      /* Golden hour, from the first paint until the sky is drawn: here, not
+         in the app's CSS, so it shows before any script or stylesheet has
+         loaded. The sky's canvas fades in over it (sky.css), then sky.jsx
+         takes it away. */
+      html:not([data-color-scheme]) {
+        color-scheme: light dark;
+      }
+
+      /* the page's own background would cover it; what shows past the
+         page's ends (a phone's bars, a bounce) takes its top colour */
+      html:has(#sky-dawn):not(.has-sky) {
+        background-color: light-dark(#5f7bb2, #1d2950);
+      }
+
+      html:has(#sky-dawn) body,
+      html:has(#sky-dawn) .navigation:not([data-scrolled]) {
+        background: transparent;
+      }
+
+      #sky-dawn {
+        position: fixed;
+        top: 0;
+        left: 0;
+        z-index: -1;
+        width: 100%;
+        height: 100vh;
+        height: 100lvh;
+        overflow: hidden;
+        pointer-events: none;
+        background:
+          radial-gradient(130% 55% at 50% 104%,
+            light-dark(rgb(255 218 160 / 95%), rgb(246 178 110 / 85%)) 0%,
+            light-dark(rgb(255 176 120 / 55%), rgb(214 120 90 / 45%)) 38%,
+            transparent 72%),
+          linear-gradient(180deg,
+            light-dark(#5f7bb2, #1d2950) 0%,
+            light-dark(#9290c0, #463c72) 30%,
+            light-dark(#d69ba6, #93566f) 58%,
+            light-dark(#f3ae86, #d6875d) 80%,
+            light-dark(#ffd196, #f2b673) 100%);
+        transition: opacity 0.6s ease;
+      }
+
+      /* soft light drifting through it, as a low sun through haze */
+      #sky-dawn::before {
+        content: '';
+        position: absolute;
+        inset: -25%;
+        background:
+          radial-gradient(38% 30% at 30% 62%,
+            light-dark(rgb(255 196 150 / 55%), rgb(230 140 100 / 40%)), transparent 70%),
+          radial-gradient(34% 26% at 72% 48%,
+            light-dark(rgb(236 160 180 / 45%), rgb(160 90 130 / 40%)), transparent 70%),
+          radial-gradient(45% 22% at 55% 82%,
+            light-dark(rgb(255 226 170 / 60%), rgb(250 190 120 / 45%)), transparent 70%);
+        animation: sky-dawn-drift 16s ease-in-out infinite alternate;
+        will-change: transform;
+      }
+
+      #sky-dawn.is-gone {
+        opacity: 0;
+      }
+
+      @keyframes sky-dawn-drift {
+        from { transform: translate3d(-4%, 2%, 0) scale(1); }
+        to { transform: translate3d(4%, -3%, 0) scale(1.08); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #sky-dawn::before {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="sky-dawn" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/index.jsx"></script>
   </body>

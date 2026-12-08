@@ -14,7 +14,9 @@
   height: 100lvh;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.8s ease;
+
+  /* over the golden hour painted while it loaded (index.html) */
+  transition: opacity 1.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .sky.is-ready {

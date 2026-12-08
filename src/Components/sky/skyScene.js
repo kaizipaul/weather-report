@@ -377,7 +377,7 @@ const SKY_FRAGMENT = /* glsl */`
           float near = 1.0 / (1.0 + d * d * 0.1);
           vec3 albedo = vec3(0.075, 0.085, 0.07);
           float through = exp(-lh.y * (0.03 + 0.12 * uRain));
-          gLandCol += vec3(0.8, 0.85, 1.0) * albedo * uFlash * (3.0 + 14.0 * near) * through * toHdr;
+          gLandCol += vec3(0.8, 0.85, 1.0) * albedo * uFlash * (5.0 + 30.0 * near) * through * toHdr;
         }
         // (the sky seen under a parasol tree's crown: as the skyline's
         // antialiased edge is, the sky's share of the pixel, with the
@@ -1741,10 +1741,11 @@ export default function createSky(canvas, {
   // rain, snow and the drops on the glass
   const drawWeather = (falling) => {
     mark('weather');
-    // (the bolt behind the rain)
-    lightning.render(renderer);
     if (falling) renderer.render(front, camera);
     glass.render(renderer);
+    // the bolt, so bright it shows through the rain and a fogged pane
+    // alike (the mist's own glow is the glass's)
+    lightning.render(renderer);
     unmark();
   };
 
@@ -1852,9 +1853,9 @@ export default function createSky(canvas, {
   const repaint = () => {
     if (frame || skyAge === Infinity) return;
     present();
-    lightning.render(renderer);
     renderer.render(front, camera);
     glass.render(renderer);
+    lightning.render(renderer);
     readLensState();
     drawLenses();
   };

@@ -417,7 +417,7 @@ export default function createLightning() {
       // a close strike: a thicker, blinding core and a wide glow; a far one
       // a thread (1 at 3 km)
       const close = Math.min(2, Math.max(0.3, 3 / dist));
-      const half = (10 + 10 * haze) * (0.6 + 0.4 * close) * pixelRatio;
+      const half = (10 + 10 * haze) * (0.5 + 0.6 * close) * pixelRatio;
       const key = `${f.k}|${w}|${h}|${view.fwd.x.toFixed(4)}|${view.fwd.y.toFixed(4)}`;
       if (laidOut !== key) {
         layout(view, half);
@@ -425,7 +425,7 @@ export default function createLightning() {
       }
       mesh.visible = true;
       u.uHalf.value = half;
-      u.uCore.value = 1.4 * (0.6 + 0.4 * close) * pixelRatio;
+      u.uCore.value = 1.2 * (0.5 + 0.8 * close) * pixelRatio;
       u.uHaze.value = haze;
       // the further off, the fainter (4-14 km, through the rain)
       // (through the rain: ~a third left at 8 km in a downpour)

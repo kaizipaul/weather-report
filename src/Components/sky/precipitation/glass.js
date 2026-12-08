@@ -529,6 +529,8 @@ const FRAGMENT = /* glsl */`
     if (uNight > 0.01 && mist > 0.02) {
       fogCol += cityLights(vUv, 1.0) * uNight * mix(0.4, 0.22, f);
     }
+    // a flash outside lights the mist from behind: it glows, cool white
+    fogCol += vec3(0.8, 0.85, 1.0) * uFlash * 0.35 * (0.4 + 0.6 * f);
     float fogA = mist * 0.95;
 
     // ---- the rain on the outer face, behind the mist

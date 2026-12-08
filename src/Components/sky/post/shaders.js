@@ -226,9 +226,11 @@ export const FILM_GLSL = /* glsl */`
   }
 `;
 
-// Interleaved gradient noise (Jimenez 2014): a cheap, well-spread pattern,
-// close to blue noise, with no texture. Fixed to the screen (not animated),
-// so it can't crawl.
+// The grain and the dither: white noise from an integer hash of the pixel,
+// fixed to the screen (not animated), so it can't crawl. (Interleaved
+// gradient noise was here: made to be averaged over frames, held still its
+// lattice shows, fine slanted lines ~15 px apart rippling across a smooth
+// sky, plain on a phone's screen)
 export const FINAL_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tSky, tStars, tPoints;
@@ -236,7 +238,15 @@ export const FINAL_FRAGMENT = /* glsl */`
   varying vec2 vUv;
   ${FILM_GLSL}
 
-  float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  // (a 2D integer hash: each pixel its own value, no pattern between them)
+  float hash12(vec2 p, uint salt) {
+    uvec2 q = uvec2(ivec2(floor(p))) * uvec2(1597334673u, 3812015801u) + salt;
+    uint n = (q.x ^ q.y) * 1597334673u;
+    n ^= n >> 16u;
+    n *= 2246822519u;
+    n ^= n >> 13u;
+    return float(n) * (1.0 / 4294967295.0);
+  }
 
   void main() {
     vec4 sky = texture2D(tSky, vUv);
@@ -259,14 +269,15 @@ export const FINAL_FRAGMENT = /* glsl */`
       // stars' values are linear)
       c = pow(pow(max(c, 0.0), vec3(2.2)) + st * sky.a, vec3(1.0 / 2.2));
     }
-    float n = ign(gl_FragCoord.xy);
+    float n = hash12(gl_FragCoord.xy, 0u);
     // a fine film grain, strongest in the mid-tones, as on film
     float mid = 1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0);
     c += (n - 0.5) * uGrain * mid;
     float quiet = quietAt(vUv);
     c = film(halftone(c, gl_FragCoord.xy, quiet), gl_FragCoord.xy, quiet);
     // and a dither below one 8-bit step, which is what stops gradients banding
-    c += (ign(gl_FragCoord.yx + 17.0) - 0.5) / 255.0;
+    // (triangular: two values' difference, which hides the steps evenly)
+    c += (hash12(gl_FragCoord.xy, 7919u) - hash12(gl_FragCoord.xy, 104729u)) / 255.0;
     gl_FragColor = vec4(c, 1.0);
   }
 `;

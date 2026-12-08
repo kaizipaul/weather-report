@@ -39,6 +39,16 @@
   outline: none;
 }
 
+.lab-grip {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 5px;
+  margin: 0.6rem auto 0;
+  border-radius: 999px;
+  background: var(--glyph);
+  opacity: 0.5;
+}
+
 .lab-header {
   display: flex;
   align-items: flex-start;
@@ -196,13 +206,14 @@
 .lab-value {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text);
 }
 
 .lab-field[data-overridden] .lab-value {
-  color: var(--text-strong);
+  color: var(--accent);
 }
 
 .lab-undo {

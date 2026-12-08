@@ -182,7 +182,10 @@ const SkyLab = () => {
 
   // a side panel on a wide screen, a bottom sheet on a phone
   const [side, setSide] = React.useState('right');
-  React.useEffect(() => { if (lab.open) setSide(matchesSheet() ? 'bottom' : 'right'); }, [lab.open]);
+  // (a narrow window too, touch or not: a side panel there hides the sky)
+  React.useEffect(() => {
+    if (lab.open) setSide(matchesSheet() || window.innerWidth < 640 ? 'bottom' : 'right');
+  }, [lab.open]);
 
   // what each slider shows: the override, or the city's own value now
   const { set } = lab;
@@ -214,8 +217,8 @@ const SkyLab = () => {
       modal={false}
       snapPoints={side === 'bottom' ? [0.5, 0.92] : undefined}
     >
-      <DrawerContent className="lab-sheet" data-side={side}>
-        {side === 'bottom' && <div className="sheet-grip" aria-hidden="true" />}
+      <DrawerContent className="lab-sheet" data-side={side} initialFocus="content">
+        {side === 'bottom' && <div className="lab-grip" aria-hidden="true" />}
         <header className="lab-header">
           <div>
             <DrawerTitle className="lab-title">Sky lab</DrawerTitle>

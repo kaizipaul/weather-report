@@ -813,7 +813,7 @@ const FRAGMENT = /* glsl */`
         // too small to see into: a faint lighter speck
         dropCol = mix(around, lit, 0.3) * 1.1 + 0.004 + 0.018 * uNight;
         // (a droplet still flying off a splash: a speck that flashes)
-        dropCol += lit * 0.9 * best.fresh;
+        dropCol += (texture2D(tBlur, vec2(vUv.x, 0.88)).rgb + flashL) * 0.9 * best.fresh;
         a *= mix(0.55, 0.9, best.fresh);
       } else {
         dropCol = mix(seen, around * 1.15, 0.12 + 0.2 * uNight) * 1.06;
@@ -859,7 +859,12 @@ const FRAGMENT = /* glsl */`
           float spec = pow(max(dot(N, L), 0.0), 48.0);
           // (Fresnel: off its steep sides it mirrors more)
           float fres = 0.04 + 0.96 * pow(1.0 - z, 5.0);
-          vec3 skyL = lit + flashL;
+          // (the light it mirrors is the sky that facet faces: the patch
+          // above and to its side, so it takes that sky's colour, the
+          // blue overhead, a sunset's orange low down, a storm's grey)
+          vec2 skyUv = vec2(clamp(vUv.x + N.x * 0.35, 0.02, 0.98),
+                            mix(0.62, 0.97, smoothstep(-0.3, 0.9, N.y)));
+          vec3 skyL = texture2D(tBlur, skyUv).rgb + flashL;
           dropCol += skyL * best.fresh * (spec * 2.2 + fres * 0.5 * smoothstep(-0.2, 0.6, n.y));
         }
       }

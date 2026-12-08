@@ -506,6 +506,67 @@ const FRAGMENT = /* glsl */`
     return o;
   }
 
+  // Impacts: raindrops hitting the pane, many a second in a downpour.
+  // Each hit spreads flat and wide for an instant and throws a crown of
+  // droplets out round it (sprayed downwind), then within half a second
+  // pulls itself round and draws them back in (keep() merges them), and the
+  // new bead fades into the film of beads already there. Cells "cell"
+  // reference units across, each hit "rate" times a second at most;
+  // density: the share of hits that land.
+  Drop impacts(vec2 p, float cell, float rate, float density, float seed, float soft) {
+    Drop o = NO_DROP;
+    vec2 g = p / cell;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    vec3 r = hash32(id + seed);
+    float cyc = uTime * rate + r.z * 7.0;
+    vec3 rc = hash32(id + seed + floor(cyc) * 5.31);
+    if (rc.x > density) return o;
+    // seconds since this one hit
+    float age = fract(cyc) / rate;
+    if (age > 0.75) return o;
+    vec2 c = (rc.yz - 0.5) * 0.3;
+    float rad0 = mix(0.14, 0.22, rc.z);
+    // flat and wide as it hits, round by ~0.15 s (a wobble as it settles);
+    // then it thins out into the film over the next half second
+    float settle = smoothstep(0.0, 0.15, age);
+    float rad = rad0 * (1.0 + (0.45 + 0.1 * sin(age * 60.0)) * (1.0 - settle));
+    float fade = 1.0 - smoothstep(0.35, 0.75, age);
+    vec2 d = f - c;
+    d.y *= mix(1.25, 1.0, settle) * (d.y > 0.0 ? 1.1 : 0.95);
+    float dist = length(d);
+    o.sd = (dist - rad) * cell;
+    o.r = rad * cell;
+    o.n = d / rad;
+    o.w = fade;
+    o.soft = soft * rad * cell * 0.16;
+    // the crown: flung out in the first instants, drawn back by ~0.4 s;
+    // sprayed downwind (the wind across the pane) and sagging as they go
+    float out1 = smoothstep(0.0, 0.03, age);
+    float pull = smoothstep(0.05, 0.4, age);
+    vec2 wind = vec2(clamp(uLean, -1.0, 1.0) * 0.35, 0.0);
+    for (int i = 0; i < 7; i++) {
+      vec3 hs = hash32(id + seed + float(i) * 3.71 + floor(cyc) * 2.3);
+      if (hs.z < 0.2) continue;
+      float ang = (float(i) + hs.x * 0.7) * 0.8976;
+      vec2 dir = normalize(vec2(cos(ang), sin(ang)) + wind + 1e-5);
+      float reach = rad0 * mix(1.7, 2.9, hs.y) * out1 * mix(1.0, 0.45, pull);
+      vec2 sc = c + dir * reach - vec2(0.0, 0.12 * pull * hs.y);
+      // (kept inside the cell)
+      sc = clamp(sc, vec2(-0.45), vec2(0.45));
+      float sr = rad0 * mix(0.3, 0.5, hs.z) * (1.0 - 0.75 * pull);
+      vec2 ds = f - sc;
+      Drop sp = NO_DROP;
+      sp.sd = (length(ds) - sr) * cell;
+      sp.r = sr * cell;
+      sp.n = ds / max(sr, 1e-4);
+      sp.w = fade;
+      sp.soft = o.soft;
+      keep(o, sp);
+    }
+    return o;
+  }
+
   // drops running down columns w wide and hgt tall (reference units): in
   // some, a drop that slides down its cell in jerks, a thin wet streak
   // behind it and a trail of droplets left in it. density: how many
@@ -661,6 +722,10 @@ const FRAGMENT = /* glsl */`
       b.w *= (1.0 - 0.85 * ui) * swept; keep(best, b);
       b = beads(p, 0.07, 0.03 * pace, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist, spl);
       b.w *= (1.0 - 0.9 * ui) * swept; keep(best, b);
+      // and the rain hitting it: dozens of splashes a second in a
+      // downpour, a few in a shower (fewer over the text)
+      b = impacts(p, 0.055, 0.4, smoothstep(0.1, 0.9, uRain) * 0.4, 53.0, mist);
+      b.w *= (1.0 - 0.7 * ui) * (1.0 - 0.5 * header); keep(best, b);
       keep(best, run);
       keep(best, run2);
       keep(best, run3);

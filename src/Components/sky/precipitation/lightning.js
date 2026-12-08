@@ -36,7 +36,7 @@ import {
 export const SLOT = 1.5;
 const SEG = 48; // the main channel's segments
 const MAX_BRANCH = 7;
-const BRANCH_SEG = 14;
+const BRANCH_SEG = 16;
 // each spine point makes two vertices; a branch keeps its own strip
 const MAX_POINTS = (SEG + 1) + MAX_BRANCH * (BRANCH_SEG + 1) * 2;
 const MAX_STRIPS = 1 + MAX_BRANCH * 2;
@@ -279,10 +279,14 @@ export default function createLightning() {
         s.p.y += (r() - 0.5) * amp * 0.35;
       }
     }
-    // smooth the in-between points so the coarse zigzag carries the fine
+    // and a fine kink at every point (a channel is jagged at every
+    // scale: no straight runs)
+    const segLen = a.distanceTo(b) / n;
     for (let i = 1; i < n; i += 1) {
       const s = spine[from + i];
-      if (i % 2) s.p.lerp(spine[from + i - 1].p, 0.25);
+      s.p.x += (r() - 0.5) * segLen * 0.9;
+      s.p.z += (r() - 0.5) * segLen * 0.9;
+      s.p.y += (r() - 0.5) * segLen * 0.3;
     }
   };
 
@@ -306,10 +310,11 @@ export default function createLightning() {
       const s0 = spine[at0];
       const len = (0.15 + r() * 0.35) * a.distanceTo(b);
       const ang = r() * Math.PI * 2;
+      // (mostly down, leaning out: a branch follows the field down)
       const end = ve.set(
-        s0.p.x + Math.cos(ang) * len * 0.7,
-        Math.max(0.05, s0.p.y - len * (0.45 + r() * 0.4)),
-        s0.p.z + Math.sin(ang) * len * 0.7,
+        s0.p.x + Math.cos(ang) * len * 0.45,
+        Math.max(0.05, s0.p.y - len * (0.65 + r() * 0.35)),
+        s0.p.z + Math.sin(ang) * len * 0.45,
       );
       const downEnd = Math.min(1.2, s0.down + (s0.p.y - end.y) / a.y);
       const from = used;

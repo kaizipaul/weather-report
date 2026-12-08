@@ -1365,8 +1365,11 @@ export default function createSky(canvas, {
     u.uRising.value = now.rising;
     u.uThemeDark.value = themeDark;
     u.uTime.value = clock;
-    u.uLand.value = land.land;
-    u.uHills.value = land.hills;
+    // (in the sky alone the land is under the screen's edge: none of its
+    // tests run, per pixel and per cloud step, for hills nobody sees)
+    const landShown = 'LAND' in sky.defines ? 1 : 0;
+    u.uLand.value = land.land * landShown;
+    u.uHills.value = land.hills * landShown;
     // ice in front of the moon (a halo) or water droplets (a corona)
     // (a halo needs a veil: a cirrostratus sheet, not a few wisps of cirrus)
     u.uMoonIce.value = Math.min(1, now.cs + now.cc * 0.2);
@@ -1414,8 +1417,8 @@ export default function createSky(canvas, {
       c.uFog.value = now.fog;
       c.uRain.value = now.rain;
       c.uSnow.value = now.snow;
-      c.uLand.value = land.land;
-      c.uHills.value = land.hills;
+      c.uLand.value = u.uLand.value;
+      c.uHills.value = u.uHills.value;
       c.uLandSeed.value = u.uLandSeed.value;
       // (the trees on the skyline the clouds stop at are the flora's)
       c.uConifer.value = u.uConifer.value;
@@ -2041,6 +2044,7 @@ export default function createSky(canvas, {
       }
       clouds?.reset();
       resize();
+      apply();
       if (frame) render();
     },
     setLand({ kind, seed = 0 }, instant = false) {

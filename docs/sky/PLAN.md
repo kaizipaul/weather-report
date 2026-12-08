@@ -645,3 +645,14 @@ Audit (baseline renders of day and night rain, storms and drizzle): the day rain
 **Glass**: at night each drop catches the room's lamp behind the viewer (a thin warm rim, a glint), so rain on a dark window still reads; a lightning flash lights every drop's lens at once (`uFlash`).
 
 **Rain**: drop sizes follow the rain rate (Marshall-Palmer: drizzle a few tenths of a mm, a downpour up to ~4.5 mm), each falling at its terminal speed (Atlas et al. 1973, `v = 9.65 - 10.3 exp(-0.6 D)`): drizzle drifts down slow and fine. Heavy rain comes in sheets: denser curtains in the middle and far layers, carried along with the air.
+
+**Tuning after renders and a slow-motion clip** (`mv.js` with `skyStep`, 0.01 s a frame):
+- How close: a thunderstorm's strikes land 1.5-10 km off (most within 5); heavy rain (storm 0.12 now) has a distant storm's rare flashes, 10-22 km off, mostly in the cloud. Closer: a thicker, white-hot core with a tight bloom, a wider glow, and more light on everything.
+- Balance: the channel is far brighter than what it lights. The clouds' and sky's flash were cut to about a third (at full they washed the night sky white and buried the bolt).
+- The bolt is drawn over the glass: the storm presets fog the pane, and the mist hid it. The mist glows with each flash instead.
+- The land is lit by the flash, most near the strike; in a downpour the low rain between us and it is lit (a wall of lit rain).
+- Every point of the channel kinked (no straight runs); branches follow the field down.
+- Bugs found on the way: the held flash's id clashed with "nothing built"; the ribbon needed `DoubleSide` (its winding flips with the channel's direction).
+
+**Next**: lightning glinting on the sea; the drops on the glass refracting the bolt itself (they only see the brighter sky); thunder (audio) timed to the distance.
+

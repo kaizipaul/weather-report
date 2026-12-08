@@ -14,12 +14,13 @@ import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
   Aperture, Cloud, CloudRain, Clock, Gauge, Lightbulb, Mountain, RotateCcw, Sparkles, Timer,
-  Wind, X,
+  Volume2, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
 } from '../weatherState';
 import settings, { useSetting } from '../../../lib/settings';
+import { sharedThunder } from '../sound/thunder';
 import { skyStyle, useSkyStyle } from '../skyStyle';
 import { skyFor } from '../skyParams';
 import { GENERA } from '../clouds/genus';
@@ -160,6 +161,7 @@ const SkyLab = () => {
   const city = useSkyWeather();
   const scene = useSetting(settings.skyScene);
   const glow = useSetting(settings.skyGlow);
+  const sound = useSetting(settings.skySound);
   const lamps = useSetting(settings.skyLamps);
   const style = useSkyStyle();
 
@@ -344,6 +346,25 @@ const SkyLab = () => {
               faint stars and the Milky Way: from a dark site the sky is full of them, from a city
               only the brightest show. Sodium lamps glow amber, LEDs a cool white. Kept on this
               device.
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Sound">
+            <GroupTitle icon={Volume2} title="Sound" />
+            <Choice
+              label="Thunder"
+              value={sound}
+              options={[['off', 'Off'], ['on', 'On']]}
+              onChange={(next) => {
+                // (started from this click: the browser's rule for sound)
+                if (next === 'on') sharedThunder().start();
+                settings.skySound.set(next);
+              }}
+            />
+            <p className="lab-note">
+              Thunder after each lightning flash, made on this device. It comes about three
+              seconds per kilometre after the flash: a crack and a long rumble when the storm is
+              close, a low growl from far off. Off unless you turn it on. Kept on this device.
             </p>
           </section>
 

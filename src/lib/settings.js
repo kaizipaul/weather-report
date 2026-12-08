@@ -25,6 +25,9 @@ const settings = {
   // (Components/sky/celestial/skyGlow.js)
   skyGlow: pref('sky-glow', ['dark', 'rural', 'suburb', 'city'], 'dark'),
   skyLamps: pref('sky-lamps', ['sodium', 'mixed', 'led'], 'mixed'),
+  // Thunder after each lightning flash, made on the device (Components/sky/
+  // sound/thunder.js); off unless chosen
+  skySound: pref('sky-sound', ['off', 'on'], 'off'),
   // How one city looks in full screen: A · Ambient or B · Studio
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),
   // Seconds before the slideshow moves on to the next city

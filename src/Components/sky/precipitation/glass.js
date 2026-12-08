@@ -389,8 +389,12 @@ const FRAGMENT = /* glsl */`
   uniform sampler2D tSky, tBlur;
   // uScale: the screen's height in reference units (REF_PX CSS pixels)
   uniform float uTime, uRain, uFog, uScale, uNight, uUiOn;
-  // lightning: how bright the sky outside flashes (0..1)
-  uniform float uFlash;
+  // lightning: how bright the sky outside flashes (0..1); the bolt itself
+  // (precipitation/lightning.js), while there is one
+  uniform float uFlash, uBolt;
+  uniform sampler2D tBolt;
+  // the wind across the pane (-1..1, + to the right): runners lean with it
+  uniform float uLean;
   // frost (glassFrost.js): how far it has grown; and the sun, where it is
   // (uv, may be off screen) and how strongly it shines on the glass
   uniform float uFrost, uSunGlow;
@@ -424,9 +428,13 @@ const FRAGMENT = /* glsl */`
     float cyc = uTime * rate + r.z * 9.0;
     float life = fract(cyc);
     vec3 rc = hash32(id + seed + floor(cyc) * 3.17);
-    if (rc.x > density) return o;
+    // (in patches: where the spray happened to land, wetter; between,
+    // drier glass. Never an even grid of dots)
+    float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
+    if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
     vec2 c = (rc.yz - 0.5) * 0.5;
-    float rad = mix(0.1, 0.3, r2.x * r2.x) * smoothstep(0.0, 0.02, life) * (1.0 - life * 0.6);
+    // (sizes spread wide: a few big for many small)
+    float rad = mix(0.07, 0.3, pow(r2.x, 2.5)) * smoothstep(0.0, 0.02, life) * (1.0 - life * 0.6);
     vec2 d = f - c;
     // (sitting on vertical glass: a flatter top, fuller below, never round)
     d.y *= d.y > 0.0 ? 1.12 : 0.94;
@@ -463,8 +471,11 @@ const FRAGMENT = /* glsl */`
     float y = 1.0 - fract(ph2);
     float aspect = hgt / w;
     // its path wanders a little as it meets dry glass
-    float pathX = 0.5 + 0.16 * sin(f.y * 9.0 + r.y * 40.0) * (0.4 + r.z);
-    float x = 0.5 + 0.16 * sin(y * 9.0 + r.y * 40.0) * (0.4 + r.z);
+    // (a wind across the pane pushes it aside as it runs: it leans,
+    // further the further it has come down)
+    float lean = clamp(uLean, -1.0, 1.0) * 0.17;
+    float pathX = 0.5 + 0.12 * sin(f.y * 9.0 + r.y * 40.0) * (0.4 + r.z) - lean * (2.0 * f.y - 1.0);
+    float x = 0.5 + 0.12 * sin(y * 9.0 + r.y * 40.0) * (0.4 + r.z) - lean * (2.0 * y - 1.0);
     float rad = mix(0.2, 0.3, r.y);
     vec2 d = vec2(f.x - x, (f.y - y) * aspect);
     // (a round head below; above, it draws out where it pulls free)
@@ -531,26 +542,41 @@ const FRAGMENT = /* glsl */`
     }
     // a flash outside lights the mist from behind: it glows, cool white
     fogCol += vec3(0.8, 0.85, 1.0) * uFlash * 0.35 * (0.4 + 0.6 * f);
+    // and the bolt itself, scattered by the mist into a soft glowing band
+    // along it (a few wide taps of its half-resolution copy)
+    if (uBolt > 0.5 && mist > 0.02) {
+      vec3 bg = vec3(0.0);
+      for (int i = 0; i < 6; i++) {
+        float a = float(i) * 1.0472 + 0.5;
+        vec2 o = vec2(cos(a) / uAspect, sin(a));
+        bg += texture2D(tBolt, vUv + o * 0.012).rgb + texture2D(tBolt, vUv + o * 0.03).rgb * 0.6;
+      }
+      fogCol += bg / 9.6 * (0.5 + 1.2 * f);
+    }
     float fogA = mist * 0.95;
 
     // ---- the rain on the outer face, behind the mist
     Drop best = Drop(vec2(0.0), 0.0, 0.0, 0.0, 0.0);
     if (uRain > 0.01) {
       Drop b;
-      // many small, fewer large: four sizes, the large ones rarest
-      // (faded, not thinned, behind text: a drop is never cut in half)
-      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist);
-      b.cover *= 1.0 - 0.4 * ui; keep(best, b);
-      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist);
-      b.cover *= 1.0 - 0.6 * ui; keep(best, b);
-      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist);
-      b.cover *= 1.0 - 0.85 * ui; keep(best, b);
-      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist);
-      b.cover *= 1.0 - 0.9 * ui; keep(best, b);
+      // the runners first: as one slides down it gathers up the beads in
+      // its way, so its track is swept clean (but for the droplets it
+      // leaves behind itself)
       Drop run = runners(p, 0.06, 0.36, 3.0, mist);
       Drop run2 = runners(p + vec2(0.031, 0.17), 0.075, 0.48, 11.0, mist);
       run.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
       run2.cover *= (1.0 - 0.85 * header) * (1.0 - 0.9 * ui);
+      float swept = 1.0 - smoothstep(0.35, 0.85, max(run.clear, run2.clear));
+      // many small, fewer large: four sizes, the large ones rarest
+      // (faded, not thinned, behind text: a drop is never cut in half)
+      b = beads(p, 0.009, 0.09, 0.35 + uRain * 0.6, 23.0, mist);
+      b.cover *= (1.0 - 0.4 * ui) * swept; keep(best, b);
+      b = beads(p, 0.018, 0.07, 0.2 + uRain * 0.7, 31.0, mist);
+      b.cover *= (1.0 - 0.6 * ui) * swept; keep(best, b);
+      b = beads(p, 0.034, 0.05, uRain * 0.7, 7.0, mist);
+      b.cover *= (1.0 - 0.85 * ui) * swept; keep(best, b);
+      b = beads(p, 0.07, 0.03, uRain * 0.45 * (1.0 - 0.75 * header), 1.0, mist);
+      b.cover *= (1.0 - 0.9 * ui) * swept; keep(best, b);
       keep(best, run);
       keep(best, run2);
     }
@@ -599,6 +625,10 @@ const FRAGMENT = /* glsl */`
         seen *= mix(vec3(1.0), vec3(0.78, 0.88, 1.1), uNight);
         seen += cityLights(uv, 0.0) * uNight * 1.4;
       }
+      // the bolt, through the lens: a tiny, sharp, upside-down copy in
+      // every drop that looks its way (the drop sees a wide view, so most
+      // hold it somewhere, near their rim if not at their middle)
+      if (uBolt > 0.5) seen += texture2D(tBolt, uv).rgb * 1.6;
       if (best.px < 2.5) {
         // too small to see into: a faint lighter speck
         dropCol = mix(around, lit, 0.3) * 1.1 + 0.004 + 0.018 * uNight;
@@ -744,6 +774,9 @@ export default function createGlass() {
       uScale: { value: 1 },
       uNight: { value: 0 },
       uFlash: { value: 0 },
+      uBolt: { value: 0 },
+      tBolt: { value: null },
+      uLean: { value: 0 },
       tFrost: { value: null },
       tUi: { value: null },
       uUiOn: { value: 0 },

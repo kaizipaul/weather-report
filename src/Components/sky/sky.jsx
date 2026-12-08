@@ -32,6 +32,7 @@ import { lakeIce } from './land/lakeIce';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 import settings, { useSetting } from '../../lib/settings';
 import { GLOW_LAMPS, GLOW_LEVELS, skyGlow } from './celestial/skyGlow';
+import { sharedThunder } from './sound/thunder';
 
 // Debug overrides for reproducible screenshots, read once from the URL:
 //   ?time=HH:MM   the city's local time        ?lat=-6.8   its latitude
@@ -180,6 +181,27 @@ const aimRims = () => {
 // WebGL the plain page background stays.
 const Sky = () => {
   const canvasRef = useRef(null);
+  // thunder after each flash, if chosen (read by the sky's callback)
+  const sound = useSetting(settings.skySound);
+  const soundOn = useRef(false);
+  soundOn.current = sound === 'on';
+  useEffect(() => {
+    const thunder = sharedThunder();
+    if (sound !== 'on') {
+      thunder.stop();
+      return undefined;
+    }
+    // (a browser lets a page make sound only after a click or a key: start
+    // now if this came from one, else at the next)
+    thunder.start();
+    const wake = () => thunder.start();
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, [sound]);
   const skyRef = useRef(null);
   const shown = useRef(false);
   // (a count, not a flag: each new scene re-sends everything to it)
@@ -244,6 +266,9 @@ const Sky = () => {
             aimRims();
           },
           onFlash: (f) => applyFlash(f),
+          onStrike: (e) => {
+            if (soundOn.current) sharedThunder().play(e.km, e.seed, e.inCloud);
+          },
         });
       } catch {
         return; // no WebGL after all

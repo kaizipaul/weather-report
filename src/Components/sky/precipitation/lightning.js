@@ -1,6 +1,7 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh,
-  OrthographicCamera, Scene, ShaderMaterial, Vector3,
+  HalfFloatType, LinearFilter, OrthographicCamera, RGBAFormat, Scene, ShaderMaterial, Vector3,
+  WebGLRenderTarget,
 } from 'three';
 
 // Lightning, as a storm makes it: most flashes stay inside the cloud (it
@@ -242,6 +243,16 @@ export default function createLightning() {
   const scene = new Scene();
   scene.add(mesh);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  // the bolt again, at half the resolution, for the glass: each drop on the
+  // pane is a lens, and shows it (precipitation/glass.js)
+  const glowTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    format: RGBAFormat,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
 
   // the channel in the world (km round the viewer), per strip: points and
   // how far down each is; built once per flash
@@ -405,7 +416,21 @@ export default function createLightning() {
     setSize(width, height) {
       w = width;
       h = height;
+      glowTarget.setSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
       laidOut = '';
+    },
+    // the bolt for the glass to look through (null while there is none)
+    glowTexture: glowTarget.texture,
+    // draw it there; returns whether there is one
+    renderGlow(renderer) {
+      if (!mesh.visible) return false;
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(glowTarget);
+      // (the renderer's clear colour is black)
+      renderer.clear();
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(prev);
+      return true;
     },
     /**
      * Show flash `f` (or none) in its state `st` (flashAt), its top over
@@ -452,6 +477,7 @@ export default function createLightning() {
     dispose() {
       geo.dispose();
       mat.dispose();
+      glowTarget.dispose();
     },
   };
 }

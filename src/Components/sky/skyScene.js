@@ -1043,7 +1043,7 @@ export const gustAt = (t) => {
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  onSlow = null, onLight = null, onFlash = null,
+  onSlow = null, onLight = null, onFlash = null, onStrike = null,
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
@@ -1261,6 +1261,7 @@ export default function createSky(canvas, {
 
   // lightning bolts, over the finished picture (precipitation/lightning.js)
   const lightning = createLightning();
+  glass.uniforms.tBolt.value = lightning.glowTexture;
   // (its storm's own numbers: a fixed seed shows the same storm)
   const stormSeed = Math.floor(seed ?? Math.random() * 1e6);
   let boltShown = false;
@@ -1600,6 +1601,8 @@ export default function createSky(canvas, {
     cloud: 1, sky: 1, leader: 1, main: 1, branch: 0.7,
   };
   let placedK = null;
+  // (each flash told once, as it strikes, for its thunder)
+  let heardK = null;
   const strike = () => {
     let f = null;
     let st = NO_FLASH;
@@ -1613,6 +1616,12 @@ export default function createSky(canvas, {
     if (f && f.k !== placedK) {
       placeFlash(f.a, f.b, f.c, f.ground);
       placedK = f.k;
+    }
+    // its thunder (sound/thunder.js): live skies only, as it strikes
+    if (onStrike && f && f !== HELD && !still && f.k !== heardK
+      && clock - f.start >= f.glowUp + (f.ground ? f.leader : 0)) {
+      heardK = f.k;
+      onStrike({ km: flashDist, seed: f.shape, inCloud: !f.ground });
     }
     const storm = f === HELD ? Math.max(now.storm, 0.6) : now.storm;
     // (a close strike lights everything; a distant one only flickers on
@@ -1745,6 +1754,10 @@ export default function createSky(canvas, {
   const drawWeather = (falling) => {
     mark('weather');
     if (falling) renderer.render(front, camera);
+    // (the drops on the pane see the bolt, and lean with the wind)
+    const gu = glass.uniforms;
+    gu.uBolt.value = lightning.renderGlow(renderer) ? 1 : 0;
+    gu.uLean.value = Math.max(-1, Math.min(1, rain.uniforms.uWindX.value / 15));
     glass.render(renderer);
     // the bolt, so bright it shows through the rain and a fogged pane
     // alike (the mist's own glow is the glass's)

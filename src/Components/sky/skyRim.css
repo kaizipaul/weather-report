@@ -1,0 +1,38 @@
+/* ---------- The glass catches the sky's light ----------
+   A hairline rim on each card and panel, brightest on the side facing the
+   sun (or the moon at night) as the scene has it, in its colour: warm at
+   golden hour, cool under the moon, faint under cloud, fainter on the dark
+   glass. --rim-angle points each card at the light (sky.jsx,
+   skyLight.js); lightning flashes the rims for a moment. */
+.has-sky :is(.card, .city-panel) {
+  position: relative;
+}
+
+.has-sky :is(.card, .city-panel)::after {
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background:
+    linear-gradient(
+      var(--rim-angle, 180deg),
+      transparent 30%,
+      light-dark(
+        color-mix(in srgb, var(--sky-light-color, white) 85%, transparent),
+        color-mix(in srgb, var(--sky-light-color, white) 55%, transparent)
+      )
+      100%
+    );
+  content: '';
+  /* stylelint-disable-next-line csstree/validator -- mask's composite keyword */
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: min(1, calc(var(--sky-light, 0) * 0.75 + var(--sky-flash, 0) * 0.9));
+  pointer-events: none;
+}
+
+/* (forced colours draw their own borders) */
+@media (forced-colors: active) {
+  .has-sky :is(.card, .city-panel)::after {
+    display: none;
+  }
+}

@@ -1,6 +1,7 @@
 import {
-  CustomBlending, HalfFloatType, LinearFilter, Mesh, OneFactor, OrthographicCamera, PlaneGeometry,
-  RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, NoBlending,
+  CustomBlending, HalfFloatType, LinearFilter, Mesh, NoBlending, OneFactor, OrthographicCamera,
+  PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3,
+  WebGLRenderTarget,
 } from 'three';
 import {
   BLOOM_DOWN_FRAGMENT, BLOOM_UP_FRAGMENT, COMPOSITE_FRAGMENT, FINAL_FRAGMENT, POST_VERTEX,
@@ -77,7 +78,25 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
   }, { blending: NoBlending });
   const final = material(FINAL_FRAGMENT, {
     tSky: { value: display.texture },
+    // the stars at full sharpness (set by the sky), how much of a full
+    // moon's light is up, and the clock
+    tStars: { value: null },
+    // and the brighter stars, twinkling, on a texture of their own
+    tPoints: { value: null },
+    uStars: { value: 0 },
+    uMoonWash: { value: 0 },
+    // and how much light pollution (0 a dark site, 1 a city)
+    uGlow: { value: 1 },
+    uTime: { value: 0 },
     uGrain: { value: 0.012 },
+    uFilm: { value: 0 },
+    uFilmSeed: { value: 0 },
+    uFilmPx: { value: 1 },
+    uHalftone: { value: 0 },
+    uInk: { value: new Vector3(0.075, 0.17, 0.3) },
+    uPaper: { value: new Vector3(0.93, 0.89, 0.75) },
+    tUiMask: { value: null },
+    uUiOn: { value: 0 },
   }, { blending: NoBlending });
 
   let luts = null;
@@ -98,6 +117,7 @@ export default function createPost(renderer, { exposure, gradeMode = 'lut' }) {
     hdr,
     display,
     uniforms: composite.uniforms,
+    film: final.uniforms,
     setSize(w, h) {
       hdr.setSize(w, h);
       display.setSize(w, h);

@@ -17,7 +17,8 @@ const day = (date, extra = {}) => ({
 
 test('opens one day at a time and closes it again', () => {
   render(<DailyForecast days={[day('2026-12-03'), day('2026-12-04')]} />);
-  const [today, fri] = screen.getAllByRole('button');
+  // the day rows (each opened day also has its own Play button)
+  const [today, fri] = screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-expanded'));
   expect(today).toHaveAttribute('aria-expanded', 'false');
 
   fireEvent.click(today);
@@ -30,4 +31,9 @@ test('opens one day at a time and closes it again', () => {
 
   fireEvent.click(fri);
   expect(fri).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('each day can be played on the sky', () => {
+  render(<DailyForecast days={[day('2026-12-03'), day('2026-12-04')]} />);
+  expect(screen.getByRole('button', { name: /play today on the sky/i })).toBeInTheDocument();
 });

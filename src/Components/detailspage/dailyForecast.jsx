@@ -92,7 +92,7 @@ const DailyForecast = ({ days, current = null }) => {
                 inert={!isOpen}
               >
                 <div className="day-details-clip">
-                  <DayDetails day={day} />
+                  <DayDetails day={day} label={dayName(day.date, index)} open={isOpen} />
                 </div>
               </div>
             </li>

@@ -26,7 +26,8 @@
     "preview": "vite preview",
     "test": "vitest",
     "sky:bake-lut": "node scripts/sky/bake-lut.cjs",
-    "sky:cube-to-strip": "node scripts/sky/cube-to-strip.cjs"
+    "sky:cube-to-strip": "node scripts/sky/cube-to-strip.cjs",
+    "sky:matrix": "node scripts/sky/matrix.cjs"
   },
   "browserslist": [
     ">0.2%",

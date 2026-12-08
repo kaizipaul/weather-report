@@ -1,0 +1,252 @@
+/* ---------- Time scrubber ----------
+   A rail through the next 24 hours painted with its sky, a pill thumb that
+   carries the time, and the hours' temperatures on a tick scale below.
+   The page's own sky is its ground: dragging plays the forecast on it. */
+.scrubber {
+  --thumb-w: 4.75rem;
+  --thumb-h: 2.75rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem 0.875rem;
+  user-select: none;
+}
+
+.scrubber-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.scrubber-head .stat-card-title {
+  margin-bottom: 0;
+}
+
+.scrubber-now svg {
+  width: 13px;
+  height: 13px;
+}
+
+.scrubber-now {
+  transition: opacity 0.2s, scale 0.2s var(--spring);
+}
+
+/* "Now" only offers itself once the thumb has left now */
+.scrubber-now:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the thumb is wide: inset the rail and scale so it never leaves the card */
+.scrubber-slider,
+.scrubber-scale {
+  box-sizing: border-box;
+  padding-inline: calc(var(--thumb-w) / 2 - 0.5rem);
+}
+
+.scrubber-slider {
+  display: block;
+  min-width: 0;
+}
+
+.scrubber-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: calc(var(--thumb-h) + 0.5rem);
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.scrubber-control:active {
+  cursor: grabbing;
+}
+
+/* the rail runs a little past both ends, rounded */
+.scrubber-control::before {
+  content: '';
+  position: absolute;
+  inset-inline: -0.5rem;
+  top: 50%;
+  height: 0.75rem;
+  translate: 0 -50%;
+  border-radius: 999px;
+  background: var(--recess);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 14%);
+}
+
+.scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 0.75rem;
+}
+
+/* the sky through the day ahead (skyBand.js): night, dawn's violet and
+   orange, the day's blue, each hour greyed by its own weather; run past
+   both ends with the rail, its ends rounded with it */
+.scrubber-sky {
+  position: absolute;
+  inset: 0 -0.5rem;
+  border-radius: 999px;
+  opacity: 0.92;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
+}
+
+.scrubber-now-mark {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--text-strong);
+  opacity: 0.35;
+}
+
+.scrubber-thumb {
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: var(--thumb-w);
+  height: var(--thumb-h);
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  box-shadow:
+    0 2px 6px -2px rgb(252 76 1 / 45%),
+    inset 0 0.5px 0 rgb(255 255 255 / 35%);
+  transition: scale 140ms ease, box-shadow 140ms ease;
+}
+
+.scrubber-thumb[data-dragging] {
+  scale: 1.06;
+  box-shadow:
+    0 6px 14px -4px rgb(252 76 1 / 55%),
+    inset 0 0.5px 0 rgb(255 255 255 / 35%);
+}
+
+.scrubber-thumb:has(:focus-visible) {
+  box-shadow:
+    0 0 0 3px var(--surface-raised),
+    0 0 0 5px var(--accent);
+}
+
+.scrubber-time {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the hours ---- */
+.scrubber-scale {
+  height: 3.25rem;
+}
+
+/* (the hours are placed along this, inside the scale's padding) */
+.scrubber-hours {
+  position: relative;
+  height: 100%;
+}
+
+.scrubber-hour {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 0;
+}
+
+.scrubber-hour i {
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  opacity: 0.6;
+}
+
+.scrubber-hour[data-label] i {
+  height: 11px;
+  background: var(--text);
+  opacity: 0.8;
+}
+
+.scrubber-hour b {
+  position: absolute;
+  top: 1rem;
+  padding-left: 0.25em; /* the degree sign hangs right; centre the digits */
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  opacity: 0.75;
+  transition: opacity 0.15s;
+}
+
+.scrubber-hour em {
+  position: absolute;
+  top: 2.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: color 0.15s;
+}
+
+.scrubber-hour[data-near] b {
+  font-weight: 700;
+  opacity: 1;
+}
+
+.scrubber-hour[data-near] em {
+  color: var(--text-strong);
+}
+
+/* narrow screens: a label every six hours, ticks for the rest */
+@media (max-width: 479px) {
+  .scrubber-hour[data-label='minor'] :is(b, em) {
+    display: none;
+  }
+}
+
+.scrubber-sun {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.scrubber-sun > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.scrubber-sun svg {
+  width: 16px;
+  height: 16px;
+  color: var(--wx-sun);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrubber-thumb,
+  .scrubber-now,
+  .scrubber-hour :is(b, em) {
+    transition: none;
+  }
+
+  .scrubber-thumb[data-dragging] {
+    scale: none;
+  }
+}

@@ -96,12 +96,32 @@ html.has-sky {
    surface lets it through, and the big top-level surfaces frost what is
    behind them. Pieces nested inside those only tint, which keeps the
    number of live blurs (and the battery cost) down. */
+
+/* The sky's colour (its hue at a middle lightness, set by textTone.js),
+   registered so it can ease from one sky to the next. Neutral until the
+   sky has been measured. */
+/* stylelint-disable csstree/validator -- @property's descriptors */
+@property --sky-tint {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: hsl(0 0% 55%);
+}
+/* stylelint-enable csstree/validator */
+
 :root.has-sky {
-  --surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
-  --surface-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
+  --glass-surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
+  --glass-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
+  --glass-sheet: light-dark(rgb(255 255 255 / 50%), rgb(10 10 12 / 50%));
+
+  /* a faint cast of the sky in every glass surface: a tenth or so, enough
+     to sit the glass in its sky, not enough to colour the page */
+  --surface: color-mix(in oklab, var(--glass-surface), var(--sky-tint) 9%);
+  --surface-raised: color-mix(in oklab, var(--glass-raised), var(--sky-tint) 6%);
   --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
-  --glass: light-dark(rgb(255 255 255 / 50%), rgb(10 10 12 / 50%));
-  --frost: blur(22px) saturate(1.5);
+  --glass: color-mix(in oklab, var(--glass-sheet), var(--sky-tint) 12%);
+
+  /* (set from the sky's brightness: textTone.js, frostFor) */
+  --frost: blur(var(--frost-blur, 22px)) saturate(1.5);
   --header-glass: var(--glass);
   --header-frost: var(--frost);
   --halo: 0 1px 10px light-dark(transparent, rgb(0 0 0 / 50%));
@@ -110,6 +130,9 @@ html.has-sky {
     0 6px 20px -8px light-dark(rgb(20 30 50 / 22%), rgb(0 0 0 / 45%)),
     inset 0 0 0 1px light-dark(rgb(255 255 255 / 65%), rgb(255 255 255 / 6%)),
     inset 0 0.5px 0 light-dark(rgb(255 255 255 / 90%), rgb(255 255 255 / 14%));
+
+  /* a new sky's cast eases in */
+  transition: --sky-tint 2.5s linear;
 }
 
 .has-sky :is(.card, .city-panel, .sheet, .pop-menu),
@@ -249,9 +272,26 @@ html.has-sky {
   color: var(--text);
 }
 
+/* ...but glass inside those (the preview cards and starter chips of the
+   empty page, buttons) is the theme's again: it has its own light or dark
+   surface, whatever the sky behind it. */
+:root.has-sky[data-sky-tone] :is(.page-title, .refresh-status, .empty-cities, .hero) :is(.card, .ghost-card, .example-chip, .pill-link, .pill-button:not(.is-primary)) {
+  --text: var(--theme-text);
+  --text-strong: var(--theme-text-strong);
+  --text-muted: var(--theme-text-muted);
+
+  color: var(--text);
+}
+
 /* the empty state's copy and label stay muted, in either tone */
 :root.has-sky[data-sky-tone] .empty-cities > .empty-copy,
 :root.has-sky[data-sky-tone] .starter-row > .eyebrow {
   color: var(--text-muted);
 }
 /* stylelint-enable no-descending-specificity */
+
+@media (prefers-reduced-motion: reduce) {
+  :root.has-sky {
+    transition: none;
+  }
+}

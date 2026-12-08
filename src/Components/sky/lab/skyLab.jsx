@@ -13,14 +13,21 @@ import {
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
 import {
-  CloudRain, Clock, Gauge, RotateCcw, Sparkles, Wind, X,
+  Aperture, Cloud, CloudRain, Clock, Gauge, Lightbulb, Mountain, RotateCcw, Sparkles, Timer,
+  Volume2, Wind, X,
 } from 'lucide-react';
 import {
   PRESETS, skyLab, useSkyLab,
 } from '../weatherState';
-import settings from '../../../lib/settings';
+import settings, { useSetting } from '../../../lib/settings';
+import { sharedThunder } from '../sound/thunder';
+import { skyStyle, useSkyStyle } from '../skyStyle';
 import { skyFor } from '../skyParams';
+import { GENERA } from '../clouds/genus';
 import useSkyWeather from '../useSkyWeather';
+import { useAutoTier } from '../quality';
+import { useSkyPerf } from '../perf/perfStore';
+import { checkBudgets, PASS_LABELS } from '../perf/budgets';
 import './skyLab.css';
 
 // The Sky lab: a sheet of sliders over the live sky, for trying any
@@ -107,9 +114,56 @@ Group.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
+// a section's heading, marked when what it holds is still being worked on
+const GroupTitle = ({ icon: Icon, title, experimental = false }) => (
+  <h3 className="eyebrow lab-group-title">
+    <Icon aria-hidden="true" />
+    {title}
+    {experimental && <span className="lab-badge">Experimental</span>}
+  </h3>
+);
+
+GroupTitle.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  title: PropTypes.string.isRequired,
+  experimental: PropTypes.bool,
+};
+
+// a row of choices, as the segmented controls elsewhere in the lab
+const Choice = ({
+  label, value, options, onChange,
+}) => (
+  <SegmentedControl
+    aria-label={label}
+    className="theme-control lab-quality"
+    value={value}
+    onValueChange={(next) => { if (next) onChange(next); }}
+  >
+    <SegmentedControlIndicator className="theme-indicator" />
+    {options.map(([v, l]) => (
+      <SegmentedControlItem key={v} value={v}>{l}</SegmentedControlItem>
+    ))}
+  </SegmentedControl>
+);
+
+Choice.propTypes = {
+  label: PropTypes.string.isRequired,
+  value: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
+  onChange: PropTypes.func.isRequired,
+};
+
 const SkyLab = () => {
+  const auto = useAutoTier();
+  const perf = useSkyPerf();
+  const perfRows = checkBudgets(perf.times, perf.tier);
   const lab = useSkyLab();
   const city = useSkyWeather();
+  const scene = useSetting(settings.skyScene);
+  const glow = useSetting(settings.skyGlow);
+  const sound = useSetting(settings.skySound);
+  const lamps = useSetting(settings.skyLamps);
+  const style = useSkyStyle();
 
   // ?lab=1 opens it; Shift+L toggles it (not while typing) when Sky lab is on in Settings
   React.useEffect(() => {
@@ -228,6 +282,106 @@ const SkyLab = () => {
             {slider('humidity', 'Humidity', city?.humidity ?? 70, 5, 100, 1, (x) => `${Math.round(x)}%`)}
           </Group>
 
+          <section className="lab-group" aria-label="Cloud type">
+            <h3 className="eyebrow lab-group-title">
+              <Cloud aria-hidden="true" />
+              Cloud type
+            </h3>
+            <div className="lab-presets">
+              {[['weather', 'The weather\u2019s'], ...Object.entries(GENERA).map(([id, g]) => [id, g.label])].map(([id, label]) => (
+                <Button
+                  key={id}
+                  className="lab-chip"
+                  aria-pressed={(set.genus ?? 'weather') === id}
+                  onClick={() => skyLab.update({ genus: id === 'weather' ? null : id })}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <p className="lab-note">The weather picks its own clouds by the hour: a morning mackerel sky, the afternoon&rsquo;s cumulus, cirrus at sunset.</p>
+          </section>
+
+          <section className="lab-group" aria-label="Scene">
+            <GroupTitle icon={Mountain} title="Scene" experimental={scene === 'land'} />
+            <Choice
+              label="Scene"
+              value={scene}
+              options={[['sky', 'Sky only'], ['land', 'Sky and land']]}
+              onChange={(next) => settings.skyScene.set(next)}
+            />
+            {scene === 'land' && (
+              <Choice
+                label="Land"
+                value={set.land ?? 'city'}
+                options={[['city', 'City'], ['sea', 'Sea'], ['hills', 'Hills'], ['plain', 'Plain']]}
+                onChange={(next) => skyLab.update({ land: next === 'city' ? null : next })}
+              />
+            )}
+            <p className="lab-note">
+              {scene === 'land'
+                ? 'The sky over the land and water: City follows the land around the city, the sea on a coast, else hills or plains. Still being worked on.'
+                : 'The sky alone, the horizon just below the screen. Kept on this device.'}
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Light pollution">
+            <GroupTitle icon={Lightbulb} title="Light pollution" />
+            <Choice
+              label="Light pollution"
+              value={glow}
+              options={[['dark', 'Dark sky'], ['rural', 'Rural'], ['suburb', 'Suburb'], ['city', 'City']]}
+              onChange={(next) => settings.skyGlow.set(next)}
+            />
+            {glow !== 'dark' && (
+              <Choice
+                label="Street lights"
+                value={lamps}
+                options={[['sodium', 'Sodium'], ['mixed', 'Mixed'], ['led', 'LED']]}
+                onChange={(next) => settings.skyLamps.set(next)}
+              />
+            )}
+            <p className="lab-note">
+              The city&rsquo;s light at night, on the clouds and low in the sky. It washes out the
+              faint stars and the Milky Way: from a dark site the sky is full of them, from a city
+              only the brightest show. Sodium lamps glow amber, LEDs a cool white. Kept on this
+              device.
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Sound">
+            <GroupTitle icon={Volume2} title="Sound" />
+            <Choice
+              label="Thunder"
+              value={sound}
+              options={[['off', 'Off'], ['on', 'On']]}
+              onChange={(next) => {
+                // (started from this click: the browser's rule for sound)
+                if (next === 'on') sharedThunder().start();
+                settings.skySound.set(next);
+              }}
+            />
+            <p className="lab-note">
+              Thunder after each lightning flash, made on this device. It comes about three
+              seconds per kilometre after the flash: a crack and a long rumble when the storm is
+              close, a low growl from far off. Off unless you turn it on. Kept on this device.
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="Render effects">
+            <GroupTitle icon={Aperture} title="Render effects" experimental />
+            <Choice
+              label="Render effect"
+              value={style}
+              options={[['clean', 'Clean'], ['film', 'Film grain'], ['halftone', 'Halftone']]}
+              onChange={(next) => skyStyle.set(next)}
+            />
+            <p className="lab-note">
+              How the sky is printed: clean; the grain and matte of a photograph on film; or
+              one ink in dots on cream paper, as a magazine plate. Kept on this device.
+            </p>
+          </section>
+
           <section className="lab-group" aria-label="Quality">
             <h3 className="eyebrow lab-group-title">
               <Gauge aria-hidden="true" />
@@ -240,14 +394,53 @@ const SkyLab = () => {
               onValueChange={(next) => { if (next) skyLab.update({ tier: next === 'auto' ? null : next }); }}
             >
               <SegmentedControlIndicator className="theme-indicator" />
-              {['auto', 'low', 'mid', 'high'].map((t) => (
+              {['auto', 'low', 'lite', 'mid', 'high'].map((t) => (
                 <SegmentedControlItem key={t} value={t}>
                   {t[0].toUpperCase() + t.slice(1)}
                 </SegmentedControlItem>
               ))}
             </SegmentedControl>
             <p className="lab-note">
-              Low paints the sky without the atmosphere and clouds; the scene rebuilds on change.
+              {`Auto is on ${auto} for this device. `}
+              Low paints the sky without the atmosphere and clouds; lite keeps them, coarser.
+              The scene rebuilds on change.
+            </p>
+          </section>
+
+          <section className="lab-group" aria-label="GPU time">
+            <h3 className="eyebrow lab-group-title">
+              <Timer aria-hidden="true" />
+              GPU time
+            </h3>
+            {perfRows.length ? (
+              <table className="lab-perf">
+                <thead>
+                  <tr>
+                    <th scope="col">Pass</th>
+                    <th scope="col">ms</th>
+                    <th scope="col">{`Budget (${perf.tier})`}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {perfRows.map((r) => (
+                    <tr key={r.pass} className={`${r.over ? 'is-over' : ''}${r.pass === 'total' ? ' is-total' : ''}`}>
+                      <th scope="row">{PASS_LABELS[r.pass] ?? 'Total'}</th>
+                      <td>{r.ms.toFixed(2)}</td>
+                      <td>{r.budget ? r.budget.toFixed(1) : '–'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="lab-note">
+                {perf.times === null && perf.tier
+                  ? 'This browser can’t time the GPU (no timer queries). Desktop Chrome or Edge can.'
+                  : 'Measuring…'}
+              </p>
+            )}
+            <p className="lab-note">
+              Per run of each pass, against the sky briefs’ budgets. The sky itself is redrawn
+              about 20 times a second; rain, snow and the glass every frame.
             </p>
           </section>
         </div>

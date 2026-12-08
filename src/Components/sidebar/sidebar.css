@@ -179,6 +179,26 @@
   transition: left 0.35s var(--spring), width 0.35s var(--spring);
 }
 
+/* Over the sky the sidebar is translucent, and a recessed track with grey
+   glyphs sank into it: the track gets its own glass and a hairline, and the
+   glyphs the theme's text colour, so each stays clear of 3:1. */
+.has-sky .theme-control {
+  background: var(--surface);
+  box-shadow: var(--ring);
+}
+
+.has-sky .theme-control [data-slot='segmented-control-item'] {
+  color: color-mix(in srgb, var(--theme-text) 78%, transparent);
+}
+
+.has-sky .theme-control [data-slot='segmented-control-item']:hover {
+  color: var(--theme-text-strong);
+}
+
+.has-sky .theme-control [data-slot='segmented-control-item'][data-checked] {
+  color: var(--theme-text-strong);
+}
+
 /* a rail entry that opens a panel rather than a page */
 .rail-button {
   width: 100%;

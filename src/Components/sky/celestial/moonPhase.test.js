@@ -32,3 +32,13 @@ test('the moon keeps its own hours', () => {
   expect(moonUp(0.85, 21 * 60)).toBe(0);
   expect(moonUp(0.5, undefined)).toBe(1);
 });
+
+test('a quarter moon gives about a tenth of the full moon\'s light', () => {
+  // eslint-disable-next-line global-require
+  const { moonBrightness } = require('./moonPhase');
+  expect(moonBrightness(0.5)).toBeCloseTo(1, 5);
+  expect(moonBrightness(0.25)).toBeGreaterThan(0.07);
+  expect(moonBrightness(0.25)).toBeLessThan(0.11);
+  expect(moonBrightness(0.75)).toBeCloseTo(moonBrightness(0.25), 6);
+  expect(moonBrightness(0)).toBeLessThan(1e-3);
+});

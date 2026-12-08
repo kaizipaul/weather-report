@@ -1,0 +1,40 @@
+/* The "sky shows" chip: a small pill beside the page title, with the same
+   glass as the other pills over the sky. */
+.scene-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.scene-chip .pill-link,
+.scene-chip .pill-button {
+  height: 1.75rem;
+  font-size: 0.75rem;
+}
+
+.scene-chip-city {
+  min-width: 0;
+  padding: 0 0.625rem;
+}
+
+.scene-chip-city svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.scene-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12rem;
+}
+
+.scene-chip .scene-chip-clear {
+  width: 1.75rem;
+}
+
+.scene-chip .scene-chip-clear svg {
+  width: 13px;
+  height: 13px;
+}

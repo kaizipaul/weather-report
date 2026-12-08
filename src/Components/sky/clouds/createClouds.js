@@ -10,6 +10,7 @@ import {
 // how finely the clouds are marched, per quality tier (and the share of the
 // sky texture's resolution they render at)
 export const CLOUD_TIERS = {
+  lite: { steps: 40, scale: 0.4, mask: 192 },
   mid: { steps: 56, scale: 0.5, mask: 256 },
   high: { steps: 96, scale: 0.75, mask: 384 },
 };
@@ -32,7 +33,9 @@ const target = () => new WebGLRenderTarget(1, 1, {
  * result for the sky shader to composite. Returns { texture, uniforms,
  * setSize, render(blend), reset, dispose }.
  */
-export default function createClouds(renderer, { view, light, tier = 'mid' }) {
+export default function createClouds(renderer, {
+  view, light, transmittance, sunDir, moonDir, tier = 'mid',
+}) {
   const { steps, scale, mask: maskSize } = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const noise = createCloudNoise(renderer);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -66,13 +69,37 @@ export default function createClouds(renderer, { view, light, tier = 'mid' }) {
       uCover: { value: 0 },
       uDark: { value: 0 },
       uStorm: { value: 0 },
+      tTransmittance: { value: transmittance },
+      uSunDir: { value: sunDir },
+      uMoonDir: { value: moonDir },
+      uSunLight: { value: 1 },
+      uMoonLight: { value: 0 },
+      uFlat: { value: 0 },
+      uCi: { value: 0 },
+      uCc: { value: 0 },
+      uCs: { value: 0 },
+      uAc: { value: 0 },
+      uAs: { value: 0 },
       uWind: { value: 0 },
       uNight: { value: 0 },
+      // the city's light pollution (celestial/skyGlow.js)
+      uCityGlow: { value: new Vector3(0.8, 0.79, 0.8) },
       uHaze: { value: 1 },
       uFog: { value: 0 },
       uRain: { value: 0 },
+      uSnow: { value: 0 },
+      uBlow: { value: 0 },
+      uBlowRun: { value: 0 },
+      uBlowDir: { value: new Vector2(-1, 0) },
       uFrame: { value: 0 },
       uSteps: { value: steps },
+      uLand: { value: 0 },
+      uHills: { value: 0 },
+      uLandSeed: { value: 0 },
+      uConifer: { value: 0.15 },
+      uMed: { value: 0 },
+      uSavanna: { value: 0 },
+      uWet: { value: 0.5 },
     },
   });
   // the sun close-up: a small, sharp window of cloud round the sun, for

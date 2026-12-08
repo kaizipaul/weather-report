@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'react-redux';
 import WindSpeedCard from './datacards/windSpeedCard';
@@ -11,8 +11,10 @@ import HumidityCard from './datacards/humidityCard';
 import UvCard from './datacards/uvCard';
 import Odometer from '../odometer/odometer';
 import HourlyStrip from './hourlyStrip';
+import TimeScrubber from './timeScrubber';
+import conditionText from '../weathericon/conditionText';
 import DailyForecast from './dailyForecast';
-import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
+import { clock24, getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import Loading from './detailsSkeleton';
 import './detailspage.css';
 
@@ -25,6 +27,8 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
     id: loadedId, data: details, status, updatedAt,
   } = useSelector((state) => state.details);
   const dispatch = useDispatch();
+  // the moment the time scrubber points to, or null for now
+  const [moment, setMoment] = useState(null);
 
   useEffect(() => {
     if (id) dispatch(getWeatherDetails(id));
@@ -41,21 +45,36 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
 
   const sunUp = current.is_sun_up === 1;
 
+  // (the scrubbed moment's words, if a time is picked)
+  let momentText = null;
+  if (moment) {
+    const words = conditionText(moment.code, moment.isDay);
+    momentText = words ? `${words} at ${moment.clock}` : `Forecast for ${moment.clock}`;
+  }
   return (
     <div className="details details-surfacing">
       <section className="hero">
         <h2 className="city-heading">{current.name}</h2>
         <p className="temperature-main">
-          <Odometer value={current.temperature} suffix="°" arrive />
+          <Odometer value={moment ? Math.round(moment.temp) : current.temperature} suffix="°" arrive />
         </p>
         <p className="conditions">
-          {current.conditions}
+          {momentText || current.conditions}
         </p>
         <p className="hi-lo">
           {`H:${Math.round(current.temp_high)}°  L:${Math.round(current.temp_low)}°`}
         </p>
       </section>
 
+      <TimeScrubber
+        key={current.id ?? id}
+        hours={current.hourly || []}
+        events={current.sunEvents || []}
+        localTime={current.localTime}
+        sunrise={clock24(current.sunrise) || ''}
+        sunset={clock24(current.sunset) || ''}
+        onMoment={setMoment}
+      />
       <HourlyStrip hours={current.hourly || []} events={current.sunEvents || []} />
       <DailyForecast days={current.daily || []} current={current.temperature} />
 

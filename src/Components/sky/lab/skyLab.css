@@ -107,6 +107,24 @@
   height: 13px;
 }
 
+/* what is still being worked on: a small amber tag after the heading */
+.lab-badge {
+  --badge-fill: color-mix(in oklab, #f5a524 18%, transparent);
+  --badge-ring: color-mix(in oklab, #f5a524 45%, transparent);
+  --badge-ink: light-dark(#8a5300, #ffc76b);
+
+  margin-left: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--badge-fill);
+  box-shadow: inset 0 0 0 1px var(--badge-ring);
+  color: var(--badge-ink);
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .lab-card {
   display: grid;
   gap: 0.9rem;
@@ -270,7 +288,16 @@
 
 /* quality: the theme switch's segmented control, four across */
 .lab-quality {
-  grid-template-columns: repeat(4, 1fr);
+  /* (as many even columns as the row has choices: two for the scene,
+     five for the quality) */
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+/* (two rows of choices in one section: a little air between) */
+.lab-group > .lab-quality + .lab-quality {
+  margin-top: 0.5rem;
 }
 
 .lab-note {
@@ -291,4 +318,40 @@
   font: inherit;
   font-size: 0.78rem;
   font-weight: 550;
+}
+
+/* the GPU timings: numbers right-aligned in tabular figures, a pass over
+   its budget in the danger colour */
+.lab-perf {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-perf th,
+.lab-perf td {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--hairline);
+  font-weight: 400;
+  text-align: right;
+}
+
+.lab-perf thead th {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.lab-perf tr > :first-child {
+  text-align: left;
+}
+
+.lab-perf .is-total > * {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.lab-perf .is-over > :nth-child(2) {
+  color: var(--danger);
+  font-weight: 600;
 }

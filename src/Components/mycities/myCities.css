@@ -600,3 +600,60 @@
 .city-card[data-dragging] .city-card-grip {
   cursor: grabbing;
 }
+
+.page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+
+/* ---------- Your own sky (on the empty page) ---------- */
+.here-control {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.75rem;
+  text-align: center;
+}
+
+.here-control :is(.here-use, .here-status) svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.here-note {
+  max-width: 22rem;
+  font-size: 0.75rem;
+}
+
+.here-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.here-stop {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.here-stop:hover {
+  opacity: 1;
+}

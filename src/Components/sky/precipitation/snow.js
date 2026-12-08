@@ -18,7 +18,7 @@ const SNOW_VERTEX = /* glsl */`
   attribute vec2 aCorner;   // (-1..1, -1..1)
   attribute vec4 aSeed;     // x, y in 0..1, z depth 0..1, w size
   uniform float uTime, uShutter, uTanY, uAspect, uFocus;
-  uniform float uWindX, uWindZ, uDrift, uTurb;
+  uniform float uWindX, uWindZ, uDrift, uDriftZ, uTurb;
   uniform vec2 uRes;
   varying vec2 vUv;
   varying float vAlpha;
@@ -59,10 +59,18 @@ const SNOW_VERTEX = /* glsl */`
 
   void main() {
     // depth: near 0.3-2.5 m (out of focus), mid 2.5-10, far 10-40
-    float z;
-    if (aSeed.z < 0.03) z = mix(0.3, 2.5, aSeed.z / 0.03);
-    else if (aSeed.z < 0.45) z = mix(2.5, 10.0, (aSeed.z - 0.03) / 0.42);
-    else z = mix(10.0, 40.0, (aSeed.z - 0.45) / 0.55);
+    // (and the wind carries each flake toward us or away, through its
+    // layer, wrapping round: faded in and out at the layer's ends so none
+    // pops in. As the rain's, the wind's own: uDriftZ is how far it has
+    // carried the air away from us, m)
+    float z0, z1, b;
+    if (aSeed.z < 0.03) { z0 = 0.3; z1 = 2.5; b = aSeed.z / 0.03; }
+    else if (aSeed.z < 0.45) { z0 = 2.5; z1 = 10.0; b = (aSeed.z - 0.03) / 0.42; }
+    else { z0 = 10.0; z1 = 40.0; b = (aSeed.z - 0.45) / 0.55; }
+    float ride0 = 0.9 + 0.2 * fract(aSeed.y * 7.3);
+    b = fract(b + uDriftZ * ride0 / (z1 - z0));
+    float z = mix(z0, z1, b);
+    float ends = smoothstep(0.0, 0.08, b) * smoothstep(1.0, 0.92, b);
     float hh = z * uTanY * 1.25;
     float hw = hh * uAspect + z * 0.6;
     // 0.5-1.5 m/s: big wet aggregates fall faster than fine dry flakes
@@ -70,8 +78,17 @@ const SNOW_VERTEX = /* glsl */`
     float ride = 0.9 + 0.2 * fract(aSeed.y * 7.3);
 
     vec3 head = at(uTime, z, hh, hw, speed, ride);
+    // how hard it blows: past ~10 m/s a gale, the snow driven flat
+    float wsp = length(vec2(uWindX, uWindZ));
+    float gale = smoothstep(4.0, 16.0, wsp);
     // a short smear over the shutter (snow barely streaks, but a gust does)
-    vec3 vel = vec3(uWindX * ride, -speed, -uWindZ * ride);
+    // (and in a gale the air is all eddies: each flake caught in its own,
+    // tossed up or down and across by a third of the wind's speed, so the
+    // streaks fan out in every slant, not ruled lines)
+    vec3 qe = vec3(head.x * 0.25 - uDrift * 0.25, head.y * 0.3, z * 0.2 + aSeed.w * 5.0);
+    vec2 eddy = swirl(qe, uTime * 1.5) * wsp * 0.28 * gale
+              + vec2(0.0, (fract(aSeed.x * 53.1) - 0.5) * wsp * 0.25 * gale);
+    vec3 vel = vec3(uWindX * ride + eddy.x, -speed + eddy.y, -uWindZ * ride);
     vec3 tail = head - vel * uShutter;
 
     vec4 c0 = projectionMatrix * modelViewMatrix * vec4(head, 1.0);
@@ -93,11 +110,20 @@ const SNOW_VERTEX = /* glsl */`
     // fine far flakes still read)
     vAlpha = sqrt(min(1.0, dTrue / d)) * mix(1.0, 0.55, smoothstep(0.0, 6.0, coc));
     // the far ones dissolve into the snowing air
-    vAlpha *= exp(-z / 28.0);
+    vAlpha *= exp(-z / 28.0) * ends;
+    // (gusts: sheets of thicker snow sweeping through on the wind, thin
+    // air between them)
+    float sweep = head.x - uDrift * 1.0 + head.y * 0.6 + z * 0.35;
+    float gust = 0.5 + 0.5 * sin(sweep * 0.22 + 1.3) * sin(sweep * 0.083 + z * 0.05 + 4.0);
+    vAlpha *= mix(1.0, 0.25 + 1.2 * gust, gale);
     vSoft = smoothstep(1.0, 8.0, coc);
 
-    // (the eye follows a flake: never smeared much past its own size)
-    len = min(len, d * 0.3 + 1.0);
+    // (the eye follows a flake: never smeared much past its own size; but
+    // in a gale, as with the rain, the flakes are driven past faster than
+    // the eye can follow, and streak along the wind's slant: a blizzard)
+    len = min(len, d * mix(0.3, mix(3.0, 12.0, fract(aSeed.y * 91.7)), gale) + 1.0);
+    // (a long streak is the flake's light smeared out: fainter)
+    vAlpha *= mix(1.0, sqrt(d / (d + len)) * 1.6, gale);
     vLen = len / (len + d);
     s1 = s0 + dir * len;
     vec2 mid = mix(s0, s1, 0.5);
@@ -129,7 +155,9 @@ const SNOW_FRAGMENT = /* glsl */`
     float dot_ = smoothstep(1.0, 0.45, r);
     float disc = smoothstep(1.0, 0.86, r) * (0.75 + 0.35 * smoothstep(0.55, 0.95, r));
     float shape = mix(dot_, disc, vSoft);
-    float a = shape * vAlpha * uOpacity;
+    // (a streak brightest at its head, fading along its tail)
+    float taper = mix(1.0, 0.3 + 0.7 * smoothstep(1.0, -1.0, vUv.y), vLen);
+    float a = shape * taper * vAlpha * uOpacity;
     if (a < 0.002) discard;
     vec2 uv = gl_FragCoord.xy / uRes;
     vec3 bg = texture2D(tSky, uv).rgb;
@@ -147,7 +175,7 @@ const SNOW_FRAGMENT = /* glsl */`
   }
 `;
 
-export const MAX_FLAKES = 7000;
+export const MAX_FLAKES = 11000;
 
 export default function createSnow() {
   const geo = new InstancedBufferGeometry();
@@ -177,6 +205,7 @@ export default function createSnow() {
       uWindX: { value: -1 },
       uWindZ: { value: 0 },
       uDrift: { value: 0 },
+      uDriftZ: { value: 0 },
       uTurb: { value: 0.5 },
       // (a fast shutter: flakes read as flakes, barely smeared)
       uShutter: { value: 1 / 150 },

@@ -16,6 +16,18 @@ export const LEVELS = ['off', 'min', 'medium', 'max'];
 const settings = {
   // Labs: adds Sky lab to the menus and turns on its Shift+L shortcut
   skyLab: pref('sky-lab', ['off', 'on'], 'off'),
+  // What the sky scene shows: the sky alone, the camera raised so the
+  // horizon sits just under the screen, or (experimental, from Sky lab) the
+  // sky over the land and water around the city
+  skyScene: pref('sky-scene', ['sky', 'land'], 'sky'),
+  // Light pollution at night (no weather service reports it): how much,
+  // from a dark-sky site to a city centre, and the street lamps' colour
+  // (Components/sky/celestial/skyGlow.js)
+  skyGlow: pref('sky-glow', ['dark', 'rural', 'suburb', 'city'], 'dark'),
+  skyLamps: pref('sky-lamps', ['sodium', 'mixed', 'led'], 'mixed'),
+  // Thunder after each lightning flash, made on the device (Components/sky/
+  // sound/thunder.js); off unless chosen
+  skySound: pref('sky-sound', ['off', 'on'], 'off'),
   // How one city looks in full screen: A · Ambient or B · Studio
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),
   // Seconds before the slideshow moves on to the next city

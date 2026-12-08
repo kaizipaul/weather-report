@@ -28,9 +28,14 @@
   --surface: light-dark(#f4f4f9, #171717);
   --surface-raised: light-dark(#fafafd, #262626);
   --recess: light-dark(#e7e7ef, #1b1b1b);
-  --text: light-dark(#3a3a3a, #ebebeb);
-  --text-strong: light-dark(#0a0a0a, #fff);
-  --text-muted: light-dark(rgb(58 58 58 / 55%), rgb(235 235 235 / 55%));
+
+  /* the theme's text; --text* are these unless text sits on the bare sky */
+  --theme-text: light-dark(#3a3a3a, #ebebeb);
+  --theme-text-strong: light-dark(#0a0a0a, #fff);
+  --theme-text-muted: light-dark(rgb(58 58 58 / 55%), rgb(235 235 235 / 55%));
+  --text: var(--theme-text);
+  --text-strong: var(--theme-text-strong);
+  --text-muted: var(--theme-text-muted);
   --glyph: light-dark(#868593, #9b9aa7);
   --hairline: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 8%));
   --accent: #fc4c01;
@@ -411,7 +416,8 @@ svg.lucide:not(.wx-icon) {
   }
 }
 
-.pop-menu [data-slot='menu-item'] {
+.pop-menu [data-slot='menu-item'],
+.pop-menu [data-slot='menu-radio-item'] {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -422,11 +428,13 @@ svg.lucide:not(.wx-icon) {
   cursor: pointer;
 }
 
-.pop-menu [data-slot='menu-item'] svg {
+.pop-menu [data-slot='menu-item'] svg,
+.pop-menu [data-slot='menu-radio-item'] svg {
   color: var(--glyph);
 }
 
-.pop-menu [data-slot='menu-item'][data-highlighted] {
+.pop-menu [data-slot='menu-item'][data-highlighted],
+.pop-menu [data-slot='menu-radio-item'][data-highlighted] {
   background: var(--surface);
   color: var(--text-strong);
 }
@@ -442,6 +450,34 @@ svg.lucide:not(.wx-icon) {
 .pop-menu [data-slot='menu-item'].danger,
 .pop-menu [data-slot='menu-item'].danger svg {
   color: var(--danger);
+}
+
+.pop-menu [data-slot='menu-item-indicator'] {
+  position: static;
+  display: inline-flex;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.pop-menu [data-slot='menu-radio-item'][data-checked] {
+  color: var(--text-strong);
+}
+
+.pop-menu [data-slot='menu-radio-item'][data-checked] svg {
+  color: var(--accent);
+}
+
+.pop-menu [data-slot='menu-radio-item'][data-unchecked] [data-slot='menu-item-indicator'] {
+  visibility: hidden;
+}
+
+.pop-menu [data-slot='menu-group-label'] {
+  padding: 0.45rem 0.6rem 0.2rem;
+  color: var(--text-muted, var(--glyph));
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .pop-menu [data-slot='menu-separator'] {

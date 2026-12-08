@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { detailsapi, API_KEY } from '../../api/api';
 
 const STORAGE_KEY = 'weather-report-cities';
+const SELECTED_KEY = 'weather-report-selected-city';
 
 export const loadSavedCities = () => {
   try {
@@ -21,18 +22,38 @@ export const persistCities = (items) => {
   }
 };
 
+// The city the sky follows once one has been opened (see sceneCity.js).
+export const loadSelectedCity = (items) => {
+  try {
+    const id = JSON.parse(localStorage.getItem(SELECTED_KEY));
+    return items.some((city) => String(city.id) === String(id)) ? id : null;
+  } catch {
+    return null;
+  }
+};
+
+export const persistSelectedCity = (id) => {
+  try {
+    if (id === null) localStorage.removeItem(SELECTED_KEY);
+    else localStorage.setItem(SELECTED_KEY, JSON.stringify(id));
+  } catch {
+    // as above: blocked storage only costs the choice on reload
+  }
+};
+
 // Current conditions for one saved city, for its card on My Cities.
-export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (id) => {
-  const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=1`);
-  const data = await response.json();
-  if (!data.location) throw new Error('No weather for this city');
+// (the reading, from a one-day forecast response; also used for the
+// viewer's own location, see here.js)
+export const currentFrom = (data) => {
   const today = data.forecast.forecastday[0];
   return {
+    name: data.location.name,
     temperature: data.current.temp_c,
     conditions: data.current.condition.text,
     code: data.current.condition.code,
     isDay: data.current.is_day === 1,
     lat: data.location.lat,
+    lon: data.location.lon,
     wind: data.current.wind_kph,
     gusts: data.current.gust_kph,
     windDeg: data.current.wind_degree,
@@ -45,9 +66,16 @@ export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (i
     sunset: today.astro?.sunset,
     moonPhase: today.astro?.moon_phase ?? null,
   };
+};
+
+export const getCityWeather = createAsyncThunk('cities/getCityWeather', async (id) => {
+  const response = await fetch(`${detailsapi}?key=${API_KEY}&q=id:${id}&days=1`);
+  const data = await response.json();
+  if (!data.location) throw new Error('No weather for this city');
+  return currentFrom(data);
 });
 
-export const initialState = { items: [], weather: {} };
+export const initialState = { items: [], weather: {}, selectedId: null };
 
 export const citiesSlice = createSlice({
   name: 'cities',
@@ -72,6 +100,18 @@ export const citiesSlice = createSlice({
     removeCity: (state, action) => {
       state.items = state.items.filter((city) => city.id !== action.payload);
       delete state.weather[action.payload];
+      // the sky falls back to the first city
+      if (String(state.selectedId) === String(action.payload)) state.selectedId = null;
+    },
+    // opening a saved city (its details, or its card) makes the sky follow it;
+    // a city that isn't saved is shown while open but not remembered
+    selectCity: (state, action) => {
+      const city = state.items.find((c) => String(c.id) === String(action.payload));
+      if (city) state.selectedId = city.id;
+    },
+    // back to following the first city in the list
+    clearSelectedCity: (state) => {
+      state.selectedId = null;
     },
   },
   extraReducers: (builder) => {
@@ -93,5 +133,7 @@ export const citiesSlice = createSlice({
   },
 });
 
-export const { addCity, removeCity, reorderCities } = citiesSlice.actions;
+export const {
+  addCity, removeCity, reorderCities, selectCity, clearSelectedCity,
+} = citiesSlice.actions;
 export default citiesSlice.reducer;

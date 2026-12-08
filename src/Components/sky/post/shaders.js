@@ -152,7 +152,77 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
     }
     float v = length((vUv - 0.5) * vec2(1.0, 1.25));
     c *= 1.0 - uVignette * smoothstep(0.35, 0.95, v);
-    gl_FragColor = vec4(c, 1.0);
+    // (alpha: where the stars get through, for the last pass)
+    gl_FragColor = vec4(c, texture2D(tHdr, vUv).a);
+  }
+`;
+
+// The film style (skyStyle.js): the grain and the matte print of the
+// reference photographs. Grain cells a little over a CSS pixel across, in
+// two sizes (fine grain and its clumps), each colour layer a little apart,
+// as film's three emulsions are; strongest in the mid-tones, still clear
+// in a bright sky; a new pattern each frame drawn (uFilmSeed), as film
+// moves through the gate. And the print: blacks lifted, whites softened.
+//
+// And the halftone style: the sky printed in one ink on paper, as an old
+// magazine plate (its colours follow the weather: inkPalette.js),
+// through a 45° screen of dots ~4.5 CSS pixels apart.
+// A dot of paper in each cell, as big as the tone there is light (area =
+// lightness), so a cloud is nearly all paper with ink pinpricks and the
+// sky open paper dots in ink; antialiased to the pixel.
+export const FILM_GLSL = /* glsl */`
+  uniform float uFilm, uFilmSeed, uFilmPx, uHalftone, uUiOn;
+  // the halftone's two inks, following the weather (post/inkPalette.js)
+  uniform vec3 uInk, uPaper;
+  // where the page's text sits (precipitation/glass.js setUi): the print
+  // goes smooth behind it, so the text stays readable
+  uniform sampler2D tUiMask;
+  float quietAt(vec2 uv) { return uUiOn > 0.5 ? texture2D(tUiMask, uv).r : 0.0; }
+  float filmHash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+  }
+  vec3 halftone(vec3 c, vec2 frag, float quiet) {
+    if (uHalftone <= 0.0) return c;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    // (darkened toward the shadows, as the plate was made: the sky mostly
+    // ink with small dots, a cloud's shading still drawn in its dots)
+    float tone = pow(clamp((l - 0.08) / 0.88, 0.0, 1.0), 1.5);
+    float cell = uFilmPx * 3.6;
+    vec2 r = mat2(0.7071, -0.7071, 0.7071, 0.7071) * frag / cell;
+    vec2 f = fract(r) - 0.5;
+    // (each dot a touch irregular, as ink spreads in paper)
+    float rag = (filmHash(floor(r) + 0.5) - 0.5) * 0.05;
+    float rad = sqrt(tone / 3.14159) + rag;
+    float aa = 0.7 / cell;
+    float paper = smoothstep(rad + aa, rad - aa, length(f));
+    // (and a breath of the scene's own hue, so a sunset's gold still shows
+    // where it is)
+    vec3 hue = c / max(l, 0.04);
+    vec3 sheet = mix(uPaper, clamp(uPaper * hue, 0.0, 1.0), 0.15);
+    vec3 ink = mix(uInk, clamp(uInk * hue, 0.0, 1.0), 0.1);
+    // (behind text: the two inks blended evenly, as light as the scene
+    // was, which is what the text's colour was chosen against)
+    float li = dot(ink, vec3(0.2126, 0.7152, 0.0722));
+    float ls = dot(sheet, vec3(0.2126, 0.7152, 0.0722));
+    paper = mix(paper, clamp((l - li) / (ls - li), 0.0, 1.0), quiet * 0.9);
+    return mix(c, mix(ink, sheet, paper), uHalftone);
+  }
+  vec3 film(vec3 c, vec2 frag, float quiet) {
+    if (uFilm <= 0.0) return c;
+    vec2 p = floor(frag / uFilmPx) + uFilmSeed * vec2(37.1, 17.3);
+    vec2 pc = floor(frag / (uFilmPx * 2.3)) + uFilmSeed * vec2(11.7, 53.9);
+    // (two hashes summed: a softer, bell-shaped spread than one)
+    float fine = filmHash(p) + filmHash(p + 71.3) - 1.0;
+    float clump = filmHash(pc) - 0.5;
+    vec3 dye = vec3(filmHash(p + 3.1), filmHash(p + 7.7), filmHash(p + 1.3)) - 0.5;
+    vec3 n = vec3(fine * 0.75 + clump * 0.6) + dye * 0.25;
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float amt = 0.032 + 0.045 * (1.0 - abs(l * 2.0 - 1.0));
+    c += n * amt * uFilm * (1.0 - 0.5 * quiet);
+    float matte = uFilm * (1.0 - uHalftone) * 0.8;
+    return mix(c, c * 0.94 + vec3(0.03, 0.032, 0.038), matte);
   }
 `;
 
@@ -161,18 +231,40 @@ export const COMPOSITE_FRAGMENT = /* glsl */`
 // so it can't crawl.
 export const FINAL_FRAGMENT = /* glsl */`
   precision highp float;
-  uniform sampler2D tSky;
-  uniform float uGrain;
+  uniform sampler2D tSky, tStars, tPoints;
+  uniform float uGrain, uStars, uMoonWash, uTime, uGlow;
   varying vec2 vUv;
+  ${FILM_GLSL}
 
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
   void main() {
-    vec3 c = texture2D(tSky, vUv).rgb;
+    vec4 sky = texture2D(tSky, vUv);
+    vec3 c = sky.rgb;
+    // the stars, at the screen's own sharpness (celestial/starField.js),
+    // where the sky lets them through (its alpha: the night's clear share
+    // past the clouds, the land and the moon)
+    if (uStars > 0.5 && sky.a > 0.003) {
+      // the faint ones (steady: too faint to see flicker) and the
+      // catalogue's, each twinkling on its own (celestial/starField.js)
+      vec3 st = texture2D(tStars, vUv).rgb + texture2D(tPoints, vUv).rgb;
+      // a star shows by its contrast with the sky behind it: the faint ones
+      // go first, by the moon, low in the city's glow, in twilight and
+      // under a bright moon, and the brightest stay (the limiting magnitude)
+      float bg = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float stL = dot(st, vec3(0.2126, 0.7152, 0.0722));
+      // (a city's glow too: from a dark site the faint ones crowd in)
+      st *= stL / (stL + bg * mix(0.12, 0.6, uMoonWash) * mix(0.5, 1.6, uGlow) + 1e-5);
+      // (added as light, not paint: the picture is display-encoded, the
+      // stars' values are linear)
+      c = pow(pow(max(c, 0.0), vec3(2.2)) + st * sky.a, vec3(1.0 / 2.2));
+    }
     float n = ign(gl_FragCoord.xy);
     // a fine film grain, strongest in the mid-tones, as on film
     float mid = 1.0 - abs(dot(c, vec3(0.333)) * 2.0 - 1.0);
     c += (n - 0.5) * uGrain * mid;
+    float quiet = quietAt(vUv);
+    c = film(halftone(c, gl_FragCoord.xy, quiet), gl_FragCoord.xy, quiet);
     // and a dither below one 8-bit step, which is what stops gradients banding
     c += (ign(gl_FragCoord.yx + 17.0) - 0.5) / 255.0;
     gl_FragColor = vec4(c, 1.0);

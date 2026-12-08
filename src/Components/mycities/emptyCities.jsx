@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   CloudRain, Search, Snowflake, Sun,
 } from 'lucide-react';
+import HereControl from './hereControl';
 
 // Three faint cards fanned out: a preview of what the list will hold.
 const GHOSTS = [
@@ -58,6 +59,8 @@ const EmptyCities = () => (
         ))}
       </ul>
     </div>
+
+    <HereControl />
   </div>
 );
 

@@ -1,5 +1,5 @@
 import {
-  createFrameWatch, lower, pickTier, stepDown,
+  autoStepDown, createFrameWatch, lower, pickTier, stepDown,
 } from './quality';
 
 describe('the first guess', () => {
@@ -65,4 +65,11 @@ describe('the frame watch', () => {
     for (let i = 0; i < 1200; i += 1) slow = watch.feed(i % 10 === 0 ? 0.05 : 1 / 60) || slow;
     expect(slow).toBe(false);
   });
+});
+
+it('steps itself down no further than lite, where the HDR sky still is', () => {
+  expect(autoStepDown('high')).toBe('mid');
+  expect(autoStepDown('mid')).toBe('lite');
+  expect(autoStepDown('lite')).toBe('lite');
+  expect(autoStepDown('low')).toBe('low');
 });

@@ -14,6 +14,11 @@ export const TIERS = ['low', 'lite', 'mid', 'high'];
 const rank = (t) => TIERS.indexOf(t);
 export const lower = (a, b) => (rank(a) <= rank(b) ? a : b);
 export const stepDown = (t) => TIERS[Math.max(0, rank(t) - 1)];
+// how far "auto" steps itself down: to lite at most. The painted sky (low)
+// is a different picture, not a cheaper one (no HDR sun, no atmosphere), so
+// auto only starts there, on a software renderer, or by the person's choice
+export const AUTO_FLOOR = 'lite';
+export const autoStepDown = (t) => (rank(t) <= rank(AUTO_FLOOR) ? t : stepDown(t));
 
 // software renderers: the GPU isn't doing the drawing
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
@@ -100,7 +105,9 @@ export const createFrameWatch = ({
 
 // ---- the auto tier, shared by the sky and the Sky lab ----
 
-const STORAGE_KEY = 'weather-report-sky-tier';
+// (v2: steps down taken before auto stopped at lite, and while the painted
+// sky's shader was broken, are forgotten)
+const STORAGE_KEY = 'weather-report-sky-tier-v2';
 // a lowered tier is retried after a fortnight (drivers and browsers improve)
 const KEEP_MS = 14 * 24 * 3600 * 1000;
 
@@ -134,6 +141,7 @@ const resolve = () => {
   const guess = pickTier(device);
   const stored = readStored(device.gpu);
   tier = stored ? lower(guess, stored) : guess;
+  if (rank(tier) < rank(AUTO_FLOOR) && guess !== 'low') tier = AUTO_FLOOR;
   return tier;
 };
 
@@ -145,7 +153,7 @@ export const autoTier = {
   },
   // the frames came too slow: one step down, remembered for this GPU
   stepDown() {
-    const next = stepDown(resolve());
+    const next = autoStepDown(resolve());
     if (next === tier) return;
     tier = next;
     store(tier, device?.gpu ?? '');

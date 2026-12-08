@@ -1,7 +1,7 @@
 // The weather on the page's glass, as the sky has it: a faint sheen of the
 // sky's light sweeping across the cards on the wind (quicker and more often
 // the harder it blows, the way the wind carries it), and condensation
-// beading on them on a humid day (the same air that fogs the window,
+// misting them on a humid day (the same air that fogs the window,
 // glassFog.js). Read by skyWeather.css from a few custom properties on the
 // root; on low-power devices, or with reduced motion, the sheen stays still.
 
@@ -30,44 +30,14 @@ export const weatherUiFor = ({ windMean, windSide = -1, fog = null } = {}) => {
   };
 };
 
-// a tile of condensation (140 CSS px square, repeating): beads scattered at
-// random, a few large and many fine, each a pale disc with a bright point
-// where the light catches it. Seeded, so it is the same tile every time;
-// alpha bakes in how heavy the dew is.
-const TILE = 140;
-export const dewTile = (alpha, seed = 7) => {
-  if (alpha <= 0.005) return 'none';
-  let x = seed;
-  const rand = () => {
-    x = (x * 16807) % 2147483647;
-    return (x - 1) / 2147483646;
-  };
-  const beads = [];
-  for (let i = 0; i < 70; i += 1) {
-    const r = 0.5 + rand() ** 3 * 2.4;
-    const cx = (rand() * TILE).toFixed(1);
-    const cy = (rand() * TILE).toFixed(1);
-    const a = (alpha * (0.5 + rand() * 0.5)).toFixed(3);
-    beads.push(`<circle cx='${cx}' cy='${cy}' r='${r.toFixed(2)}' fill='rgb(255 255 255/${a})'/>`);
-    if (r > 1.2) {
-      const hx = (Number(cx) - r * 0.35).toFixed(1);
-      const hy = (Number(cy) - r * 0.35).toFixed(1);
-      beads.push(`<circle cx='${hx}' cy='${hy}' r='${(r * 0.3).toFixed(2)}' fill='rgb(255 255 255/${Math.min(1, alpha * 2).toFixed(3)})'/>`);
-    }
-  }
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${TILE}' height='${TILE}'>${beads.join('')}</svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-};
-
 export const applyWeatherUi = (ui, root = document.documentElement) => {
   root.style.setProperty('--sky-wind', ui.wind.toFixed(2));
   root.style.setProperty('--sky-wind-period', `${ui.period}s`);
   root.style.setProperty('--sky-dew', ui.dew.toFixed(2));
-  root.style.setProperty('--sky-dew-beads', dewTile(ui.dew * 0.32));
   root.setAttribute('data-sky-wind', ui.dir);
 };
 
 export const clearWeatherUi = (root = document.documentElement) => {
-  ['--sky-wind', '--sky-wind-period', '--sky-dew', '--sky-dew-beads'].forEach((p) => root.style.removeProperty(p));
+  ['--sky-wind', '--sky-wind-period', '--sky-dew'].forEach((p) => root.style.removeProperty(p));
   root.removeAttribute('data-sky-wind');
 };

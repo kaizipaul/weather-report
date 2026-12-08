@@ -411,8 +411,9 @@ const FRAGMENT = /* glsl */`
   // how soft its edge (seen through mist), and how far it clears the mist
   // round it and the wet edge of a track (kept, but the mist is on the
   // inner face, out of their reach)
-  struct Drop { vec2 n; float sd; float r; float w; float soft; float clear; float edge; };
-  #define NO_DROP Drop(vec2(0.0), 1e3, 0.0, 0.0, 0.0, 0.0, 0.0)
+  // (fresh: 1 for water just thrown by a hit, still moving; 0 once it lies)
+  struct Drop { vec2 n; float sd; float r; float w; float soft; float clear; float edge; float fresh; };
+  #define NO_DROP Drop(vec2(0.0), 1e3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
   // Two drops that touch merge: water pulls itself into one body, so
   // their outlines are joined with a smooth minimum (a neck of water
@@ -425,7 +426,7 @@ const FRAGMENT = /* glsl */`
     b.edge = max(b.edge, d.edge);
     if (d.sd > 100.0 || d.w <= 0.001) return;
     if (b.sd > 100.0) {
-      b.n = d.n; b.sd = d.sd; b.r = d.r; b.w = d.w; b.soft = d.soft;
+      b.n = d.n; b.sd = d.sd; b.r = d.r; b.w = d.w; b.soft = d.soft; b.fresh = d.fresh;
       return;
     }
     float k = 0.45 * min(b.r, d.r) + 1e-5;
@@ -436,6 +437,7 @@ const FRAGMENT = /* glsl */`
     b.r = mix(d.r, b.r, h);
     b.w = mix(d.w, b.w, h);
     b.soft = mix(d.soft, b.soft, h);
+    b.fresh = mix(d.fresh, b.fresh, h);
   }
 
   // one layer of beads in cells "cell" reference units across: each cell
@@ -540,6 +542,7 @@ const FRAGMENT = /* glsl */`
     o.n = d / rad;
     o.w = fade;
     o.soft = soft * rad * cell * 0.16;
+    o.fresh = 1.0 - smoothstep(0.0, 0.18, age);
     // the crown: flung out in the first instants, left lying as beads;
     // sprayed downwind (the wind across the pane) and sagging as they go
     float out1 = smoothstep(0.0, 0.04, age);
@@ -560,6 +563,7 @@ const FRAGMENT = /* glsl */`
         ring.n = (d / max(dist, 1e-4)) * clamp((dist - R) / max(th, 1e-4), -1.0, 1.0);
         ring.w = 1.0 - k * k;
         ring.soft = o.soft;
+        ring.fresh = 1.0 - k * k;
         keep(o, ring);
       }
     }
@@ -582,6 +586,7 @@ const FRAGMENT = /* glsl */`
       sp.n = ds / max(sr, 1e-4);
       sp.w = fade;
       sp.soft = o.soft;
+      sp.fresh = 1.0 - smoothstep(0.04, 0.35, age);
       keep(o, sp);
     }
     return o;
@@ -807,7 +812,9 @@ const FRAGMENT = /* glsl */`
       if (dropPx < 2.5) {
         // too small to see into: a faint lighter speck
         dropCol = mix(around, lit, 0.3) * 1.1 + 0.004 + 0.018 * uNight;
-        a *= 0.55;
+        // (a droplet still flying off a splash: a speck that flashes)
+        dropCol += lit * 0.9 * best.fresh;
+        a *= mix(0.55, 0.9, best.fresh);
       } else {
         dropCol = mix(seen, around * 1.15, 0.12 + 0.2 * uNight) * 1.06;
         // the sides: light bends out of view there, less at the top (lit
@@ -841,6 +848,20 @@ const FRAGMENT = /* glsl */`
         dropCol += room * (rimN * 1.1 + pin * 3.0);
         // and a flash outside lights the whole lens
         dropCol += flashL * (0.35 + 0.6 * cres + 0.8 * lip);
+        // a splash, while its water still moves: the ring's thin sheet and
+        // the flung droplets are steep, sharply curved surfaces, so each
+        // catches the bright sky above as a tight specular point or arc,
+        // the brightest thing on the pane for a moment, on the side
+        // facing up; it goes as the water settles into beads.
+        if (best.fresh > 0.01) {
+          vec3 N = normalize(vec3(n, max(z, 0.05)));
+          vec3 L = normalize(vec3(-0.15, 0.75, 0.65));
+          float spec = pow(max(dot(N, L), 0.0), 48.0);
+          // (Fresnel: off its steep sides it mirrors more)
+          float fres = 0.04 + 0.96 * pow(1.0 - z, 5.0);
+          vec3 skyL = lit + flashL;
+          dropCol += skyL * best.fresh * (spec * 2.2 + fres * 0.5 * smoothstep(-0.2, 0.6, n.y));
+        }
       }
       dropCol = max(dropCol, vec3(0.0));
     }

@@ -1081,7 +1081,7 @@ export default function createSky(canvas, {
   const stars = physical ? createStarField(renderer, {
     view,
     // eslint-disable-next-line no-use-before-define
-    onLoad: () => { if (!frame) render(); },
+    onLoad: () => { requestRender(); },
   }) : null;
   // (the stars reach the screen in the last pass, at its full sharpness)
   if (post && stars) {
@@ -1094,7 +1094,7 @@ export default function createSky(canvas, {
     const loader = new TextureLoader();
     const base = `${import.meta.env.BASE_URL}sky`;
     // eslint-disable-next-line no-use-before-define
-    const redraw = () => { if (!frame) render(); };
+    const redraw = () => { requestRender(); };
     const color = loader.load(`${base}/moon.jpg`, redraw);
     color.colorSpace = SRGBColorSpace;
     const height = loader.load(`${base}/moon_height.jpg`, redraw);
@@ -1297,7 +1297,30 @@ export default function createSky(canvas, {
   let clock = seed ?? Math.random() * 100;
   sky.uniforms.uGradeAmt.value = gradeMode === 'none' ? 0 : 1;
   let toneAge = Infinity;
-  const toneRows = new Uint8Array(4 * 4096);
+  let toneBusy = false;
+  let toneBufs = [];
+  let disposed = false;
+  // a sky that isn't running its frames (still, hidden, or not started
+  // yet) redraws after a change, but once per frame at most: the settings
+  // a page applies as it starts (theme, size, land, weather...) come in a
+  // burst, and each drawn at once was a whole frame, every shader
+  // compiling, the page frozen till the GPU finished
+  let pendingDraw = 0;
+  let pendingApply = false;
+  const requestRender = (withApply = false) => {
+    pendingApply = pendingApply || withApply;
+    if (frame || pendingDraw) return;
+    pendingDraw = requestAnimationFrame(() => {
+      pendingDraw = 0;
+      const a = pendingApply;
+      pendingApply = false;
+      if (frame) return;
+      // eslint-disable-next-line no-use-before-define
+      if (a) apply();
+      // eslint-disable-next-line no-use-before-define
+      render();
+    });
+  };
   let lastLight = null;
   let lastFlash = 0;
   // lightning on the page's glass too (skyLight.js): only on change
@@ -1641,51 +1664,74 @@ export default function createSky(canvas, {
   // part of the screen (where titles and the hero sit over it), from a few
   // rows of the 8-bit picture; read rarely, since a read waits on the GPU
   const measureTone = (shown) => {
-    if (!onTone || toneAge < TONE_EVERY) return;
+    if (!onTone || toneAge < TONE_EVERY || toneBusy) return;
     toneAge = 0;
     const w = Math.min(shown.width, 4096);
-    const lin = (v) => {
-      const c = v / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    };
-    let sum = 0;
-    let n = 0;
-    // and its average colour (linear, back to sRGB below), for the glass tint
-    const rgb = [0, 0, 0];
-    [0.45, 0.55, 0.65, 0.75, 0.85].forEach((f) => {
-      renderer.readRenderTargetPixels(shown, 0, Math.floor(shown.height * f), w, 1, toneRows);
-      for (let x = 0; x < w; x += 4) {
-        const i = x * 4;
-        const r = lin(toneRows[i]);
-        const g = lin(toneRows[i + 1]);
-        const b = lin(toneRows[i + 2]);
-        sum += 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        rgb[0] += r;
-        rgb[1] += g;
-        rgb[2] += b;
-        n += 1;
+    // five rows across the upper part, then the top and bottom rows (the
+    // target's rows run from the bottom)
+    const rows = [0.45, 0.55, 0.65, 0.75, 0.85].map((f) => Math.floor(shown.height * f))
+      .concat([shown.height - 1, 0]);
+    if (toneBufs.length !== rows.length || toneBufs[0].length < w * 4) {
+      toneBufs = rows.map(() => new Uint8Array(w * 4));
+    }
+    const finish = () => {
+      const lin = (v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      let sum = 0;
+      let n = 0;
+      // and its average colour (linear, back to sRGB below), for the glass tint
+      const rgb = [0, 0, 0];
+      for (let r = 0; r < 5; r += 1) {
+        const row = toneBufs[r];
+        for (let x = 0; x < w; x += 4) {
+          const i = x * 4;
+          const cr = lin(row[i]);
+          const cg = lin(row[i + 1]);
+          const cb = lin(row[i + 2]);
+          sum += 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+          rgb[0] += cr;
+          rgb[1] += cg;
+          rgb[2] += cb;
+          n += 1;
+        }
       }
-    });
-    const srgb = (c) => {
-      const v = c / Math.max(1, n);
-      return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+      const srgb = (c) => {
+        const v = c / Math.max(1, n);
+        return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+      };
+      // the colour along the top and bottom rows, averaged as displayed
+      const edge = (row) => {
+        const c = [0, 0, 0];
+        let k = 0;
+        for (let x = 0; x < w; x += 4) {
+          const i = x * 4;
+          c[0] += row[i];
+          c[1] += row[i + 1];
+          c[2] += row[i + 2];
+          k += 1;
+        }
+        return c.map((v) => Math.round(v / Math.max(1, k)));
+      };
+      const edges = { top: edge(toneBufs[5]), bottom: edge(toneBufs[6]) };
+      onTone(sum / Math.max(1, n), rgb.map(srgb), edges);
     };
-    // the colour along the top and bottom rows (the target's rows run
-    // from the bottom), averaged as displayed
-    const edge = (y) => {
-      renderer.readRenderTargetPixels(shown, 0, y, w, 1, toneRows);
-      const c = [0, 0, 0];
-      let k = 0;
-      for (let x = 0; x < w; x += 4) {
-        const i = x * 4;
-        c[0] += toneRows[i];
-        c[1] += toneRows[i + 1];
-        c[2] += toneRows[i + 2];
-        k += 1;
-      }
-      return c.map((v) => Math.round(v / Math.max(1, k)));
-    };
-    onTone(sum / Math.max(1, n), rgb.map(srgb), { top: edge(shown.height - 1), bottom: edge(0) });
+    // read without waiting on the GPU where it can (WebGL2: the rows come
+    // back a frame or two later); a read that waits stalls the page until
+    // every pass queued before it has finished, the first frame's shaders
+    // compiling included
+    if (renderer.capabilities.isWebGL2 && renderer.readRenderTargetPixelsAsync) {
+      toneBusy = true;
+      const read = (y, i) => renderer.readRenderTargetPixelsAsync(shown, 0, y, w, 1, toneBufs[i]);
+      Promise.all(rows.map(read))
+        .then(() => { if (!disposed) finish(); })
+        .catch(() => {})
+        .finally(() => { toneBusy = false; });
+      return;
+    }
+    rows.forEach((y, i) => renderer.readRenderTargetPixels(shown, 0, y, w, 1, toneBufs[i]));
+    finish();
   };
 
   // the atmosphere's tables follow the sun, moon and haze (and skip the
@@ -1858,10 +1904,7 @@ export default function createSky(canvas, {
     lightning.setSize(fw, fh);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    if (!frame) {
-      apply();
-      render();
-    }
+    requestRender(true);
   };
 
   // panels can use the sky's lenses now; a still sky (no frame loop)
@@ -1883,10 +1926,7 @@ export default function createSky(canvas, {
     set(next, instant = false) {
       Object.assign(target, next);
       if (instant || still) Object.assign(now, target);
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // follow the target closely (a scrubbed or played moment) or ease gently
     follow(on) {
@@ -1896,10 +1936,7 @@ export default function createSky(canvas, {
     // away from the viewer; null for a guess from the weather
     setWind(next) {
       wind = next;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // the land under the sky: kind 'sea' | 'hills' | 'plain' (landKind.js),
     // and a seed for which hills
@@ -1919,21 +1956,18 @@ export default function createSky(canvas, {
     // thaw }, 0–1, or null for none known (today's snowfall then)
     setSnowGround(next) {
       snowGround = next;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // moonlit snow: a faint cold blue (true, the default) or silver-grey
     setMoonSnow(blue) {
       sky.uniforms.uMoonBlue.value = blue ? 1 : 0;
-      if (!frame) render();
+      requestRender();
     },
     // the grass's season (land/season.js): { green, bloom }, 0–1
     setSeason({ green = 0.4, bloom = 0.2 } = {}) {
       sky.uniforms.uGreen.value = green;
       sky.uniforms.uBloom.value = bloom;
-      if (!frame) render();
+      requestRender();
     },
     // the plants (land/flora.js): { conifer, med, savanna, turn, bare }, 0–1
     setFlora({
@@ -1948,12 +1982,12 @@ export default function createSky(canvas, {
       u.uTurn.value = turn;
       u.uBare.value = bare;
       u.uLarch.value.set(larchTurn, larchBare);
-      if (!frame) render();
+      requestRender();
     },
     // (debug: the screen-space crepuscular stripes on or off)
     setRays(on) {
       sky.uniforms.uRays.value = on ? 1 : 0;
-      if (!frame) render();
+      requestRender();
     },
     // (debug, for recording a still sky in motion one frame at a time:
     // the clock set to t seconds and a frame drawn, its clouds accumulated
@@ -1985,7 +2019,7 @@ export default function createSky(canvas, {
       sky.uniforms.uGlowAmount.value = amount;
       clouds?.uniforms.uCityGlow.value.fromArray(rgb);
       if (post) post.film.uGlow.value = amount;
-      if (!frame) render();
+      requestRender();
     },
     setScene(mode) {
       view.setHorizon(mode === 'sky' ? SKY_ONLY_NDC : undefined);
@@ -1998,10 +2032,7 @@ export default function createSky(canvas, {
       landTo.hills = kind === 'hills' ? 1 : 0;
       sky.uniforms.uLandSeed.value = seed;
       if (instant || still || !frame) Object.assign(land, landTo);
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // where the page's text sits, for the drops on the glass to keep
     // clear: [{ x, y, w, h }] CSS pixels in a vw × vh viewport
@@ -2011,7 +2042,7 @@ export default function createSky(canvas, {
       const f = filmUniforms();
       f.tUiMask.value = glass.uiTexture;
       f.uUiOn.value = glass.uniforms.uUiOn.value;
-      if (!frame) render();
+      requestRender();
     },
     // how readily the window fogs, 0–1 (glassFog.js); null for a guess
     // how frosted the window is, 0–1 (glassFrost.js)
@@ -2021,25 +2052,16 @@ export default function createSky(canvas, {
       glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostOnGlass = Number.isFinite(next) ? next : 0;
       frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // the lakes frozen, 0-1 (land/lakeIce.js)
     setLakeIce(next) {
       sky.uniforms.uIce.value = Number.isFinite(next) ? next : 0;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     setGlassFog(next) {
       fogOnGlass = next;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // `phase` 0 new, 0.5 full; `south` mirrors it for the southern
     // hemisphere; `up` 0 to 1, whether it is above the horizon
@@ -2048,10 +2070,7 @@ export default function createSky(canvas, {
       moon = { phase, up };
       sky.uniforms.uMoonFlip.value = south ? -1 : 1;
       sky.uniforms.uMoonUp.value = up;
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // where the stars stand: the sun's hour angle (radians from solar
     // noon), the day of the year and the latitude (degrees)
@@ -2073,7 +2092,7 @@ export default function createSky(canvas, {
       u.uNorth.value.set(nx / nl, 0, nz / nl);
       u.uAurora.value = act;
       u.uAuroraN.value = (67 - 9 * act - Math.abs(lat)) * 111;
-      if (!frame) render();
+      requestRender();
     },
     setTheme(dark, bg) {
       themeDark = dark ? 1 : 0;
@@ -2081,10 +2100,7 @@ export default function createSky(canvas, {
       // in the dark one (-½ stop); readability is the text's job
       if (post) post.uniforms.uExpoBias.value = dark ? 0.7 : 1;
       if (bg) sky.uniforms.uBg.value.setRGB(bg[0] / 255, bg[1] / 255, bg[2] / 255);
-      if (!frame) {
-        apply();
-        render();
-      }
+      requestRender(true);
     },
     // time each pass on the GPU (where the browser can), or stop
     setProfile(on) {
@@ -2112,7 +2128,9 @@ export default function createSky(canvas, {
       frame = 0;
     },
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(pendingDraw);
       frame = 0;
       lightning.dispose();
       [sky, blit].forEach((m) => m.dispose());

@@ -239,7 +239,15 @@ const Sky = () => {
     let alive = true;
     let stop = () => {};
 
-    import('./skyScene').then(({ default: createSky }) => {
+    // (the sky starts once the page has painted and the browser is idle:
+    // its first frame compiles every shader, which holds the page, and in
+    // Firefox that can't happen in the background; the cards and the
+    // weather come first, the sky fades in behind them)
+    const idle = window.requestIdleCallback
+      ? (fn) => window.requestIdleCallback(fn, { timeout: 1500 })
+      : (fn) => setTimeout(fn, 200);
+    const whenIdle = () => new Promise((r) => { requestAnimationFrame(() => idle(r)); });
+    Promise.all([import('./skyScene'), whenIdle()]).then(([{ default: createSky }]) => {
       if (!alive) return;
       const still = debug.freeze
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

@@ -171,6 +171,121 @@ export const starsFor = (timeline) => {
   return stars;
 };
 
+// How much of a disc of radius 1 a circle of radius R, d away, covers (0 to 1)
+export const coverOf = (d, R = 1) => {
+  if (d >= 1 + R) return 0;
+  if (d <= Math.abs(R - 1)) return R >= 1 ? 1 : R * R;
+  const a = Math.acos((d * d + 1 - R * R) / (2 * d));
+  const b = Math.acos((d * d + R * R - 1) / (2 * d * R));
+  const k = Math.sqrt((-d + 1 + R) * (d + 1 - R) * (d - 1 + R) * (d + 1 + R));
+  return (a + R * R * b - k / 2) / Math.PI;
+};
+
+// the distance that covers `cover` of the disc
+export const gapFor = (cover, R = 1) => {
+  let lo = Math.abs(R - 1);
+  let hi = 1 + R;
+  for (let k = 0; k < 40; k += 1) {
+    const mid = (lo + hi) / 2;
+    if (coverOf(mid, R) > cover) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+};
+
+// Earth's shadow on a moon of radius r: the part of the disc inside a
+// circle of radius R*r whose centre is d*r away along +x
+export const umbraPath = (cover, r = 1, R = 2.7) => {
+  const d = gapFor(cover, R);
+  const x = (d * d + 1 - R * R) / (2 * d);
+  const y = Math.sqrt(Math.max(0, 1 - x * x));
+  const f = (v) => (v * r).toFixed(3);
+  return `M${f(x)} ${f(-y)}A${r} ${r} 0 ${x < 0 ? 1 : 0} 1 ${f(x)} ${f(y)}`
+    + `A${f(R)} ${f(R)} 0 ${x > d ? 1 : 0} 1 ${f(x)} ${f(-y)}Z`;
+};
+
+// the umbra's radius in moon radii, and a moon's size against the sun's at an annular
+const UMBRA = 2.7;
+const ANNULAR_MOON = 0.92;
+// a partial sun is drawn at most this covered, so its crescent shows at this size
+const MAX_BITE = 0.8;
+
+// how dark the sky goes at an eclipse's peak; a total one is a short dusk
+const dimOf = (e) => (e.kind === 'total' ? 0.8 : 0.62 * e.cover ** 1.6);
+
+// The sky darkening through a solar eclipse: a band over the sky's own,
+// deepest at the peak.
+const dimBand = (e, length) => {
+  const a = dimOf(e);
+  if (a < 0.02) return '';
+  const p = (m) => `${((m / length) * 100).toFixed(2)}%`;
+  const c = (k) => `rgb(8 11 20 / ${(a * k).toFixed(3)})`;
+  const sharp = e.kind === 'total' ? 12 : (e.at - e.from) / 3;
+  return `linear-gradient(90deg, transparent ${p(e.from)}, ${c(0.3)} ${p((e.from + e.at - sharp) / 2)}, `
+    + `${c(1)} ${p(e.at - sharp / 4)}, ${c(1)} ${p(e.at + sharp / 4)}, `
+    + `${c(0.3)} ${p((e.to + e.at + sharp) / 2)}, transparent ${p(e.to)})`;
+};
+
+// The eclipses on the scale, and what they do to the sun, the moon and the
+// sky: the eclipsed body moves to its peak, the sky dims under a solar one,
+// and stars come out at totality.
+export const withEclipses = (timeline, sky, eclipses = []) => {
+  const { length, t0 } = timeline;
+  const atOf = (t) => (t / 1000 - t0) / 60;
+  const list = eclipses
+    .map((e) => ({
+      ...e, at: atOf(e.peak), from: atOf(e.begin), to: atOf(e.end),
+    }))
+    .filter((e) => e.at >= 0 && e.at <= length);
+  if (!list.length) return { ...sky, eclipses: [] };
+
+  let { suns, moon, stars } = sky;
+  let dim = '';
+  list.filter((e) => e.body === 'sun').forEach((e) => {
+    const i = suns.findIndex((s) => e.at >= s.from && e.at <= s.to);
+    const R = e.kind === 'annular' ? ANNULAR_MOON : 1;
+    const eclipse = {
+      kind: e.kind,
+      gap: e.kind === 'partial' ? gapFor(Math.min(e.cover, MAX_BITE), R) : 0,
+      size: R,
+    };
+    if (i >= 0) {
+      suns = suns.map((s, k) => (k === i
+        ? {
+          ...s, at: e.at, y: arcY(s.from, s.to, e.at), eclipse,
+        }
+        : s));
+    }
+    // the moon is the dark disc in front of the sun
+    moon = null;
+    dim = [dim, dimBand(e, length)].filter(Boolean).join(', ');
+    if (e.kind === 'total' || e.cover > 0.97) {
+      const rnd = random(e.peak / 1000);
+      stars = stars.concat(Array.from({ length: 6 }, () => ({
+        at: e.at + (rnd() - 0.5) * 50, top: 6 + rnd() * 50, o: 0.55 + rnd() * 0.4,
+      })));
+    }
+  });
+  list.filter((e) => e.body === 'moon').forEach((e) => {
+    if (!moon) return;
+    const from = e.at - MOON_HALF;
+    const to = e.at + MOON_HALF;
+    moon = {
+      ...moon,
+      at: e.at,
+      y: arcY(from, to, e.at),
+      path: arcPath(from, to),
+      eclipse: {
+        kind: e.kind,
+        umbra: e.kind === 'total' ? null : umbraPath(e.cover, 7, UMBRA),
+      },
+    };
+  });
+  return {
+    ...sky, suns, moon, stars, dim, eclipses: list,
+  };
+};
+
 const weekday = (date, days) => {
   if (!date) return '';
   const d = new Date(`${date}T12:00:00Z`);
@@ -178,7 +293,9 @@ const weekday = (date, days) => {
   return d.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
 };
 
-const scrubSky = (timeline, { sunrise = '', sunset = '', lat = 0 } = {}) => {
+const scrubSky = (timeline, {
+  sunrise = '', sunset = '', lat = 0, eclipses = [],
+} = {}) => {
   if (!timeline) return null;
   const {
     hours, length, start, date,
@@ -196,7 +313,7 @@ const scrubSky = (timeline, { sunrise = '', sunset = '', lat = 0 } = {}) => {
   const suns = sunArcs(timeline, sunrise, sunset);
   const midnight = 1440 - (start % 1440);
 
-  return {
+  return withEclipses(timeline, {
     y,
     line: curvePath(temps, y),
     // the stretch below freezing is drawn ice-blue, under a 0° line
@@ -211,7 +328,8 @@ const scrubSky = (timeline, { sunrise = '', sunset = '', lat = 0 } = {}) => {
       ? { at: midnight, label: weekday(date, 1) }
       : null,
     tempAt: (at) => curveAt(temps, at),
-  };
+    dim: '',
+  }, eclipses);
 };
 
 export default scrubSky;

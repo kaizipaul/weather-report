@@ -86,3 +86,35 @@ describe('TimeScrubber', () => {
     expect(container.querySelector('.scrubber-glass')).toHaveAttribute('aria-hidden', 'true');
   });
 });
+
+describe('TimeScrubber on an eclipse day', () => {
+  // London, 12 August 2026: 91% of the sun covered at 18:13 (clocks in UTC here)
+  const E0 = Date.UTC(2026, 7, 12, 9) / 1000;
+  const summer = Array.from({ length: 24 }, (_, i) => ({
+    epoch: E0 + i * 3600, temp: 18 + (i % 4), code: 1000, isDay: i <= 11 || i >= 20,
+  }));
+  const eclipseDay = () => render(
+    <TimeScrubber
+      hours={summer}
+      localTime="2026-08-12 09:00"
+      sunrise="05:44"
+      sunset="20:31"
+      lat={51.5}
+      lon={-0.13}
+    />,
+  );
+
+  it('pins the eclipse with how much of the sun goes', async () => {
+    const { container } = eclipseDay();
+    const pin = await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
+    expect(pin.querySelector('svg')).not.toBeNull();
+    expect(container.querySelectorAll('.scrubber-eclipse[data-kind="partial"]')).toHaveLength(2);
+  });
+
+  it('jumps to it from the phone row, naming it in the readout and the slider', async () => {
+    const { container } = eclipseDay();
+    fireEvent.click(await screen.findByRole('button', { name: /Partial solar eclipse/ }));
+    expect(container.querySelector('.scrubber-read-event')).toHaveTextContent('Partial solar eclipse');
+    expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toMatch(/^18:1\d, .*partial solar eclipse$/);
+  });
+});

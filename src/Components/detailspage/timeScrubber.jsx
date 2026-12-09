@@ -9,6 +9,9 @@ import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
 import { buildTimeline, clockOf, sampleAt } from './timeline';
 import skyBand from './skyBand';
 import scrubSky, { moonLitPath, moonMirrored } from './scrubSky';
+import {
+  eclipseName, eclipseShare, findEclipses, loadEngine,
+} from '../sky/celestial/eclipses';
 import { skyScrub } from '../sky/skyScrub';
 import conditionText from '../weathericon/conditionText';
 import './scrubber.css';
@@ -44,14 +47,18 @@ const Moon = ({ moon, length }) => (
     style={{ left: pct(moon.at, length), top: `${moon.y}%`, '--lit': moon.lit }}
     data-day={moon.day || undefined}
     data-dark={moon.dark || undefined}
+    data-eclipse={moon.eclipse?.kind}
   >
     <circle className="scrubber-moon-disc" r="7" />
-    {!moon.dark && (
+    {!moon.dark && moon.eclipse?.kind !== 'total' && (
       <path
         className="scrubber-moon-lit"
         d={moonLitPath(moon.phase, 7)}
         transform={moonMirrored(moon) ? 'scale(-1 1)' : undefined}
       />
+    )}
+    {moon.eclipse?.umbra && (
+      <path className="scrubber-moon-umbra" d={moon.eclipse.umbra} transform="rotate(150)" />
     )}
   </svg>
 );
@@ -64,9 +71,49 @@ Moon.propTypes = {
     phase: PropTypes.number,
     day: PropTypes.bool,
     dark: PropTypes.bool,
+    eclipse: PropTypes.shape({ kind: PropTypes.string, umbra: PropTypes.string }),
   }).isRequired,
   length: PropTypes.number.isRequired,
 };
+
+// the sun with the moon across it: a bite, a ring, or a black disc in its corona
+const EclipsedSun = ({ sun, length }) => {
+  const { kind, gap, size } = sun.eclipse;
+  return (
+    <svg
+      className="scrubber-eclipse"
+      viewBox="-8 -8 16 16"
+      data-kind={kind}
+      style={{ left: pct(sun.at, length), top: `${sun.y}%` }}
+    >
+      <circle className="scrubber-eclipse-sun" r="7" />
+      <circle className="scrubber-eclipse-moon" cx={gap * 7 * 0.8} cy={gap * 7 * -0.6} r={7 * size} />
+    </svg>
+  );
+};
+
+EclipsedSun.propTypes = {
+  sun: PropTypes.shape({
+    at: PropTypes.number,
+    y: PropTypes.number,
+    eclipse: PropTypes.shape({
+      kind: PropTypes.string, gap: PropTypes.number, size: PropTypes.number,
+    }),
+  }).isRequired,
+  length: PropTypes.number.isRequired,
+};
+
+// in the style of the lucide icons beside it
+const EclipseIcon = ({ body }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    {body === 'sun'
+      ? <circle cx="15" cy="10" r="6" fill="currentColor" stroke="none" />
+      : <path d="M12 3a9 9 0 0 0 0 18a5 9 0 0 0 0-18z" fill="currentColor" stroke="none" />}
+  </svg>
+);
+
+EclipseIcon.propTypes = { body: PropTypes.string.isRequired };
 
 // The sky through the day ahead: the band's colours, stars, the sun and
 // moon on their arcs, midnight, and the temperature line. The loupe holds a
@@ -78,7 +125,11 @@ const SkyLayer = ({
   const ticks = [];
   if (zoomed) for (let m = 15; m < length; m += 15) ticks.push(m);
   return (
-    <span className="scrubber-sky" data-zoomed={zoomed || undefined} style={{ background: band }}>
+    <span
+      className="scrubber-sky"
+      data-zoomed={zoomed || undefined}
+      style={{ background: [sky.dim, band].filter(Boolean).join(', ') }}
+    >
       {sky.stars.map((s) => (
         <i
           key={`${s.at.toFixed(2)}-${s.top.toFixed(2)}`}
@@ -109,8 +160,9 @@ const SkyLayer = ({
           {!zoomed && <b>{sky.midnight.label}</b>}
         </i>
       )}
-      {sky.suns.map((s) => (
-        <i key={s.from} className="scrubber-sun-disc" style={{ left: pct(s.at, length), top: `${s.y}%` }} />
+      {sky.suns.map((s) => (s.eclipse
+        ? <EclipsedSun key={s.from} sun={s} length={length} />
+        : <i key={s.from} className="scrubber-sun-disc" style={{ left: pct(s.at, length), top: `${s.y}%` }} />
       ))}
       {sky.moon && <Moon moon={sky.moon} length={length} />}
       {!zoomed && signed && <b className="scrubber-zero-label" style={{ top: `${sky.zero}%` }}>0°</b>}
@@ -143,6 +195,7 @@ SkyLayer.propTypes = {
     moon: PropTypes.shape({ path: PropTypes.string }),
     stars: PropTypes.arrayOf(PropTypes.shape({ at: num, top: num, o: num })),
     midnight: PropTypes.shape({ at: num, label: PropTypes.string }),
+    dim: PropTypes.string,
   }).isRequired,
   band: PropTypes.string,
   length: PropTypes.number.isRequired,
@@ -156,7 +209,8 @@ SkyLayer.propTypes = {
 // the day's sky, and the thumb, a pill riding the temperature line, opens
 // into a loupe while it's hovered, held or focused.
 const TimeScrubber = ({
-  hours, events = [], localTime = '', sunrise = '', sunset = '', lat = 0, onMoment = () => {},
+  hours, events = [], localTime = '', sunrise = '', sunset = '', lat = 0, lon = 0,
+  onMoment = () => {},
 }) => {
   const id = useId().replace(/:/g, '');
   const timeline = useMemo(
@@ -165,10 +219,28 @@ const TimeScrubber = ({
   );
   // the rail painted with the sky through the day ahead
   const band = useMemo(() => skyBand(timeline), [timeline]);
+  // eclipses seen from here over the day ahead, partial ones too
+  const [eclipses, setEclipses] = useState([]);
+  const from = timeline?.t0;
+  const until = timeline ? timeline.t0 + timeline.length * 60 : null;
+  useEffect(() => {
+    let live = true;
+    setEclipses([]);
+    if (!Number.isFinite(from)) return undefined;
+    loadEngine()
+      .then((engine) => {
+        if (live) setEclipses(findEclipses(engine, from * 1000, until * 1000, lat, lon));
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [from, until, lat, lon]);
   const sky = useMemo(
-    () => scrubSky(timeline, { sunrise, sunset, lat }),
-    [timeline, sunrise, sunset, lat],
+    () => scrubSky(timeline, {
+      sunrise, sunset, lat, eclipses,
+    }),
+    [timeline, sunrise, sunset, lat, eclipses],
   );
+  const eclipseAt = (v) => sky?.eclipses.find((e) => v >= e.from && v <= e.to);
   const [at, setAt] = useState(null); // null: following now
   const value = at ?? timeline?.now ?? 0;
   const moment = timeline && at !== null ? sampleAt(timeline, value) : null;
@@ -217,6 +289,7 @@ const TimeScrubber = ({
   const time = at === null ? 'Now' : shown.clock;
   const nextDay = Math.floor((timeline.start + value) / 1440) > 0 ? sky.midnight?.label : '';
   const text = conditionText(shown.code, shown.isDay);
+  const happening = eclipseAt(value);
   const lineY = sky.y(sky.tempAt(value)) / 100;
 
   return (
@@ -235,7 +308,8 @@ const TimeScrubber = ({
           <p className="scrubber-read" aria-hidden="true">
             <span>{at === null ? 'Now' : `${nextDay ? `${nextDay} ` : ''}${shown.clock}`}</span>
             <span>{`${Math.round(shown.temp)}°`}</span>
-            {text && <span>{text}</span>}
+            {happening && <span className="scrubber-read-event">{eclipseName(happening)}</span>}
+            {!happening && text && <span>{text}</span>}
           </p>
           <button
             type="button"
@@ -265,7 +339,9 @@ const TimeScrubber = ({
         format={(v) => {
           const m = sampleAt(timeline, v);
           const t = conditionText(m.code, m.isDay);
-          return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`;
+          const e = eclipseAt(v);
+          return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`
+            + `${e ? `, ${eclipseName(e).toLowerCase()}` : ''}`;
         }}
       >
         <SliderControl className="scrubber-control" onPointerDown={press}>
@@ -318,8 +394,19 @@ const TimeScrubber = ({
         </SliderControl>
       </Slider>
 
-      {timeline.events.length > 0 && (
+      {timeline.events.length + sky.eclipses.length > 0 && (
         <div className="scrubber-pins" aria-hidden="true">
+          {sky.eclipses.map((e) => (
+            <span
+              key={`eclipse-${e.peak}`}
+              className="scrubber-pin"
+              data-covered={(open && Math.abs(e.at - value) < 100) || undefined}
+              style={{ left: pct(e.at, length) }}
+            >
+              <EclipseIcon body={e.body} />
+              {`${clockOf(timeline.start + e.at)} · ${eclipseShare(e)}`}
+            </span>
+          ))}
           {timeline.events.map((e) => {
             const Icon = e.kind === 'sunrise' ? Sunrise : Sunset;
             let edge;
@@ -372,6 +459,18 @@ const TimeScrubber = ({
               {sunrise}
             </span>
           )}
+          {sky.eclipses.map((e) => (
+            <button
+              key={`eclipse-${e.peak}`}
+              type="button"
+              className="scrubber-sun-eclipse"
+              onClick={() => setAt(Math.round(e.at))}
+            >
+              <EclipseIcon body={e.body} />
+              <span className="sr-only">{eclipseName(e)}</span>
+              {`${clockOf(timeline.start + e.at)} · ${eclipseShare(e)}`}
+            </button>
+          ))}
           {sunset && (
             <span>
               <Sunset aria-hidden="true" />
@@ -400,6 +499,7 @@ TimeScrubber.propTypes = {
   sunrise: PropTypes.string,
   sunset: PropTypes.string,
   lat: PropTypes.number,
+  lon: PropTypes.number,
   onMoment: PropTypes.func,
 };
 

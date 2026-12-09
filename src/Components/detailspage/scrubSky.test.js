@@ -1,5 +1,5 @@
 import scrubSky, {
-  arcY, curveAt, moonLitPath, moonMirrored, sunArcs,
+  arcY, coverOf, curveAt, gapFor, moonLitPath, moonMirrored, sunArcs, umbraPath,
 } from './scrubSky';
 import { buildTimeline } from './timeline';
 import { moonPhase } from '../sky/celestial/moonPhase';
@@ -99,4 +99,72 @@ test('stars only shine where it is night', () => {
   const sky = scrubSky(mild);
   expect(sky.stars.length).toBeGreaterThan(10);
   sky.stars.forEach((s) => expect(s.at < 14 * 60 + 27 || s.at > 22 * 60 + 76).toBe(true));
+});
+
+describe('eclipses', () => {
+  const at = (minutes) => (T0 + minutes * 60) * 1000;
+  const solar = (kind, cover) => ({
+    body: 'sun', kind, cover, peak: at(18 * 60), begin: at(17 * 60), end: at(19 * 60),
+  });
+  const lunar = (kind, cover) => ({
+    body: 'moon', kind, cover, peak: at(8 * 60), begin: at(7 * 60), end: at(9 * 60),
+  });
+  const opts = { sunrise: '07:52', sunset: '15:51' };
+
+  test('the cover of two discs, and the distance that gives one', () => {
+    expect(coverOf(0)).toBe(1);
+    expect(coverOf(2)).toBe(0);
+    expect(coverOf(1)).toBeCloseTo(0.391, 3);
+    [0.1, 0.5, 0.91].forEach((c) => expect(coverOf(gapFor(c))).toBeCloseTo(c, 4));
+    [0.3, 0.97].forEach((c) => expect(coverOf(gapFor(c, 2.7), 2.7)).toBeCloseTo(c, 4));
+  });
+
+  test("Earth's shadow is a closed shape of two arcs", () => {
+    expect(umbraPath(0.5, 7)).toMatch(/^M[-\d.]+ [-\d.]+A7 7 0 [01] 1 [-\d.]+ [-\d.]+A18\.900 18\.900 0 [01] 1 [-\d.]+ [-\d.]+Z$/);
+  });
+
+  test('a partial solar eclipse puts the sun at its peak, bitten, and dims the sky a little', () => {
+    const sky = scrubSky(mild, { ...opts, eclipses: [solar('partial', 0.5)] });
+    expect(sky.eclipses).toHaveLength(1);
+    expect(sky.suns[0]).toMatchObject({ at: 18 * 60, eclipse: { kind: 'partial', size: 1 } });
+    expect(coverOf(sky.suns[0].eclipse.gap)).toBeCloseTo(0.5, 3);
+    expect(sky.moon).toBeNull();
+    expect(sky.dim).toMatch(/^linear-gradient/);
+    const darkest = Math.max(...[...sky.dim.matchAll(/\/ ([\d.]+)\)/g)].map((m) => Number(m[1])));
+    expect(darkest).toBeGreaterThan(0.15);
+    expect(darkest).toBeLessThan(0.3);
+  });
+
+  test('a deep partial is drawn with a crescent that still shows', () => {
+    const sky = scrubSky(mild, { ...opts, eclipses: [solar('partial', 0.97)] });
+    expect(coverOf(sky.suns[0].eclipse.gap)).toBeCloseTo(0.8, 3);
+  });
+
+  test('a total one is a short dusk with stars', () => {
+    const plain = scrubSky(mild, opts);
+    const sky = scrubSky(mild, { ...opts, eclipses: [solar('total', 1)] });
+    expect(sky.suns[0].eclipse).toMatchObject({ kind: 'total', gap: 0 });
+    expect(sky.dim).toContain('/ 0.800)');
+    expect(sky.stars.length).toBe(plain.stars.length + 6);
+  });
+
+  test('an annular one leaves a ring', () => {
+    const sky = scrubSky(mild, { ...opts, eclipses: [solar('annular', 0.85)] });
+    expect(sky.suns[0].eclipse).toMatchObject({ kind: 'annular', gap: 0 });
+    expect(sky.suns[0].eclipse.size).toBeLessThan(1);
+  });
+
+  test('a lunar eclipse moves the moon to its peak, in shadow or all copper', () => {
+    const partial = scrubSky(mild, { ...opts, eclipses: [lunar('partial', 0.6)] });
+    expect(partial.moon).toMatchObject({ at: 8 * 60, eclipse: { kind: 'partial' } });
+    expect(partial.moon.eclipse.umbra).toMatch(/^M/);
+    expect(partial.dim).toBe('');
+    const total = scrubSky(mild, { ...opts, eclipses: [lunar('total', 1)] });
+    expect(total.moon.eclipse).toEqual({ kind: 'total', umbra: null });
+  });
+
+  test('eclipses outside the window are left out', () => {
+    const late = { ...solar('total', 1), peak: at(30 * 60) };
+    expect(scrubSky(mild, { ...opts, eclipses: [late] }).eclipses).toEqual([]);
+  });
 });

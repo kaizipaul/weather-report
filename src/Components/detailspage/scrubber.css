@@ -61,6 +61,21 @@
   color: var(--text-muted);
 }
 
+/* an eclipse under way names itself in place of the weather */
+.scrubber-read .scrubber-read-event {
+  padding: 0.125rem 0.5625rem;
+  border-radius: 999px;
+  background: var(--text-strong);
+  color: var(--surface);
+  margin-inline-start: 0.625em;
+  font-size: 0.71875rem;
+  font-weight: 600;
+}
+
+.scrubber-read .scrubber-read-event::before {
+  content: none;
+}
+
 .scrubber-now svg {
   width: 13px;
   height: 13px;
@@ -223,6 +238,43 @@
   box-shadow: 0 0 14px 4px rgb(255 205 110 / 55%);
 }
 
+/* the sun with the moon across it; at totality, a black disc in its corona */
+.scrubber-eclipse {
+  position: absolute;
+  width: 1.125rem;
+  height: 1.125rem;
+  translate: -50% -50%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px rgb(255 215 122 / 90%)) drop-shadow(0 0 7px rgb(255 205 110 / 55%));
+}
+
+.scrubber-eclipse-sun {
+  fill: #ffd77a;
+}
+
+.scrubber-eclipse-moon {
+  fill: #0e1118;
+  stroke: rgb(255 255 255 / 22%);
+  stroke-width: 0.75;
+}
+
+.scrubber-eclipse[data-kind='annular'] .scrubber-eclipse-sun {
+  fill: #ffb54a;
+}
+
+.scrubber-eclipse[data-kind='total'] {
+  filter: drop-shadow(0 0 3px rgb(255 240 215 / 85%)) drop-shadow(0 0 9px rgb(200 215 255 / 50%));
+}
+
+.scrubber-eclipse[data-kind='total'] .scrubber-eclipse-sun {
+  fill: #fff6e1;
+}
+
+.scrubber-eclipse[data-kind='total'] .scrubber-eclipse-moon {
+  fill: #090b10;
+  stroke: none;
+}
+
 /* the moon's lit part from its phase; its glow grows with the light */
 .scrubber-moon {
   position: absolute;
@@ -249,6 +301,21 @@
 
 .scrubber-moon[data-day] .scrubber-moon-lit {
   fill-opacity: 0.75;
+}
+
+/* in Earth's shadow: a copper bite, or all of it copper at totality */
+.scrubber-moon-umbra {
+  fill: #7a2a16;
+  fill-opacity: 0.9;
+}
+
+.scrubber-moon[data-eclipse='total'] {
+  filter: drop-shadow(0 0 6px rgb(200 80 40 / 45%));
+}
+
+.scrubber-moon[data-eclipse='total'] .scrubber-moon-disc {
+  fill: #b4472a;
+  fill-opacity: 1;
 }
 
 /* near new: there but dark, a rim around a barely-there disc */
@@ -461,6 +528,18 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
+}
+
+.scrubber-sun-eclipse {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
 .scrubber-sun svg,

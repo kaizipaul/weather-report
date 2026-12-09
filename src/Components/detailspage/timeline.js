@@ -28,7 +28,7 @@ const nextDate = (date, days) => {
  * localTime: the city's clock now ("YYYY-MM-DD HH:MM")
  * Returns null without data, else
  *   { length, now, hours: [{ at, temp, code, isDay, clock }],
- *     daylight: [{ from, to }], date, start }
+ *     daylight: [{ from, to }], events: [{ kind, at, clock }], date, start, t0 }
  * with every position in minutes along the scale.
  */
 export const buildTimeline = (hours, events = [], localTime = '') => {
@@ -44,17 +44,17 @@ export const buildTimeline = (hours, events = [], localTime = '') => {
   // the daylight between sunrises and sunsets, starting as the first hour is
   const daylight = [];
   let from = hours[0].isDay ? 0 : null;
-  events
+  const marks = events
     .map((e) => ({ kind: e.kind, at: (e.epoch - t0) / 60 }))
     .filter((e) => e.at > 0 && e.at < length)
-    .sort((a, b) => a.at - b.at)
-    .forEach((e) => {
-      if (e.kind === 'sunrise' && from === null) from = e.at;
-      if (e.kind === 'sunset' && from !== null) {
-        daylight.push({ from, to: e.at });
-        from = null;
-      }
-    });
+    .sort((a, b) => a.at - b.at);
+  marks.forEach((e) => {
+    if (e.kind === 'sunrise' && from === null) from = e.at;
+    if (e.kind === 'sunset' && from !== null) {
+      daylight.push({ from, to: e.at });
+      from = null;
+    }
+  });
   if (from !== null) daylight.push({ from, to: length });
 
   return {
@@ -62,8 +62,10 @@ export const buildTimeline = (hours, events = [], localTime = '') => {
     now: Math.min(length, local.minutes - start),
     hours: list,
     daylight,
+    events: marks.map((e) => ({ ...e, clock: clockOf(start + e.at) })),
     date: local.date,
     start,
+    t0,
   };
 };
 

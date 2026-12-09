@@ -1,0 +1,74 @@
+import React from 'react';
+import {
+  act, fireEvent, render, screen,
+} from '@testing-library/react';
+import { vi } from 'vitest';
+import TimeScrubber from './timeScrubber';
+
+const T0 = Date.UTC(2026, 11, 8, 17) / 1000;
+const hours = Array.from({ length: 24 }, (_, i) => ({
+  epoch: T0 + i * 3600, temp: 7 + (i % 5), code: 1000, isDay: i >= 15 && i <= 22,
+}));
+const events = [
+  { kind: 'sunrise', epoch: T0 + (14 * 60 + 52) * 60 },
+  { kind: 'sunset', epoch: T0 + (22 * 60 + 51) * 60 },
+];
+
+const scrubber = () => render(
+  <TimeScrubber
+    hours={hours}
+    events={events}
+    localTime="2026-12-08 17:10"
+    sunrise="07:52"
+    sunset="15:51"
+  />,
+);
+
+describe('TimeScrubber', () => {
+  it('starts at now, with the moment read out and no way back needed', () => {
+    const { container } = scrubber();
+    expect(screen.getByRole('slider', { name: 'Forecast time' })).toBeInTheDocument();
+    expect(container.querySelector('.scrubber-read')).toHaveTextContent('Now');
+    expect(container.querySelector('.scrubber-time')).toHaveTextContent('Now');
+    expect(screen.getByRole('button', { name: 'Back to now' })).toBeDisabled();
+  });
+
+  it('pins sunrise and sunset under the window', () => {
+    const { container } = scrubber();
+    const pins = [...container.querySelectorAll('.scrubber-pin')].map((p) => p.textContent);
+    expect(pins).toEqual(['07:52', '15:51']);
+  });
+
+  it('reads out a moment past midnight with its weekday, and comes back to now', () => {
+    const { container } = scrubber();
+    const slider = screen.getByRole('slider', { name: 'Forecast time' });
+    fireEvent.change(slider, { target: { value: 8 * 60 } });
+    expect(container.querySelector('.scrubber-time')).toHaveTextContent('01:00');
+    expect(container.querySelector('.scrubber-read')).toHaveTextContent(/^\S+ 01:00/);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to now' }));
+    expect(container.querySelector('.scrubber-time')).toHaveTextContent('Now');
+  });
+
+  it('opens the loupe while pointed at, and closes it a beat after', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = scrubber();
+      const thumb = container.querySelector('.scrubber-thumb');
+      const lens = container.querySelector('.scrubber-lens');
+      fireEvent.pointerEnter(lens, { pointerType: 'mouse' });
+      expect(thumb).toHaveAttribute('data-open');
+      fireEvent.pointerLeave(lens, { pointerType: 'mouse' });
+      expect(thumb).toHaveAttribute('data-open');
+      act(() => { vi.advanceTimersByTime(300); });
+      expect(thumb).not.toHaveAttribute('data-open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('draws the sky behind the thumb out of the way of assistive tech', () => {
+    const { container } = scrubber();
+    expect(container.querySelector('.scrubber-window')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.scrubber-glass')).toHaveAttribute('aria-hidden', 'true');
+  });
+});

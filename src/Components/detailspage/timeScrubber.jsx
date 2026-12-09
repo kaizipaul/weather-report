@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback, useEffect, useId, useMemo, useRef, useState,
+} from 'react';
 import PropTypes from 'prop-types';
 import {
   Slider, SliderControl, SliderThumb, SliderTrack,
@@ -6,6 +8,7 @@ import {
 import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
 import { buildTimeline, clockOf, sampleAt } from './timeline';
 import skyBand from './skyBand';
+import scrubSky, { moonLitPath, moonMirrored } from './scrubSky';
 import { skyScrub } from '../sky/skyScrub';
 import conditionText from '../weathericon/conditionText';
 import './scrubber.css';
@@ -18,21 +21,173 @@ const labelOf = (i) => {
   return i % 6 === 0 ? 'major' : 'minor';
 };
 
+// "−6°", and "+2°" on a day that crosses zero
+const degrees = (t, signed) => {
+  const n = Math.round(t);
+  if (n < 0) return `−${-n}°`;
+  return `${signed && n > 0 ? '+' : ''}${n}°`;
+};
+
+// how long the loupe stays open after the pointer or a drag lets go
+const CLOSE_MS = 300;
+
+const Moon = ({ moon, length }) => (
+  <svg
+    className="scrubber-moon"
+    viewBox="-8 -8 16 16"
+    style={{ left: pct(moon.at, length), top: `${moon.y}%`, '--lit': moon.lit }}
+    data-day={moon.day || undefined}
+    data-dark={moon.dark || undefined}
+  >
+    <circle className="scrubber-moon-disc" r="7" />
+    {!moon.dark && (
+      <path
+        className="scrubber-moon-lit"
+        d={moonLitPath(moon.phase, 7)}
+        transform={moonMirrored(moon) ? 'scale(-1 1)' : undefined}
+      />
+    )}
+  </svg>
+);
+
+Moon.propTypes = {
+  moon: PropTypes.shape({
+    at: PropTypes.number,
+    y: PropTypes.number,
+    lit: PropTypes.number,
+    phase: PropTypes.number,
+    day: PropTypes.bool,
+    dark: PropTypes.bool,
+  }).isRequired,
+  length: PropTypes.number.isRequired,
+};
+
+// The sky through the day ahead: the band's colours, stars, the sun and
+// moon on their arcs, midnight, and the temperature line. The loupe holds a
+// second, wider copy, with fine ticks every quarter hour.
+const SkyLayer = ({
+  sky, band = '', length, clipId, zoomed = false,
+}) => {
+  const signed = sky.zero !== null;
+  const ticks = [];
+  if (zoomed) for (let m = 15; m < length; m += 15) ticks.push(m);
+  return (
+    <span className="scrubber-sky" data-zoomed={zoomed || undefined} style={{ background: band }}>
+      {sky.stars.map((s) => (
+        <i
+          key={`${s.at.toFixed(2)}-${s.top.toFixed(2)}`}
+          className="scrubber-star"
+          style={{ left: pct(s.at, length), top: `${s.top}%`, opacity: s.o }}
+        />
+      ))}
+      <svg className="scrubber-lines" viewBox={`0 0 ${length} 100`} preserveAspectRatio="none">
+        {sky.suns.map((s) => <path key={s.from} className="scrubber-arc" d={s.path} />)}
+        {sky.moon && <path className="scrubber-arc is-moon" d={sky.moon.path} />}
+        {ticks.map((m) => (
+          <line key={m} className="scrubber-fine" x1={m} x2={m} y1={m % 60 ? 95 : 90} y2={100} />
+        ))}
+        <path className="scrubber-temp-shade" d={sky.line} />
+        <path className="scrubber-temp" data-frozen={sky.frozen || undefined} d={sky.line} />
+        {signed && (
+          <>
+            <clipPath id={clipId}>
+              <rect x="0" y={sky.zero} width={length} height={100 - sky.zero} />
+            </clipPath>
+            <path className="scrubber-temp" data-frozen d={sky.line} clipPath={`url(#${clipId})`} />
+            <line className="scrubber-zero" x1="0" x2={length} y1={sky.zero} y2={sky.zero} />
+          </>
+        )}
+      </svg>
+      {sky.midnight && (
+        <i className="scrubber-midnight" style={{ left: pct(sky.midnight.at, length) }}>
+          {!zoomed && <b>{sky.midnight.label}</b>}
+        </i>
+      )}
+      {sky.suns.map((s) => (
+        <i key={s.from} className="scrubber-sun-disc" style={{ left: pct(s.at, length), top: `${s.y}%` }} />
+      ))}
+      {sky.moon && <Moon moon={sky.moon} length={length} />}
+      {!zoomed && signed && <b className="scrubber-zero-label" style={{ top: `${sky.zero}%` }}>0°</b>}
+      {!zoomed && [sky.low, sky.high].filter(Boolean).map((e) => (
+        <b
+          key={e === sky.low ? 'low' : 'high'}
+          className="scrubber-extreme"
+          data-end={e === sky.low ? 'low' : 'high'}
+          data-cold={e.temp < 0 || undefined}
+          style={{ left: pct(Math.min(Math.max(e.at, 75), length - 75), length), top: `${e.y}%` }}
+        >
+          {degrees(e.temp, signed)}
+        </b>
+      ))}
+    </span>
+  );
+};
+
+const num = PropTypes.number;
+const extreme = PropTypes.shape({ at: num, y: num, temp: num });
+
+SkyLayer.propTypes = {
+  sky: PropTypes.shape({
+    line: PropTypes.string,
+    zero: num,
+    frozen: PropTypes.bool,
+    low: extreme,
+    high: extreme,
+    suns: PropTypes.arrayOf(PropTypes.shape({ from: num, at: num, path: PropTypes.string })),
+    moon: PropTypes.shape({ path: PropTypes.string }),
+    stars: PropTypes.arrayOf(PropTypes.shape({ at: num, top: num, o: num })),
+    midnight: PropTypes.shape({ at: num, label: PropTypes.string }),
+  }).isRequired,
+  band: PropTypes.string,
+  length: PropTypes.number.isRequired,
+  clipId: PropTypes.string.isRequired,
+  zoomed: PropTypes.bool,
+};
+
 // Drag through the next 24 hours: the sky behind the page plays the
 // forecast, and the hero above reads the moment under the thumb. Let go
-// anywhere; "Now" brings it back.
+// anywhere; "Now" brings it back. On wide screens the rail is a window on
+// the day's sky, and the thumb, a pill riding the temperature line, opens
+// into a loupe while it's hovered, held or focused.
 const TimeScrubber = ({
-  hours, events = [], localTime = '', sunrise = '', sunset = '', onMoment = () => {},
+  hours, events = [], localTime = '', sunrise = '', sunset = '', lat = 0, onMoment = () => {},
 }) => {
+  const id = useId().replace(/:/g, '');
   const timeline = useMemo(
     () => buildTimeline(hours, events, localTime),
     [hours, events, localTime],
   );
   // the rail painted with the sky through the day ahead
   const band = useMemo(() => skyBand(timeline), [timeline]);
+  const sky = useMemo(
+    () => scrubSky(timeline, { sunrise, sunset, lat }),
+    [timeline, sunrise, sunset, lat],
+  );
   const [at, setAt] = useState(null); // null: following now
   const value = at ?? timeline?.now ?? 0;
-  const moment = timeline && at !== null ? sampleAt(timeline, at) : null;
+  const moment = timeline && at !== null ? sampleAt(timeline, value) : null;
+
+  // the loupe: open while hovered, pressed or keyboard-focused, and a beat after
+  const [open, setOpen] = useState(false);
+  const holds = useRef({ hover: false, press: false, focus: false });
+  const closing = useRef(0);
+  const hold = useCallback((why, on) => {
+    holds.current[why] = on;
+    clearTimeout(closing.current);
+    if (Object.values(holds.current).some(Boolean)) setOpen(true);
+    else closing.current = setTimeout(() => setOpen(false), CLOSE_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(closing.current), []);
+  const press = () => {
+    hold('press', true);
+    const up = () => {
+      hold('press', false);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
 
   // tell the hero and the sky; let go of the sky on the way out
   const key = moment ? `${moment.localTime}|${moment.code}|${moment.temp.toFixed(1)}` : '';
@@ -51,25 +206,38 @@ const TimeScrubber = ({
   const { length, now } = timeline;
   const shown = sampleAt(timeline, value);
   const near = (h) => Math.abs(value - h.at) <= 90;
+  const time = at === null ? 'Now' : shown.clock;
+  const nextDay = Math.floor((timeline.start + value) / 1440) > 0 ? sky.midnight?.label : '';
+  const text = conditionText(shown.code, shown.isDay);
+  const lineY = sky.y(sky.tempAt(value)) / 100;
 
   return (
     <section
       className="card scrubber"
       aria-label="Forecast through the day"
       data-scrubbed={at !== null || undefined}
+      onFocus={(e) => e.target.matches?.(':focus-visible') && hold('focus', true)}
+      onBlur={() => hold('focus', false)}
     >
       <div className="scrubber-head">
         <h3 className="stat-card-title">Scrub the day</h3>
-        <button
-          type="button"
-          className="pill-button is-compact scrubber-now"
-          onClick={() => setAt(null)}
-          disabled={at === null}
-          aria-label="Back to now"
-        >
-          <RotateCcw aria-hidden="true" />
-          Now
-        </button>
+        <div className="scrubber-head-end">
+          <p className="scrubber-read" aria-hidden="true">
+            <span>{at === null ? 'Now' : `${nextDay ? `${nextDay} ` : ''}${shown.clock}`}</span>
+            <span>{`${Math.round(shown.temp)}°`}</span>
+            {text && <span>{text}</span>}
+          </p>
+          <button
+            type="button"
+            className="pill-button is-compact scrubber-now"
+            onClick={() => setAt(null)}
+            disabled={at === null}
+            aria-label="Back to now"
+          >
+            <RotateCcw aria-hidden="true" />
+            Now
+          </button>
+        </div>
       </div>
 
       <Slider
@@ -86,20 +254,64 @@ const TimeScrubber = ({
         largeStep={60}
         format={(v) => {
           const m = sampleAt(timeline, v);
-          const text = conditionText(m.code, m.isDay);
-          return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${text ? `, ${text.toLowerCase()}` : ''}`;
+          const t = conditionText(m.code, m.isDay);
+          return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`;
         }}
       >
-        <SliderControl className="scrubber-control">
+        <SliderControl className="scrubber-control" onPointerDown={press}>
           <SliderTrack className="scrubber-track">
-            <i className="scrubber-sky" style={{ background: band?.css }} />
+            <span className="scrubber-window" aria-hidden="true">
+              <SkyLayer sky={sky} band={band?.css} length={length} clipId={`${id}-frost`} />
+            </span>
             <i className="scrubber-now-mark" style={{ left: pct(now, length) }} />
-            <SliderThumb className="scrubber-thumb" aria-label="Forecast time">
-              <span className="scrubber-time">{at === null ? 'Now' : shown.clock}</span>
+            <SliderThumb
+              className="scrubber-thumb"
+              aria-label="Forecast time"
+              data-open={open || undefined}
+              style={{ '--x': value / length, '--y': lineY }}
+            >
+              <span
+                className="scrubber-lens"
+                onPointerEnter={(e) => e.pointerType === 'mouse' && hold('hover', true)}
+                onPointerLeave={(e) => e.pointerType === 'mouse' && hold('hover', false)}
+              >
+                <span className="scrubber-glass" aria-hidden="true">
+                  <span className="scrubber-zoom">
+                    <SkyLayer sky={sky} band={band?.css} length={length} clipId={`${id}-frost-zoom`} zoomed />
+                  </span>
+                  <i className="scrubber-cross" />
+                  <i className="scrubber-dot" />
+                </span>
+                <span className="scrubber-time">{time}</span>
+                <span className="scrubber-lens-time" aria-hidden="true">{time}</span>
+              </span>
             </SliderThumb>
           </SliderTrack>
         </SliderControl>
       </Slider>
+
+      {timeline.events.length > 0 && (
+        <div className="scrubber-pins" aria-hidden="true">
+          {timeline.events.map((e) => {
+            const Icon = e.kind === 'sunrise' ? Sunrise : Sunset;
+            let edge;
+            if (e.at / length > 0.94) edge = 'end';
+            else if (e.at / length < 0.06) edge = 'start';
+            return (
+              <span
+                key={`${e.kind}-${e.at}`}
+                className="scrubber-pin"
+                data-edge={edge}
+                data-covered={(open && Math.abs(e.at - value) < 100) || undefined}
+                style={{ left: pct(e.at, length) }}
+              >
+                <Icon />
+                {e.clock}
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       <div className="scrubber-scale" aria-hidden="true">
         <div className="scrubber-hours">
@@ -159,6 +371,7 @@ TimeScrubber.propTypes = {
   localTime: PropTypes.string,
   sunrise: PropTypes.string,
   sunset: PropTypes.string,
+  lat: PropTypes.number,
   onMoment: PropTypes.func,
 };
 

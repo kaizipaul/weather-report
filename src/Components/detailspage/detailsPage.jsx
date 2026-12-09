@@ -73,6 +73,7 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
         localTime={current.localTime}
         sunrise={clock24(current.sunrise) || ''}
         sunset={clock24(current.sunset) || ''}
+        lat={current.lat ?? 0}
         onMoment={setMoment}
       />
       <HourlyStrip hours={current.hourly || []} events={current.sunEvents || []} />

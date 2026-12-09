@@ -83,10 +83,9 @@ const Changelog = () => (
         <Accordion multiple className="about-release-areas">
           {release.sections.map((section) => (
             <AccordionItem key={section.title} value={section.title} className="about-area">
-              <AccordionHeader
-                render={(props) => <h4 {...props}>{props.children}</h4>}
-                className="about-area-head"
-              >
+              {/* (the accordion puts its trigger inside this heading) */}
+              {/* eslint-disable-next-line jsx-a11y/heading-has-content */}
+              <AccordionHeader render={<h4 />} className="about-area-head">
                 <AccordionTrigger className="about-area-trigger">
                   <span>{section.title}</span>
                   <span className="about-area-count">{section.items.length}</span>

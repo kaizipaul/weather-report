@@ -16,6 +16,9 @@
   --ice: #9fd8ff;
   --morph: cubic-bezier(0.34, 1.25, 0.64, 1);
 
+  /* a spring that overshoots twice before it settles */
+  --bounce: linear(0, 0.36 9%, 0.8 18%, 1.09 28%, 1.16 35%, 1.1 44%, 0.98 56%, 0.96 64%, 1.01 78%, 1);
+
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -70,10 +73,20 @@
   margin-inline-start: 0.625em;
   font-size: 0.71875rem;
   font-weight: 600;
+
+  /* it springs in, as Now does */
+  animation: scrubber-pop 560ms var(--bounce) both;
 }
 
 .scrubber-read .scrubber-read-event::before {
   content: none;
+}
+
+@keyframes scrubber-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
 }
 
 .scrubber-now svg {
@@ -82,9 +95,6 @@
 }
 
 .scrubber-now {
-  /* a spring that overshoots twice before it settles */
-  --bounce: linear(0, 0.36 9%, 0.8 18%, 1.09 28%, 1.16 35%, 1.1 44%, 0.98 56%, 0.96 64%, 1.01 78%, 1);
-
   max-width: 6rem;
   overflow: hidden;
   white-space: nowrap;
@@ -897,6 +907,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scrubber-read .scrubber-read-event {
+    animation: none;
+  }
+
   .scrubber .scrubber-mark,
   .scrubber .scrubber-mark-label {
     transition: opacity 120ms ease;

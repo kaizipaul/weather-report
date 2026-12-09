@@ -10,9 +10,7 @@ import { ChevronDown, X } from 'lucide-react';
 import WeatherDetails from '../detailspage/lazyDetails';
 import SaveCityButton, { cityShape } from './saveCityButton';
 import { regionOf } from './cityPanel';
-import growFrom, {
-  GROW_MS, cardFor, shrinkInto, takeSheetOrigin,
-} from './growFrom';
+import growFrom, { cardFor, shrinkInto, takeSheetOrigin } from './growFrom';
 import './cityDrawer.css';
 
 // The sheet opens just short of the top. Scrolling the details up first lifts
@@ -62,35 +60,46 @@ const CityDrawer = ({ city = null, onClose }) => {
 
   // (layout effects run first, so the reveal below knows it's growing)
   const grows = useRef(false);
+  const openId = useRef(null);
   useLayoutEffect(() => {
+    openId.current = cityId;
     if (cityId === null) return;
     setShrinking(false);
     const card = takeSheetOrigin();
     grows.current = Boolean(card) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (grows.current) setGrowing(card);
+    if (grows.current) setGrowing({ card, id: cityId });
   }, [cityId]);
 
   // Each city opens at the lower point. Growing from a card, the details
-  // wait until it has landed: building them while it grows makes it stutter.
+  // wait until it has landed (below): building them while it grows makes
+  // it stutter.
   useEffect(() => {
     if (cityId === null) return undefined;
     setSnapPoint(SNAP_POINTS[0]);
-    const wait = grows.current ? GROW_MS + 60 : REVEAL_AFTER_MS;
-    const timer = setTimeout(() => setRevealedId(cityId), wait);
+    if (grows.current) return undefined;
+    const timer = setTimeout(() => setRevealedId(cityId), REVEAL_AFTER_MS);
     return () => clearTimeout(timer);
   }, [cityId]);
 
   useEffect(() => {
     if (!growing) return undefined;
-    const grow = sheetRef.current && growFrom(growing, sheetRef.current, SNAP_POINTS[0]);
+    // only while the city it grew for is still the one open
+    const reveal = () => {
+      if (openId.current === growing.id) setRevealedId(growing.id);
+    };
+    const grow = sheetRef.current && growFrom(growing.card, sheetRef.current, SNAP_POINTS[0]);
     if (!grow) {
       setGrowing(null);
+      reveal();
       return undefined;
     }
     let live = true;
     grow.landed.then(() => {
       if (live) setGrowing(null);
       grow.done();
+      // landing clears `growing`, and with it this effect: the reveal can't
+      // be its to cancel
+      setTimeout(reveal, 60);
     });
     return () => {
       live = false;

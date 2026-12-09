@@ -1,11 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
+import editor from '@animatorkit/editor/vite';
 
 export default defineConfig({
   // svgr: `import Icon from './x.svg?react'` gives an inline <svg> component,
   // so the weather icons can use currentColor and CSS variables.
-  plugins: [react(), svgr()],
+  plugins: [editor(), react(), svgr()],
   // CRA served on 3000 and wrote to build/; keep both so habits and hosting still work.
   server: { port: 3000 },
   preview: { port: 3000 },

@@ -1,3 +1,5 @@
+import { animate, createTimeline, cubicBezier } from 'animejs';
+
 // The card a sheet was opened from, so the sheet can grow out of it. Kept
 // for a moment only: a tap that doesn't open the sheet leaves nothing behind.
 let origin = null;
@@ -16,13 +18,58 @@ export const takeSheetOrigin = () => {
 export const cardFor = (id) => (id === null ? null
   : document.querySelector(`.city-card[data-key="${CSS.escape(String(id))}"]`));
 
+// The sheet's own curve, which the full screen panel shares (fullOrigin.js).
+// The grow and the way back below write theirs into their timelines, where
+// the animation editor can tune them.
 export const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
-// the way back starts gently, as it turns round from the swipe that let go
-export const BACK_EASE = 'cubic-bezier(0.45, 0, 0.15, 1)';
-export const GROW_MS = 480;
-export const BACK_MS = 520;
 
 export const inset = (box, vw, vh, r) => `inset(${box.top}px ${vw - box.right}px ${vh - box.bottom}px ${box.left}px round ${r})`;
+
+// The ghost's clip-path from one box to another, `progress` from 0 to 1
+// (each corner's radius blends along with its edges). The timeline writes
+// `progress` on every frame, the editor's seeks included.
+const glassMove = (ghost, a, b, vw, vh) => {
+  let p = 0;
+  const at = (k) => a[k] + (b[k] - a[k]) * p;
+  return {
+    get progress() { return p; },
+    set progress(v) {
+      p = v;
+      const box = {
+        top: at('top'), right: at('right'), bottom: at('bottom'), left: at('left'),
+      };
+      const r = a.radii.map((x, i) => `${x + (b.radii[i] - x) * p}px`).join(' ');
+      Object.assign(ghost.style, { clipPath: inset(box, vw, vh, r) });
+    },
+  };
+};
+
+// The card's contents in the copy: `rise` is how far toward `dy` they've
+// moved (1 is all the way), and they fade with `opacity`.
+const contentsMove = (copy, dy) => {
+  let rise = 0;
+  let opacity = 1;
+  return {
+    get rise() { return rise; },
+    set rise(v) {
+      rise = v;
+      Object.assign(copy.style, { translate: `0 ${rise * dy}px` });
+    },
+    get opacity() { return opacity; },
+    set opacity(v) {
+      opacity = v;
+      Object.assign(copy.style, { opacity: String(opacity) });
+    },
+  };
+};
+
+const radiusOf = (el, fallback) => parseFloat(getComputedStyle(el).borderTopLeftRadius) || fallback;
+
+// a box's edges with its corners' radii (a DOMRect's edges are getters,
+// which a spread leaves behind)
+const shapeOf = (box, radii) => ({
+  top: box.top, right: box.right, bottom: box.bottom, left: box.left, radii,
+});
 
 // A copy of the sheet's glass over the whole screen, in the top layer over
 // the drawer, with a copy of `card` where the card is. Its clip-path draws
@@ -71,24 +118,39 @@ export default function growFrom(card, sheet, snap) {
   const rest = {
     left: (vw - w) / 2, right: (vw + w) / 2, top: Math.round(vh * (1 - snap)), bottom: vh,
   };
-  const r = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 12;
+  const r = radiusOf(card, 12);
 
-  const shape = ghost.animate([
-    { clipPath: inset(from, vw, vh, `${r}px`) },
-    { clipPath: inset(rest, vw, vh, '24px 24px 0px 0px') },
-  ], { duration: GROW_MS, easing: EASE, fill: 'forwards' });
+  const grow = createTimeline({ id: 'Sheet grow' });
+  const glass = glassMove(
+    ghost, shapeOf(from, [r, r, r, r]), shapeOf(rest, [24, 24, 0, 0]),
+    vw, vh,
+  );
+  grow.add(glass, {
+    id: 'Glass grow',
+    progress: { from: 0, to: 1 },
+    duration: 480,
+    ease: cubicBezier(0.32, 0.72, 0, 1),
+  }, 0);
   // the card's contents rise toward the sheet's header and fade as it opens
-  copy.animate([
-    { translate: '0 0', opacity: 1 },
-    { translate: `0 ${(rest.top - from.top) * 0.85}px`, opacity: 0 },
-  ], { duration: GROW_MS * 0.7, easing: EASE, fill: 'forwards' });
+  grow.add(contentsMove(copy, rest.top - from.top), {
+    id: 'Contents rise',
+    rise: { from: 0, to: 0.85 },
+    opacity: { from: 1, to: 0 },
+    duration: 336,
+    ease: cubicBezier(0.32, 0.72, 0, 1),
+  }, 0);
+  grow.init();
 
   card.classList.add('sheet-origin');
-  const landed = shape.finished.catch(() => {});
+  const landed = grow.then(() => {});
   const done = () => {
     card.classList.remove('sheet-origin');
-    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' })
-      .finished.catch(() => {}).then(() => ghost.remove());
+    animate(ghost, {
+      id: 'Sheet ghost fade',
+      opacity: { from: 1, to: 0 },
+      duration: 160,
+      ease: 'linear',
+    }).then(() => ghost.remove());
   };
   return { landed, done };
 }
@@ -112,22 +174,33 @@ export function shrinkInto(card, sheet) {
   const from = {
     left: at.left, right: at.right, top: Math.max(0, at.top), bottom: vh,
   };
-  const radius = parseFloat(getComputedStyle(sheet).borderTopLeftRadius) || 0;
-  const r = parseFloat(getComputedStyle(card).borderTopLeftRadius) || 12;
-  const shape = ghost.animate([
-    { clipPath: inset(from, vw, vh, `${radius}px ${radius}px 0px 0px`) },
-    { clipPath: inset(to, vw, vh, `${r}px`) },
-  ], { duration: BACK_MS, easing: BACK_EASE, fill: 'forwards' });
+  const radius = radiusOf(sheet, 0);
+  const r = radiusOf(card, 12);
+
+  const back = createTimeline({ id: 'Sheet shrink' });
+  const glass = glassMove(
+    ghost, shapeOf(from, [radius, radius, 0, 0]), shapeOf(to, [r, r, r, r]),
+    vw, vh,
+  );
+  back.add(glass, {
+    id: 'Glass shrink',
+    progress: { from: 0, to: 1 },
+    duration: 520,
+    // starts gently, as it turns round from the swipe that let go
+    ease: cubicBezier(0.45, 0, 0.15, 1),
+  }, 0);
   // the contents come down from the sheet's top edge as the glass closes in
-  copy.animate([
-    { translate: `0 ${(from.top - to.top) * 0.85}px`, opacity: 0 },
-    { translate: '0 0', opacity: 1 },
-  ], {
-    duration: BACK_MS * 0.7, delay: BACK_MS * 0.3, easing: EASE, fill: 'backwards',
-  });
+  back.add(contentsMove(copy, from.top - to.top), {
+    id: 'Contents settle',
+    rise: { from: 0.85, to: 0 },
+    opacity: { from: 0, to: 1 },
+    duration: 364,
+    ease: cubicBezier(0.32, 0.72, 0, 1),
+  }, 156);
+  back.init();
 
   card.classList.add('sheet-origin');
-  return shape.finished.catch(() => {}).then(() => {
+  return back.then(() => {
     card.classList.remove('sheet-origin');
     ghost.remove();
   });

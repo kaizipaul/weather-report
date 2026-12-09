@@ -66,6 +66,17 @@ describe('TimeScrubber', () => {
     }
   });
 
+  it('graduates the window every quarter hour, raised while scrubbing', () => {
+    const { container } = scrubber();
+    const section = container.querySelector('.scrubber');
+    const marks = [...container.querySelectorAll('.scrubber-mark')];
+    expect(marks).toHaveLength(23 * 4 - 1);
+    expect(marks.filter((m) => m.dataset.rank === 'hour')).toHaveLength(22);
+    expect(section).not.toHaveAttribute('data-scrubbing');
+    fireEvent.pointerEnter(container.querySelector('.scrubber-lens'), { pointerType: 'mouse' });
+    expect(section).toHaveAttribute('data-scrubbing');
+  });
+
   it('draws the sky behind the thumb out of the way of assistive tech', () => {
     const { container } = scrubber();
     expect(container.querySelector('.scrubber-window')).toHaveAttribute('aria-hidden', 'true');

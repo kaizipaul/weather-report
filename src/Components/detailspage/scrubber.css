@@ -291,6 +291,11 @@
   opacity: 0.35;
 }
 
+/* ---- the ruler: graduated marks along the window's foot while scrubbing ---- */
+.scrubber-ruler {
+  display: none;
+}
+
 /* ---- the thumb: a point on the track; the lens hangs from it ---- */
 .scrubber-thumb {
   /* stylelint-disable-next-line unit-no-unknown -- container query width */
@@ -493,6 +498,49 @@
 
   .scrubber-sky > * {
     display: block;
+  }
+
+  .scrubber-ruler {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+
+  /* each mark stands by its rank, taller and brighter the nearer the
+     thumb; scrubbing raises them in a ripple outward from it */
+  .scrubber-mark {
+    --far: max(var(--at) - var(--x), var(--x) - var(--at));
+    --near: clamp(0, 1 - var(--far) * 6, 1);
+
+    position: absolute;
+    bottom: 0;
+    width: 1px;
+    height: 0.3125rem;
+    margin-left: -0.5px;
+    background: #fff;
+    transform: scaleY(calc(0.6 + 0.8 * var(--near)));
+    transform-origin: bottom;
+    opacity: 0;
+    scale: 1 0;
+    transition: scale 160ms ease, opacity 160ms ease;
+  }
+
+  .scrubber-mark[data-rank='half'] {
+    height: 0.5rem;
+  }
+
+  .scrubber-mark[data-rank='hour'] {
+    width: 1.5px;
+    height: 0.75rem;
+  }
+
+  .scrubber[data-scrubbing] .scrubber-mark {
+    opacity: calc(0.3 + 0.6 * var(--near));
+    scale: 1;
+    transition:
+      scale 300ms var(--morph) calc(var(--far) * 450ms),
+      opacity 200ms ease calc(var(--far) * 450ms);
   }
 
   .scrubber-now-mark {
@@ -713,6 +761,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scrubber .scrubber-mark {
+    transition: opacity 120ms ease;
+  }
+
   .scrubber-now,
   .scrubber-hour :is(b, em),
   .scrubber-pin,

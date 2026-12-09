@@ -28,6 +28,12 @@ const degrees = (t, signed) => {
   return `${signed && n > 0 ? '+' : ''}${n}°`;
 };
 
+// the scrubbing ruler's marks: every quarter hour, taller on the half and the hour
+const rankOf = (minute) => {
+  if (minute % 60 === 0) return 'hour';
+  return minute % 30 === 0 ? 'half' : 'quarter';
+};
+
 // how long the loupe stays open after the pointer or a drag lets go
 const CLOSE_MS = 300;
 
@@ -206,6 +212,8 @@ const TimeScrubber = ({
   const { length, now } = timeline;
   const shown = sampleAt(timeline, value);
   const near = (h) => Math.abs(value - h.at) <= 90;
+  const ruler = [];
+  for (let m = 15; m < length; m += 15) ruler.push(m);
   const time = at === null ? 'Now' : shown.clock;
   const nextDay = Math.floor((timeline.start + value) / 1440) > 0 ? sky.midnight?.label : '';
   const text = conditionText(shown.code, shown.isDay);
@@ -216,6 +224,8 @@ const TimeScrubber = ({
       className="card scrubber"
       aria-label="Forecast through the day"
       data-scrubbed={at !== null || undefined}
+      data-scrubbing={open || undefined}
+      style={{ '--x': value / length, '--y': lineY }}
       onFocus={(e) => e.target.matches?.(':focus-visible') && hold('focus', true)}
       onBlur={() => hold('focus', false)}
     >
@@ -262,13 +272,22 @@ const TimeScrubber = ({
           <SliderTrack className="scrubber-track">
             <span className="scrubber-window" aria-hidden="true">
               <SkyLayer sky={sky} band={band?.css} length={length} clipId={`${id}-frost`} />
+              <span className="scrubber-ruler">
+                {ruler.map((m) => (
+                  <i
+                    key={m}
+                    className="scrubber-mark"
+                    data-rank={rankOf(m)}
+                    style={{ left: pct(m, length), '--at': m / length }}
+                  />
+                ))}
+              </span>
             </span>
             <i className="scrubber-now-mark" style={{ left: pct(now, length) }} />
             <SliderThumb
               className="scrubber-thumb"
               aria-label="Forecast time"
               data-open={open || undefined}
-              style={{ '--x': value / length, '--y': lineY }}
             >
               <span
                 className="scrubber-lens"

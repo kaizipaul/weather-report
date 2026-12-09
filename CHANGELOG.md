@@ -2,6 +2,19 @@
 
 Every release of Weather Report. The About page in the app reads this file.
 
+## 2.0.1 — 9 December 2026
+
+Scrub the day can play the day for you.
+
+### Scrub the day
+
+- **Play and pause.** A Play button beside Now on a city's details, and inside the clock on the full screen ruler, runs the day forward from wherever you are.
+- **Space plays and pauses** in full screen.
+- **Slows for eclipses.** Playback crawls through the peak so you can watch it.
+- **Takes your lead.** Dragging, scrolling or keys pause it, and Now stops it and goes back.
+- **Gentle with reduced motion.** It steps an hour at a time instead of sweeping.
+- **Playback speed** in Settings: Slow, Normal or Fast (48, 24 or 12 seconds for the day).
+
 ## 2.0.0 — 9 December 2026
 
 A rebuild from the ground up: a live sky drawn from each city's real weather, frosted and liquid glass over it, full screen and slideshow views for big screens, and Scrub the day to look ahead through the next 24 hours.

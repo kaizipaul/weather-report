@@ -41,6 +41,7 @@ import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
 import grassWindFor from './land/grassWind';
+import { easeFrost } from './glassFrost';
 
 // how often the sky behind the text is measured, for its tone (seconds)
 const TONE_EVERY = 1.5;
@@ -1608,16 +1609,29 @@ export default function createSky(canvas, {
         * (1 - 0.7 * clamp01((now.cover - 0.6) / 0.4));
       // (a low sun only thins it; a high one clears much of it)
       const target = frostOnGlass * (1 - 0.55 * sunOn * clamp01(now.elev * 2.5));
-      const dt = frostAt < 0 ? 0 : Math.max(0, clock - frostAt);
-      frostAt = clock;
+      // (by the wall clock, not the frames': on a slow device each frame's
+      // step is capped, and a thaw of seconds took most of a minute; a
+      // hidden tab's gap counts as half a second at most)
+      const wall = performance.now() / 1000;
+      const dt = frostAt < 0 ? 0 : Math.min(0.5, Math.max(0, wall - frostAt));
+      frostAt = wall;
       // it creeps in from a clear pane, at the pace the air sets, and
       // melts back steadily when the sun or a warmer spell gets at it (a
       // still frame, or reduced motion: as it stands, grown)
       const settled = still || (calm && calm.matches);
-      const tau = target < frostNow ? 15 : frostPace;
-      const grow = settled ? 1 : 1 - Math.exp(-dt / tau);
-      frostNow += (target - frostNow) * grow;
+      const was = frostNow;
+      frostNow = easeFrost(frostNow, target, dt, frostPace, settled);
       g.uFrost.value = frostNow;
+      // (how hard it is thawing: on toward wholly so as a warm city melts
+      // it off, eased so the look comes and goes softly)
+      // (to its last wisp: the look held till the frost has gone)
+      const melting = !settled && target < was - 1e-4 ? clamp01(1 - target / was) : 0;
+      g.uMelt.value += (melting - g.uMelt.value) * (1 - Math.exp(-dt * 4));
+      // it breathes: swelling out of the corners and drawing back, slowly
+      // and never quite the same twice (two slow swells, ~9 s and ~23 s),
+      // held still in a still frame or with reduced motion
+      g.uBreath.value = settled ? 0
+        : 0.1 * Math.sin(wall * 0.7) + 0.05 * Math.sin(wall * 0.27 + 1.3);
       g.uSunGlow.value = sunOn;
       const sp = sky.uniforms.uSunP.value;
       const asp = sky.uniforms.uRes.value.x / sky.uniforms.uRes.value.y;
@@ -2180,8 +2194,10 @@ export default function createSky(canvas, {
     // how fast it grows (seconds, glassFrost.js frostPace), and how
     // (0 lace to 1 starbursts, frostStyle)
     setGlassFrost(next, pace = 30, style = 0.5) {
-      glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostOnGlass = Number.isFinite(next) ? next : 0;
+      // (thawing, it keeps the crystals it grew: a warm city has no frost
+      // style of its own to change them into)
+      if (frostOnGlass > 0) glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
       requestRender(true);
     },

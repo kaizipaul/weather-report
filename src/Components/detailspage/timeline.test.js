@@ -28,6 +28,19 @@ test('daylight runs until sunset and again from sunrise', () => {
   ]);
 });
 
+test('just after sunset, the rest of the day is night until sunrise', () => {
+  // 18:40, the sun set at 18:30: the first hour reads as day, but the
+  // events start at now, so the sunset isn't among them
+  const dusk = Array.from({ length: 24 }, (_, i) => ({
+    epoch: T0 + i * 3600, temp: 20, code: 1000, isDay: i < 1 || i >= 12,
+  }));
+  const after = buildTimeline(dusk, [{ kind: 'sunrise', epoch: T0 + 12 * 3600 }], '2026-12-04 18:40');
+  expect(after.daylight).toEqual([
+    { from: 0, to: 40 },
+    { from: 12 * 60, to: 23 * 60 },
+  ]);
+});
+
 test('a moment: temperature eased, sky of its hour, clock moving past midnight', () => {
   const m = sampleAt(tl, 90);
   expect(m.temp).toBeCloseTo(11.5);

@@ -2,7 +2,9 @@ import React from 'react';
 import {
   act, fireEvent, render, screen,
 } from '@testing-library/react';
-import { vi } from 'vitest';
+import {
+  afterEach, beforeEach, vi,
+} from 'vitest';
 import TimeScrubber from './timeScrubber';
 
 const T0 = Date.UTC(2026, 11, 8, 17) / 1000;
@@ -173,5 +175,24 @@ describe('TimeScrubber on an eclipse day', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Partial solar eclipse/ }));
     expect(container.querySelector('.scrubber-read-event')).toHaveTextContent('Partial solar eclipse');
     expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toMatch(/^18:1\d, .*partial solar eclipse$/);
+  });
+});
+
+describe('TimeScrubber playing the day', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('plays from now an hour a second; a scrub pauses it, Now stops it', () => {
+    const { container } = scrubber();
+    fireEvent.click(screen.getByRole('button', { name: 'Play the day' }));
+    expect(container.querySelector('.scrubber')).toHaveAttribute('data-playing');
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(container.querySelector('.scrubber-time').textContent).toMatch(/^19:/);
+    fireEvent.change(screen.getByRole('slider', { name: 'Forecast time' }), { target: { value: 300 } });
+    expect(screen.getByRole('button', { name: 'Play the day' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Play the day' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to now' }));
+    expect(container.querySelector('.scrubber')).not.toHaveAttribute('data-playing');
+    expect(container.querySelector('.scrubber-time')).toHaveTextContent('Now');
   });
 });

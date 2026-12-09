@@ -80,3 +80,19 @@ export const frostStyle = ({ tempC } = {}) => (
 );
 
 export default glassFrost;
+
+// One step of the frost on the glass toward `target`, `dt` seconds on: it
+// creeps in at the air's pace, thins slowly where the sun gets at it, and
+// thaws briskly when the air turns warm (a new city, a warmer hour), as
+// a pane brought in from the cold clears in a few seconds. A settled sky
+// (a still frame, reduced motion) shows it as it stands.
+const THIN = 15; // seconds: thinning under the sun
+const THAW = 3; // seconds: thawing off in warm air
+export const easeFrost = (now, target, dt, pace = 30, settled = false) => {
+  if (settled) return target;
+  let tau = pace;
+  if (target < now) tau = target <= 0.005 ? THAW : THIN;
+  const next = now + (target - now) * (1 - Math.exp(-Math.max(0, dt) / tau));
+  // (the last wisp gone, not halving for ever)
+  return Math.abs(next - target) < 0.004 ? target : next;
+};

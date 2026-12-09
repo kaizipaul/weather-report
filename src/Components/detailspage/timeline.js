@@ -41,13 +41,19 @@ export const buildTimeline = (hours, events = [], localTime = '') => {
     at: i * 60, temp: h.temp, code: h.code, isDay: h.isDay, clock: clockOf(start + i * 60),
   }));
 
-  // the daylight between sunrises and sunsets, starting as the first hour is
-  const daylight = [];
-  let from = hours[0].isDay ? 0 : null;
+  const now = Math.min(length, local.minutes - start);
   const marks = events
     .map((e) => ({ kind: e.kind, at: (e.epoch - t0) / 60 }))
     .filter((e) => e.at > 0 && e.at < length)
     .sort((a, b) => a.at - b.at);
+
+  // the daylight between sunrises and sunsets. The first event says whether
+  // the scale opens in day or night: the events start at now, so a sunset
+  // earlier in the first hour is missing, and that hour still reads as day.
+  const daylight = [];
+  const opensInDay = marks.length ? marks[0].kind === 'sunset' : hours[0].isDay;
+  if (!opensInDay && hours[0].isDay && now > 0) daylight.push({ from: 0, to: now });
+  let from = opensInDay ? 0 : null;
   marks.forEach((e) => {
     if (e.kind === 'sunrise' && from === null) from = e.at;
     if (e.kind === 'sunset' && from !== null) {
@@ -59,7 +65,7 @@ export const buildTimeline = (hours, events = [], localTime = '') => {
 
   return {
     length,
-    now: Math.min(length, local.minutes - start),
+    now,
     hours: list,
     daylight,
     events: marks.map((e) => ({ ...e, clock: clockOf(start + e.at) })),

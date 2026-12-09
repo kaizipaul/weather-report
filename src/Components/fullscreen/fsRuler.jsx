@@ -5,12 +5,15 @@ import PropTypes from 'prop-types';
 import {
   Slider, SliderControl, SliderThumb, SliderTrack,
 } from '@ui-sdk/react/slider';
-import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
+import {
+  Pause, Play, RotateCcw, Sunrise, Sunset,
+} from 'lucide-react';
 import { clockOf, sampleAt } from '../detailspage/timeline';
 import conditionText from '../weathericon/conditionText';
 import EclipseIcon from '../sky/celestial/eclipseIcon';
 import { eclipseName, eclipseShare } from '../sky/celestial/eclipses';
 import Surface from './surface';
+import useScrubPlay from '../detailspage/useScrubPlay';
 import './fsRuler.css';
 
 // the tape moves under a still needle: this many pixels to an hour
@@ -106,6 +109,7 @@ const timelineShape = PropTypes.shape({
   length: num,
   now: num,
   start: num,
+  t0: num,
   date: PropTypes.string,
   events: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, at: num })),
   daylight: PropTypes.arrayOf(PropTypes.shape({ from: num, to: num })),
@@ -136,20 +140,29 @@ const FsRuler = ({
   const value = at ?? now;
   const valueRef = useRef(value);
   valueRef.current = value;
+  const player = useScrubPlay({
+    value, length, now, eclipses, onAt,
+  });
+  const { pause } = player;
+  // another city's day stops it
+  useEffect(() => pause, [timeline.t0, pause]);
 
   // back on now's own minute counts as now again. Returns whether it
   // landed on an eclipse's peak.
   const set = useCallback((v, detent = 0) => {
+    pause();
     const to = Math.max(0, Math.min(length, v));
     const snapped = snapTo(eclipses, valueRef.current, to, detent);
     const next = Math.round(snapped);
     onAt(Math.abs(next - now) < 3 ? null : next);
     valueRef.current = next;
     return snapped !== to;
-  }, [length, now, onAt, eclipses]);
+  }, [length, now, onAt, eclipses, pause]);
 
   const [open, setOpen] = useState(false);
-  const holds = useRef({ hover: false, press: false, focus: false });
+  const holds = useRef({
+    hover: false, press: false, focus: false, play: false,
+  });
   const folding = useRef(0);
   const hold = useCallback((why, on) => {
     holds.current[why] = on;
@@ -158,6 +171,21 @@ const FsRuler = ({
     else folding.current = setTimeout(() => setOpen(false), FOLD_MS);
   }, []);
   useEffect(() => () => clearTimeout(folding.current), []);
+  // unrolled while it plays; folds a beat after it stops
+  useEffect(() => hold('play', player.playing), [hold, player.playing]);
+
+  // Space plays and pauses (a focused button keeps Space for itself)
+  const { toggle } = player;
+  useEffect(() => {
+    const key = (e) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      if (e.target.closest?.('button, input, textarea, select, [contenteditable]')) return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [toggle]);
 
   const [dragging, setDragging] = useState(false);
   const glide = useRef(0);
@@ -166,6 +194,7 @@ const FsRuler = ({
   const press = (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    pause();
     cancelAnimationFrame(glide.current);
     hold('press', true);
     setDragging(true);
@@ -247,7 +276,10 @@ const FsRuler = ({
         <button
           type="button"
           className="fsr-now-button"
-          onClick={() => onAt(null)}
+          onClick={() => {
+            pause();
+            onAt(null);
+          }}
           disabled={at === null}
           aria-label="Back to now"
         >
@@ -261,6 +293,7 @@ const FsRuler = ({
         data-eclipse={happening?.body}
         data-open={open || undefined}
         data-dragging={dragging || undefined}
+        data-playing={player.playing || undefined}
         style={{
           '--at': value * PX_MIN,
           '--fsr-face': faceWidth ? `${faceWidth}px` : undefined,
@@ -268,9 +301,18 @@ const FsRuler = ({
         onPointerDown={press}
         onPointerEnter={(e) => e.pointerType === 'mouse' && hold('hover', true)}
         onPointerLeave={() => hold('hover', false)}
-        onFocus={() => hold('focus', true)}
+        onFocus={(e) => e.target.matches?.(':focus-visible') && hold('focus', true)}
         onBlur={() => hold('focus', false)}
       >
+        <button
+          type="button"
+          className="fsr-play"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={toggle}
+          aria-label={player.playing ? 'Pause' : 'Play the day'}
+        >
+          {player.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        </button>
         <span className="fsr-chip" aria-hidden="true">
           <span className="fsr-face" ref={face}>
             <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">

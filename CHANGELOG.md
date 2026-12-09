@@ -2,6 +2,25 @@
 
 Every release of Weather Report. The About page in the app reads this file.
 
+## 2.0.1 — 9 December 2026
+
+Scrub the day can play the day for you.
+
+### Scrub the day
+
+- **Play and pause.** A Play button beside Now on a city's details, and inside the clock on the full screen ruler, runs the day forward from wherever you are.
+- **Space plays and pauses** in full screen.
+- **Slows for eclipses.** Playback crawls through the peak so you can watch it.
+- **Takes your lead.** Dragging, scrolling or keys pause it, and Now stops it and goes back.
+- **Gentle with reduced motion.** It steps an hour at a time instead of sweeping.
+- **Playback speed** in Settings: Slow, Normal or Fast (48, 24 or 12 seconds for the day).
+
+### Fixes
+
+- **Small notes stay readable on the sky.** The note under Show my own sky and the refresh status take the sky's light or dark text, and frost keeps clear of them.
+- **Night after sunset.** In the hour after sunset, Scrub the day painted the whole day ahead as daytime. It now shows the night until sunrise.
+- **Frost thaws when you change city.** A city opened from the sidebar's saved list now moves the sky too, so the frost of a cold city clears for a warm one. It melts in a few seconds, even on slower devices: the fine frost goes first, the feathers turn to a wet film and clear. Frost now takes hold in the corners first and breathes, swelling out of them and drawing back; it creeps in and melts smoothly, with no ripples running through it, and costs far less to draw while it changes; its feathers bow and branch like fern frost, frozen droplets show as pale beads of ice, the small stars at its edge fade in with the frost round them, and its relief shading no longer breaks into blocks on some graphics cards.
+
 ## 2.0.0 — 9 December 2026
 
 A rebuild from the ground up: a live sky drawn from each city's real weather, frosted and liquid glass over it, full screen and slideshow views for big screens, and Scrub the day to look ahead through the next 24 hours.

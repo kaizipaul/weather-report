@@ -8,7 +8,7 @@ const SURFACES = ['.card', '.city-panel', '.sheet', '.pop-menu'];
 // would still blur a letter)
 const BARE_TEXT = [
   '.hero', '.page-heading', '.city-heading', '.page-title', '.empty-title', '.empty-copy', '.eyebrow',
-  '.brand',
+  '.brand', '.here-note', '.refresh-status',
 ];
 const MARGIN = 12;
 export const TEXT_SELECTOR = [...SURFACES, ...BARE_TEXT].join(', ');

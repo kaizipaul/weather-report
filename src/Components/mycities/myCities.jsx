@@ -77,6 +77,13 @@ const MyCities = () => {
   // the browser's full screen; ?full=show is the slideshow, which moves
   // ?city along. `from` is the panel it grows out of, if any.
   const full = isDesktop && cities.length > 0 ? params.get('full') : null;
+  // a city opened by its link (the sidebar's saved cities, back and
+  // forward, a reload) is a pick too: the sky follows it as from a card
+  // (the slideshow moves ?city along without picking)
+  const openId = fromUrl?.id;
+  useEffect(() => {
+    if (openId !== undefined && full !== 'show') dispatch(selectCity(openId));
+  }, [openId, full, dispatch]);
   const openFull = (mode, city = selected || cities[0], from = null) => {
     if (!city) return;
     // the window fills the screen first; then the panel opens out

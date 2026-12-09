@@ -82,11 +82,25 @@
 }
 
 .scrubber-now {
-  transition: opacity 0.2s, scale 0.2s var(--spring);
+  max-width: 6rem;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 280ms var(--morph),
+    padding 280ms var(--morph),
+    margin 280ms var(--morph),
+    translate 280ms var(--morph),
+    opacity 180ms ease,
+    scale 0.2s var(--spring);
 }
 
-/* "Now" only offers itself once the thumb has left now */
-.scrubber-now:disabled {
+/* "Now" only offers itself once the thumb has left now, sliding in from the
+   edge; until then it takes no room and the readout sits in its place */
+.scrubber .scrubber-now:disabled {
+  max-width: 0;
+  padding-inline: 0;
+  margin-inline-start: -0.75rem;
+  translate: 0.75rem 0;
   opacity: 0;
   pointer-events: none;
 }

@@ -27,6 +27,8 @@ import {
 // drops are sized against this many CSS pixels of screen height (a phone's
 // height: there they look as they always did; taller screens hold more)
 const REF_PX = 820;
+// how often, at most, the frost texture is redrawn while it changes
+const FROST_EVERY_MS = 200;
 
 const VERTEX = /* glsl */`
   varying vec2 vUv;
@@ -893,6 +895,11 @@ const FRAGMENT = /* glsl */`
       float dense = fr.x;
       float crisp = fr.y;
       float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.45 * ui);
+      // relief: the slope of the ice toward the light (a frozen droplet a
+      // dome: it shades as one). Taken before the per-pixel branch: screen
+      // derivatives inside one are undefined, and break into blocks on GPUs
+      float hgt = dense + crisp * 0.6 + fr.z * 0.9;
+      vec2 slope = vec2(dFdx(hgt), dFdy(hgt));
       if (fa > 0.002) {
         vec3 skyHi = texture2D(tBlur, vec2(0.5, 0.92)).rgb;
         vec3 milky = vec3(l) * 1.12 + skyHi * 0.28 + 0.012;
@@ -900,10 +907,6 @@ const FRAGMENT = /* glsl */`
         // (ice in shade is cool, a faint blue)
         ice *= vec3(0.95, 0.98, 1.04);
         ice = mix(ice, ice * vec3(0.86, 0.94, 1.1) + 0.004, uNight * 0.7);
-        // relief: the slope of the ice toward the light
-        // (a frozen droplet a dome: it shades as one)
-        float hgt = dense + crisp * 0.6 + fr.z * 0.9;
-        vec2 slope = vec2(dFdx(hgt), dFdy(hgt));
         vec2 toLight = uSunGlow > 0.05
           ? normalize((uSunUv - vUv) * vec2(uAspect, 1.0) + vec2(0.0, 1e-4))
           : vec2(-0.35, 0.94);
@@ -1011,7 +1014,7 @@ export default function createGlass() {
   });
   // (what the frost texture was last drawn for)
   const drawn = {
-    frost: -1, burst: -1, glow: -1, x: 0, y: 0, w: 0, h: 0,
+    frost: -1, burst: -1, glow: -1, x: 0, y: 0, w: 0, h: 0, at: -Infinity,
   };
   const size = new Vector2();
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
@@ -1038,13 +1041,20 @@ export default function createGlass() {
         // the frost's shape: only when it has grown or melted a hair, the
         // sun has moved across it, or the screen has changed
         renderer.getDrawingBufferSize(size);
-        const changed = Math.abs(u.uFrost.value - drawn.frost) > 0.0015
+        // (a new screen, a new kind of frost or a jump in it: at once)
+        const urgent = size.x !== drawn.w || size.y !== drawn.h
           || u.uBurst.value !== drawn.burst
+          || Math.abs(u.uFrost.value - drawn.frost) > 0.05;
+        const changed = Math.abs(u.uFrost.value - drawn.frost) > 0.0015
           || Math.abs(u.uSunGlow.value - drawn.glow) > 0.01
           || Math.abs(u.uSunUv.value.x - drawn.x) > 0.004
-          || Math.abs(u.uSunUv.value.y - drawn.y) > 0.004
-          || size.x !== drawn.w || size.y !== drawn.h;
-        if (changed) {
+          || Math.abs(u.uSunUv.value.y - drawn.y) > 0.004;
+        // (the pass is the costliest on the glass, every pixel of the screen
+        // marching crystals: while the frost grows or melts it is redrawn a
+        // few times a second, not every frame, or a slower GPU starves the
+        // frame loop and the frost stops changing at all)
+        const t = performance.now();
+        if (urgent || (changed && t - drawn.at >= FROST_EVERY_MS)) {
           if (frostTarget.width !== size.x || frostTarget.height !== size.y) {
             frostTarget.setSize(size.x, size.y);
           }
@@ -1055,6 +1065,7 @@ export default function createGlass() {
           renderer.setRenderTarget(prev);
           quad.material = mat;
           Object.assign(drawn, {
+            at: t,
             frost: u.uFrost.value,
             burst: u.uBurst.value,
             glow: u.uSunGlow.value,

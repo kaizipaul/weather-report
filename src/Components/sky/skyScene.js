@@ -41,6 +41,7 @@ import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
 import grassWindFor from './land/grassWind';
+import { easeFrost } from './glassFrost';
 
 // how often the sky behind the text is measured, for its tone (seconds)
 const TONE_EVERY = 1.5;
@@ -1614,9 +1615,7 @@ export default function createSky(canvas, {
       // melts back steadily when the sun or a warmer spell gets at it (a
       // still frame, or reduced motion: as it stands, grown)
       const settled = still || (calm && calm.matches);
-      const tau = target < frostNow ? 15 : frostPace;
-      const grow = settled ? 1 : 1 - Math.exp(-dt / tau);
-      frostNow += (target - frostNow) * grow;
+      frostNow = easeFrost(frostNow, target, dt, frostPace, settled);
       g.uFrost.value = frostNow;
       g.uSunGlow.value = sunOn;
       const sp = sky.uniforms.uSunP.value;
@@ -2180,8 +2179,10 @@ export default function createSky(canvas, {
     // how fast it grows (seconds, glassFrost.js frostPace), and how
     // (0 lace to 1 starbursts, frostStyle)
     setGlassFrost(next, pace = 30, style = 0.5) {
-      glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostOnGlass = Number.isFinite(next) ? next : 0;
+      // (thawing, it keeps the crystals it grew: a warm city has no frost
+      // style of its own to change them into)
+      if (frostOnGlass > 0) glass.uniforms.uBurst.value = Number.isFinite(style) ? style : 0.5;
       frostPace = Number.isFinite(pace) ? Math.max(5, pace) : 30;
       requestRender(true);
     },

@@ -5,7 +5,9 @@ import PropTypes from 'prop-types';
 import {
   Slider, SliderControl, SliderThumb, SliderTrack,
 } from '@ui-sdk/react/slider';
-import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
+import {
+  Pause, Play, RotateCcw, Sunrise, Sunset,
+} from 'lucide-react';
 import { buildTimeline, clockOf, sampleAt } from './timeline';
 import skyBand from './skyBand';
 import scrubSky, { moonLitPath, moonMirrored, skyAt } from './scrubSky';
@@ -16,6 +18,7 @@ import { trackSky } from '../sky/celestial/skyTrack';
 import EclipseIcon from '../sky/celestial/eclipseIcon';
 import { skyScrub } from '../sky/skyScrub';
 import conditionText from '../weathericon/conditionText';
+import useScrubPlay from './useScrubPlay';
 import './scrubber.css';
 
 const pct = (at, length) => `${(at / length) * 100}%`;
@@ -283,10 +286,22 @@ const TimeScrubber = ({
   const [at, setAt] = useState(null); // null: following now
   const value = at ?? timeline?.now ?? 0;
   const moment = timeline && at !== null ? sampleAt(timeline, value) : null;
+  const player = useScrubPlay({
+    value,
+    length: timeline?.length ?? 0,
+    now: timeline?.now ?? 0,
+    eclipses: sky?.eclipses,
+    onAt: setAt,
+  });
+  const { pause } = player;
+  // a new day ahead (another city, or the next hour) stops it
+  useEffect(() => pause, [from, pause]);
 
   // the loupe: open while hovered, pressed or keyboard-focused, and a beat after
   const [open, setOpen] = useState(false);
-  const holds = useRef({ hover: false, press: false, focus: false });
+  const holds = useRef({
+    hover: false, press: false, focus: false, play: false,
+  });
   const closing = useRef(0);
   const hold = useCallback((why, on) => {
     holds.current[why] = on;
@@ -295,7 +310,10 @@ const TimeScrubber = ({
     else closing.current = setTimeout(() => setOpen(false), CLOSE_MS);
   }, []);
   useEffect(() => () => clearTimeout(closing.current), []);
+  // the loupe rides along while it plays
+  useEffect(() => hold('play', player.playing), [hold, player.playing]);
   const press = () => {
+    pause();
     hold('press', true);
     const up = () => {
       hold('press', false);
@@ -341,6 +359,7 @@ const TimeScrubber = ({
       aria-label="Forecast through the day"
       data-scrubbed={at !== null || undefined}
       data-scrubbing={open || undefined}
+      data-playing={player.playing || undefined}
       style={{ '--x': value / length, '--y': lineY }}
       onFocus={(e) => e.target.matches?.(':focus-visible') && hold('focus', true)}
       onBlur={() => hold('focus', false)}
@@ -360,8 +379,19 @@ const TimeScrubber = ({
           </p>
           <button
             type="button"
+            className="pill-button is-compact is-round scrubber-play"
+            onClick={player.toggle}
+            aria-label={player.playing ? 'Pause' : 'Play the day'}
+          >
+            {player.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
             className="pill-button is-compact scrubber-now"
-            onClick={() => setAt(null)}
+            onClick={() => {
+              pause();
+              setAt(null);
+            }}
             disabled={at === null}
             aria-label="Back to now"
           >
@@ -375,6 +405,7 @@ const TimeScrubber = ({
         className="scrubber-slider"
         value={value}
         onValueChange={(v) => {
+          pause();
           // back on now's own minute counts as now again; a scrub across an
           // eclipse's peak, or nearly onto it, lands on it (totality can
           // last a minute, under one step)

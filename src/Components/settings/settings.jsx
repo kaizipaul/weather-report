@@ -84,6 +84,13 @@ const StylePreview = ({ style }) => (
 
 StylePreview.propTypes = { style: PropTypes.oneOf(['ambient', 'studio']).isRequired };
 
+// a whole day takes 48, 24 or 12 seconds
+const PACES = [
+  { value: 'slow', label: 'Slow' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'fast', label: 'Fast' },
+];
+
 // One row with a title, a line of explanation and a segmented choice
 const Choice = ({
   id, title, detail, value, options, onChange,
@@ -242,11 +249,25 @@ const Settings = () => {
   const isDesktop = useMediaQuery(DESKTOP);
   const style = useSetting(settings.fullscreenStyle);
   const rate = useSetting(settings.slideshowEvery);
+  const pace = useSetting(settings.scrubPace);
   const surface = useSetting(settings.fsSurface);
 
   return (
     <section className="settings-page">
       <h1 className="page-title">Settings</h1>
+
+      <Group id="settings-scrub" title="Scrub the day">
+        <ul className="card settings-list">
+          <Choice
+            id="scrub-pace"
+            title="Playback speed"
+            detail="How fast Play runs through the next 24 hours, on a city’s details and in full screen."
+            value={pace}
+            options={PACES}
+            onChange={(next) => settings.scrubPace.set(next)}
+          />
+        </ul>
+      </Group>
 
       {isDesktop && (
         <>

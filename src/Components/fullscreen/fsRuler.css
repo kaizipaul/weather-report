@@ -14,6 +14,7 @@
   /* glisse's controls beside it: 40 px tall, 16 px in from each end */
   --fsr-h: 2.5rem;
   --fsr-pad: 1rem;
+  --fsr-play: 2.5rem;
   --fsr-open: clamp(24rem, 40vw, 40rem);
 
   display: contents;
@@ -22,7 +23,7 @@
 
 .fsr {
   position: relative;
-  width: calc(var(--fsr-face, 6.5rem) + 2 * var(--fsr-pad));
+  width: calc(var(--fsr-play) + var(--fsr-face, 6.5rem) + 2 * var(--fsr-pad));
   height: var(--fsr-h);
   flex: none;
   overflow: hidden;
@@ -47,16 +48,62 @@
   cursor: grabbing;
 }
 
-.fsr:has(:focus-visible) {
+.fsr:has(:focus-visible:not(.fsr-play)) {
   outline: 2px solid currentColor;
   outline-offset: 3px;
+}
+
+/* Play and Pause, at the chip's left end behind a hairline */
+.fsr-play {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: grid;
+  width: var(--fsr-play);
+  padding: 0 0 0 0.25rem;
+  border: 0;
+  border-radius: 999px 0 0 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+}
+
+.fsr-play::after {
+  position: absolute;
+  top: 0.625rem;
+  right: 0;
+  bottom: 0.625rem;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.2;
+  content: '';
+}
+
+.fsr-play svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: currentColor;
+}
+
+.fsr-play:hover {
+  background: var(--hairline);
+}
+
+.fsr-play:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+.fsr[data-playing] .fsr-play .lucide {
+  color: var(--needle);
 }
 
 /* the folded face: a ruler glyph, the clock, and Now (or the day),
    centred, so it stays put as the pill opens round it */
 .fsr-chip {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--fsr-play);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -106,7 +153,7 @@
 /* the tape: hours fade out at both ends */
 .fsr-tape {
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 var(--fsr-play);
   opacity: 0;
   mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
   transition: opacity 160ms ease;
@@ -126,7 +173,7 @@
   transition: translate 420ms var(--ease-out);
 }
 
-.fsr[data-dragging] .fsr-strip {
+.fsr:is([data-dragging], [data-playing]) .fsr-strip {
   transition: none;
 }
 
@@ -246,7 +293,7 @@
   position: absolute;
   top: 0.35rem;
   bottom: 0.35rem;
-  left: 50%;
+  left: calc(var(--fsr-play) + (100% - var(--fsr-play)) / 2);
   width: 3px;
   border-radius: 2px;
   background: var(--needle);

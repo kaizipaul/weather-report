@@ -89,6 +89,25 @@
   }
 }
 
+/* Play and Pause, beside Now: solid glyphs, filled with the accent while
+   it plays */
+.scrubber-play.is-round {
+  width: 2rem;
+  flex: none;
+}
+
+.scrubber-play svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+
+.scrubber[data-playing] .scrubber-play {
+  background: var(--accent);
+  box-shadow: var(--lift);
+  color: #fff;
+}
+
 .scrubber-now svg {
   width: 13px;
   height: 13px;

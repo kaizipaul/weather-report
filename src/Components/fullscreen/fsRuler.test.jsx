@@ -3,7 +3,9 @@ import {
   act, fireEvent, render, screen,
 } from '@testing-library/react';
 import PropTypes from 'prop-types';
-import { vi } from 'vitest';
+import {
+  afterEach, beforeEach, vi,
+} from 'vitest';
 import FsRuler, { snapTo } from './fsRuler';
 import { buildTimeline } from '../detailspage/timeline';
 
@@ -137,5 +139,40 @@ describe('FsRuler', () => {
         .toHaveAttribute('aria-valuetext', expect.stringMatching(/partial solar eclipse$/));
       fireEvent.pointerUp(window);
     });
+  });
+});
+
+describe('FsRuler playing the day', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] }));
+  afterEach(() => vi.useRealTimers());
+
+  it('plays from the chip, unrolled while it runs; Space and a grab pause it', () => {
+    const onAt = vi.fn();
+    const { container } = render(<Ruler onAt={onAt} />);
+    const ruler = container.querySelector('.fsr');
+    fireEvent.click(screen.getByRole('button', { name: 'Play the day' }));
+    expect(ruler).toHaveAttribute('data-playing');
+    expect(ruler).toHaveAttribute('data-open');
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(onAt.mock.calls.at(-1)[0]).toBeGreaterThan(100);
+    fireEvent.keyDown(window, { code: 'Space' });
+    expect(ruler).not.toHaveAttribute('data-playing');
+    fireEvent.keyDown(window, { code: 'Space' });
+    expect(ruler).toHaveAttribute('data-playing');
+    fireEvent.pointerDown(ruler, { button: 0, clientX: 300 });
+    expect(ruler).not.toHaveAttribute('data-playing');
+    fireEvent.pointerUp(window);
+  });
+
+  it('keeps a press on Play from grabbing the tape, and Now stops it', () => {
+    const { container } = render(<Ruler />);
+    const play = screen.getByRole('button', { name: 'Play the day' });
+    fireEvent.pointerDown(play, { button: 0, clientX: 10 });
+    expect(container.querySelector('.fsr')).not.toHaveAttribute('data-dragging');
+    fireEvent.click(play);
+    act(() => { vi.advanceTimersByTime(1000); });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to now' }));
+    expect(container.querySelector('.fsr')).not.toHaveAttribute('data-playing');
+    expect(container.querySelector('.fsr-chip')).toHaveTextContent('17:10Now');
   });
 });

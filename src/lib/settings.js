@@ -32,6 +32,7 @@ const settings = {
   fullscreenStyle: pref('fullscreen-style', ['ambient', 'studio'], 'ambient'),
   // Seconds before the slideshow moves on to the next city
   slideshowEvery: pref('slideshow-every', ['30', '60', '300'], '60'),
+  scrubPace: pref('scrub-pace', ['slow', 'normal', 'fast'], 'normal'),
   // Big screens: these apply to full screen and to the slideshow
   dimAtNight: pref('dim-at-night', ['on', 'off'], 'on'),
   protectScreen: pref('protect-screen', ['on', 'off'], 'on'),

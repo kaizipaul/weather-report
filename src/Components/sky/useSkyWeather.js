@@ -7,11 +7,12 @@ import { useLand } from './land/landKind';
 import { useSnowCover } from './land/snowCover';
 
 // Which weather the sky shows: the city open in the details page, else the
+// city in full screen (?full, with ?city), else the
 // saved city the sky follows (sceneCity.js), else, with nothing saved, the
 // viewer's own location (if shared) or a clear sky at their own time. While
 // the next one loads, the sky keeps the last.
 export default function useSkyWeather() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const details = useSelector((state) => state.details);
   const items = useSelector((state) => state.cities.items);
   const weather = useSelector((state) => state.cities.weather);
@@ -37,7 +38,9 @@ export default function useSkyWeather() {
     // sky at their own time
     pick = here && here.code !== undefined ? here : ambientWeather(new Date(now));
   } else {
-    const w = weather[sceneCity(items, selectedId).id];
+    const params = new URLSearchParams(search);
+    const full = params.get('full') && items.find((c) => String(c.id) === params.get('city'));
+    const w = weather[(full || sceneCity(items, selectedId)).id];
     if (w && w.code !== undefined) {
       pick = w;
       place = w;

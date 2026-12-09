@@ -82,6 +82,9 @@
 }
 
 .scrubber-now {
+  /* a spring that overshoots twice before it settles */
+  --bounce: linear(0, 0.36 9%, 0.8 18%, 1.09 28%, 1.16 35%, 1.1 44%, 0.98 56%, 0.96 64%, 1.01 78%, 1);
+
   max-width: 6rem;
   overflow: hidden;
   white-space: nowrap;
@@ -89,9 +92,9 @@
     max-width 280ms var(--morph),
     padding 280ms var(--morph),
     margin 280ms var(--morph),
-    translate 280ms var(--morph),
-    opacity 180ms ease,
-    scale 0.2s var(--spring);
+    translate 560ms var(--bounce),
+    opacity 140ms ease,
+    scale 560ms var(--bounce);
 }
 
 /* "Now" only offers itself once the thumb has left now, sliding in from the
@@ -100,9 +103,19 @@
   max-width: 0;
   padding-inline: 0;
   margin-inline-start: -0.75rem;
-  translate: 0.75rem 0;
+  translate: 1rem 0;
+  scale: 0.6;
   opacity: 0;
   pointer-events: none;
+
+  /* leaving: quick, no bounce */
+  transition:
+    max-width 220ms ease,
+    padding 220ms ease,
+    margin 220ms ease,
+    translate 180ms ease,
+    opacity 120ms ease,
+    scale 180ms ease;
 }
 
 .scrubber-slider {

@@ -53,6 +53,7 @@ A rebuild from the ground up: a live sky drawn from each city's real weather, fr
 
 ### Look and feel
 
+- **A logo.** A sun with eight flat-cut rays beside the name, and new app icons and a favicon on the night navy.
 - **Frosted glass over the sky,** in light and dark themes, set in Geist Sans and Geist Mono.
 - **Our own weather icons,** drawn for the app in frosted glass, with a moonlit tint at night.
 - **Motion throughout.** Pages slide, cards surface and glide, menus spring open, a refresh ripples down the cards, and the readings roll in from dashes.

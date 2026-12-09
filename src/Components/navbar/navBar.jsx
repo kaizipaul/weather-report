@@ -12,6 +12,7 @@ import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import { skyLab } from '../sky/weatherState';
 import settings, { useFlag } from '../../lib/settings';
+import BrandSun from '../brand/brandSun';
 
 const NavBar = () => {
   const { resolved, system } = useColorScheme();
@@ -39,7 +40,10 @@ const NavBar = () => {
   return (
     <header className="navigation" data-scrolled={scrolled || undefined}>
       <div className="nav-inner">
-        <Link to="/" className="brand">Weather Report</Link>
+        <Link to="/" className="brand">
+          <BrandSun />
+          Weather Report
+        </Link>
 
         <div className="nav-actions">
           <Button

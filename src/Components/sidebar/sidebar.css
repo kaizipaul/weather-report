@@ -29,14 +29,6 @@
   text-decoration: none;
 }
 
-.brand-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 .sidebar-label {
   display: flex;
   align-items: center;

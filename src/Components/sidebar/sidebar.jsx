@@ -11,6 +11,7 @@ import { skyLab } from '../sky/weatherState';
 import colorScheme from '../../lib/colorScheme';
 import useColorScheme from '../../lib/useColorScheme';
 import './sidebar.css';
+import BrandSun from '../brand/brandSun';
 
 const SavedCity = ({ city }) => {
   const weather = useSelector((state) => state.cities.weather[city.id]);
@@ -50,7 +51,7 @@ const Sidebar = () => {
   return (
     <aside className="sidebar">
       <NavLink to="/" className="sidebar-brand">
-        <span className="brand-dot" aria-hidden="true" />
+        <BrandSun />
         Weather Report
       </NavLink>
 

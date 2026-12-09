@@ -8,6 +8,7 @@ import {
 } from '@ui-sdk/react/accordion';
 import { version } from '../../../package.json';
 import changelog from './changelog';
+import BrandSun from '../brand/brandSun';
 import './about.css';
 
 // One line in a grouped list: a title, a short explanation, and an
@@ -116,7 +117,7 @@ const About = () => (
     <h1 className="page-title">About</h1>
 
     <div className="card about-hero">
-      <span className="brand-dot about-dot" aria-hidden="true" />
+      <BrandSun className="about-sun" />
       <div>
         <p className="about-name">
           Weather Report

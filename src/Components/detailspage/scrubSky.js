@@ -12,15 +12,50 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const LINE_TOP = 34;
 const LINE_BOTTOM = 70;
 
-// sun and moon arcs: from the horizon near the window's foot up to near its top
+// sun and moon: from the horizon near the window's foot. Each one's highest
+// of the day reaches near the top, a little lower the lower it is (a winter
+// sun peaks lower than a summer one), so even a low sun clears the line.
 const HORIZON = 92;
 const PEAK = 62;
+const TOP = 28;
+const TOP_SPREAD = 14;
 // the moon is up about six and a half hours either side of its highest
 const MOON_HALF = 390;
 // under this share lit, a moon is drawn dark: a rim, no light
 const DARK_MOON = 0.03;
-// a dark moon never touches the sun (that would read as an eclipse)
-const MOON_CLEAR = 45;
+// heights given to the estimated arcs, while the real ones load
+const EST_SUN = 40;
+const EST_MOON = 35;
+const STEP = 5;
+
+const topOf = (highest) => TOP + TOP_SPREAD * (1 - clamp(highest, 0, 70) / 70);
+export const altY = (alt, highest = 90) => (alt >= 0
+  ? HORIZON - (HORIZON - topOf(highest)) * Math.min(1, alt / Math.max(highest, 1))
+  : HORIZON - alt * 0.6);
+
+// a body's path from its heights every `step` minutes, broken where it's down
+export const trackPath = (alts, step) => {
+  const highest = Math.max(...alts);
+  let d = '';
+  let up = false;
+  alts.forEach((alt, k) => {
+    if (alt > -2) {
+      d += `${up ? ' L' : `${d ? ' ' : ''}M`}${k * step} ${altY(alt, highest).toFixed(2)}`;
+      up = true;
+    } else up = false;
+  });
+  return d;
+};
+
+const sample = (list, step, at) => {
+  const k = clamp(at / step, 0, list.length - 1);
+  const i = Math.min(Math.floor(k), list.length - 2);
+  if (i < 0) return list[0];
+  const f = k - i;
+  const a = list[i];
+  const b = list[i + 1];
+  return Array.isArray(a) ? a.map((v, j) => v + (b[j] - v) * f) : a + (b - a) * f;
+};
 
 export const arcY = (from, to, at) => {
   const f = clamp((at - from) / (to - from), 0, 1);
@@ -108,23 +143,17 @@ export const moonFor = (timeline, suns, lat = 0) => {
   const to = peak + MOON_HALF;
   if (to < 0 || from > length) return null;
   const lit = illumination(phase);
-  let at = clamp(peak, 20, length - 20);
-  if (lit < DARK_MOON) {
-    suns.forEach((sun) => {
-      if (Math.abs(at - sun.at) < MOON_CLEAR) {
-        const side = at < sun.at ? -1 : 1;
-        at = clamp(sun.at + side * MOON_CLEAR, from, to);
-      }
-    });
-  }
+  const at = clamp(peak, 20, length - 20);
   return {
     phase,
     lit,
-    dark: lit < DARK_MOON,
-    south: lat < 0,
+    from,
+    to,
     at,
     y: arcY(from, to, at),
     path: arcPath(from, to),
+    dark: lit < DARK_MOON,
+    south: lat < 0,
     day: suns.some((s) => at > s.from && at < s.to),
   };
 };
@@ -195,8 +224,7 @@ export const gapFor = (cover, R = 1) => {
 
 // Earth's shadow on a moon of radius r: the part of the disc inside a
 // circle of radius R*r whose centre is d*r away along +x
-export const umbraPath = (cover, r = 1, R = 2.7) => {
-  const d = gapFor(cover, R);
+export const umbraAt = (d, r = 1, R = 2.7) => {
   const x = (d * d + 1 - R * R) / (2 * d);
   const y = Math.sqrt(Math.max(0, 1 - x * x));
   const f = (v) => (v * r).toFixed(3);
@@ -206,6 +234,7 @@ export const umbraPath = (cover, r = 1, R = 2.7) => {
 
 // the umbra's radius in moon radii, and a moon's size against the sun's at an annular
 const UMBRA = 2.7;
+export const umbraPath = (cover, r = 1, R = UMBRA) => umbraAt(gapFor(cover, R), r, R);
 const ANNULAR_MOON = 0.92;
 // a partial sun is drawn at most this covered, so its crescent shows at this size
 const MAX_BITE = 0.8;
@@ -226,63 +255,132 @@ const dimBand = (e, length) => {
     + `${c(0.3)} ${p((e.to + e.at + sharp) / 2)}, transparent ${p(e.to)})`;
 };
 
-// The eclipses on the scale, and what they do to the sun, the moon and the
-// sky: the eclipsed body moves to its peak, the sky dims under a solar one,
-// and stars come out at totality.
+// The eclipses on the scale, and what they do to the sky: it dims under a
+// solar one, and stars come out at totality. (The sun and moon themselves
+// play them out minute by minute: bodiesAt.)
 export const withEclipses = (timeline, sky, eclipses = []) => {
   const { length, t0 } = timeline;
-  const atOf = (t) => (t / 1000 - t0) / 60;
+  const atOf = (t) => (t === null || t === undefined ? null : (t / 1000 - t0) / 60);
   const list = eclipses
     .map((e) => ({
-      ...e, at: atOf(e.peak), from: atOf(e.begin), to: atOf(e.end),
+      ...e,
+      at: atOf(e.peak),
+      from: atOf(e.begin),
+      to: atOf(e.end),
+      centralFrom: atOf(e.centralBegin),
+      centralTo: atOf(e.centralEnd),
     }))
     .filter((e) => e.at >= 0 && e.at <= length);
-  if (!list.length) return { ...sky, eclipses: [] };
-
-  let { suns, moon, stars } = sky;
-  let dim = '';
-  list.filter((e) => e.body === 'sun').forEach((e) => {
-    const i = suns.findIndex((s) => e.at >= s.from && e.at <= s.to);
-    const R = e.kind === 'annular' ? ANNULAR_MOON : 1;
-    const eclipse = {
-      kind: e.kind,
-      gap: e.kind === 'partial' ? gapFor(Math.min(e.cover, MAX_BITE), R) : 0,
-      size: R,
-    };
-    if (i >= 0) {
-      suns = suns.map((s, k) => (k === i
-        ? {
-          ...s, at: e.at, y: arcY(s.from, s.to, e.at), eclipse,
-        }
-        : s));
-    }
-    // the moon is the dark disc in front of the sun
-    moon = null;
-    dim = [dim, dimBand(e, length)].filter(Boolean).join(', ');
+  let { stars } = sky;
+  const dim = list.filter((e) => e.body === 'sun').map((e) => {
     if (e.kind === 'total' || e.cover > 0.97) {
       const rnd = random(e.peak / 1000);
       stars = stars.concat(Array.from({ length: 6 }, () => ({
         at: e.at + (rnd() - 0.5) * 50, top: 6 + rnd() * 50, o: 0.55 + rnd() * 0.4,
       })));
     }
-  });
-  list.filter((e) => e.body === 'moon').forEach((e) => {
-    if (!moon) return;
-    const from = e.at - MOON_HALF;
-    const to = e.at + MOON_HALF;
-    moon = {
-      ...moon,
-      at: e.at,
-      y: arcY(from, to, e.at),
-      path: arcPath(from, to),
-      eclipse: {
-        kind: e.kind,
-        umbra: e.kind === 'total' ? null : umbraPath(e.cover, 7, UMBRA),
-      },
-    };
+    return dimBand(e, length);
+  }).filter(Boolean).join(', ');
+  return {
+    ...sky, stars, dim, eclipses: list,
+  };
+};
+
+// The old arcs as heights, for the moments before the real ones arrive
+// (and wherever they can't be worked out).
+export const estimateTrack = (timeline, suns, moon) => {
+  const n = Math.floor(timeline.length / STEP) + 1;
+  const height = (spans, peak) => Array.from({ length: n }, (_, k) => {
+    const at = k * STEP;
+    const span = spans.find((s) => at >= s.from && at <= s.to);
+    return span ? peak * Math.sin((Math.PI * (at - span.from)) / (span.to - span.from)) : -10;
   });
   return {
-    ...sky, suns, moon, stars, dim, eclipses: list,
+    step: STEP,
+    sun: height(suns, EST_SUN),
+    moon: moon ? height([moon], EST_MOON) : Array(n).fill(-10),
+    moonPhase: moon?.phase ?? 0,
+    moonLit: moon?.lit ?? 0,
+  };
+};
+
+// The sun and the moon at one minute of the scale, eclipses played out: a
+// bite growing across the sun (as the moon really stands against it), or
+// Earth's shadow crossing the moon from its eastern side.
+export const bodiesAt = (track, eclipses, at, south = false) => {
+  const sunAlt = sample(track.sun, track.step, at);
+  const moonAlt = sample(track.moon, track.step, at);
+  const inside = (body) => eclipses.find((e) => e.body === body && at >= e.from && at <= e.to);
+  const central = (e) => e.centralFrom !== null && at >= e.centralFrom && at <= e.centralTo;
+
+  let sunEclipse = null;
+  const solar = inside('sun');
+  if (solar) {
+    const half = (solar.to - solar.from) / 2;
+    let [dx, dy] = track.beside
+      ? sample(track.beside, track.step, at)
+      : [(2 * (at - solar.at)) / half, 0];
+    const d = Math.hypot(dx, dy);
+    if (central(solar)) {
+      sunEclipse = {
+        kind: solar.kind,
+        dx,
+        dy,
+        size: solar.kind === 'annular' ? ANNULAR_MOON : 1,
+        cover: solar.kind === 'annular' ? solar.cover : 1,
+      };
+    } else if (d < 2) {
+      const least = gapFor(MAX_BITE);
+      if (d < least) {
+        const k = d > 0.001 ? least / d : 0;
+        [dx, dy] = d > 0.001 ? [dx * k, dy * k] : [least, 0];
+      }
+      // as much as the moon covers at the peak by the engine's reckoning,
+      // which sizes the moon against the sun (here they're drawn the same)
+      const peak = track.beside ? Math.hypot(...sample(track.beside, track.step, solar.at)) : 0;
+      const scale = coverOf(peak) > 0 ? solar.cover / coverOf(peak) : 1;
+      sunEclipse = {
+        kind: 'partial', dx, dy, size: 1, cover: Math.min(1, coverOf(d) * scale),
+      };
+    }
+  }
+
+  let moonEclipse = null;
+  const lunar = inside('moon');
+  if (lunar) {
+    if (central(lunar)) moonEclipse = { kind: 'total', umbra: null, cover: 1 };
+    else {
+      const deepest = lunar.centralFrom !== null ? UMBRA - 1 : gapFor(lunar.cover, UMBRA);
+      let near = lunar.at;
+      if (lunar.centralFrom !== null) near = at < lunar.at ? lunar.centralFrom : lunar.centralTo;
+      const edge = at < lunar.at ? lunar.from : lunar.to;
+      const f = clamp((at - near) / (edge - near), 0, 1);
+      const d = deepest + (1 + UMBRA - deepest) * f;
+      moonEclipse = {
+        kind: 'partial',
+        cover: coverOf(d, UMBRA),
+        umbra: umbraAt(d, 7, UMBRA),
+        // the shadow comes on from the east, the left facing the sky
+        turn: at < lunar.at ? 180 : 0,
+      };
+    }
+  }
+
+  const lit = track.moonLit;
+  const sunTop = Math.max(...track.sun);
+  const moonTop = Math.max(...track.moon);
+  return {
+    sun: sunAlt > -1 ? { y: altY(Math.max(sunAlt, 0), sunTop), eclipse: sunEclipse } : null,
+    // the moon in front of the sun is drawn as part of it
+    moon: moonAlt > -1 && !sunEclipse ? {
+      y: altY(Math.max(moonAlt, 0), moonTop),
+      phase: track.moonPhase,
+      lit,
+      dark: lit < DARK_MOON && !moonEclipse,
+      south,
+      day: sunAlt > 0,
+      eclipse: moonEclipse,
+    } : null,
   };
 };
 
@@ -294,7 +392,7 @@ const weekday = (date, days) => {
 };
 
 const scrubSky = (timeline, {
-  sunrise = '', sunset = '', lat = 0, eclipses = [],
+  sunrise = '', sunset = '', lat = 0, eclipses = [], track = null,
 } = {}) => {
   if (!timeline) return null;
   const {
@@ -311,6 +409,7 @@ const scrubSky = (timeline, {
   const lowAt = temps.indexOf(lo) * 60;
   const highAt = temps.indexOf(hi) * 60;
   const suns = sunArcs(timeline, sunrise, sunset);
+  const heights = track || estimateTrack(timeline, suns, moonFor(timeline, suns, lat));
   const midnight = 1440 - (start % 1440);
 
   return withEclipses(timeline, {
@@ -321,8 +420,9 @@ const scrubSky = (timeline, {
     frozen: hi <= 0,
     low: flat ? null : { at: lowAt, y: y(lo), temp: lo },
     high: flat ? null : { at: highAt, y: y(hi), temp: hi },
-    suns,
-    moon: moonFor(timeline, suns, lat),
+    sunPath: trackPath(heights.sun, heights.step),
+    moonPath: trackPath(heights.moon, heights.step),
+    track: heights,
     stars: starsFor(timeline),
     midnight: midnight > 0 && midnight < length
       ? { at: midnight, label: weekday(date, 1) }
@@ -331,5 +431,8 @@ const scrubSky = (timeline, {
     dim: '',
   }, eclipses);
 };
+
+// what scrubSky gives, with the sun and moon at a minute
+export const skyAt = (sky, at, lat = 0) => bodiesAt(sky.track, sky.eclipses, at, lat < 0);
 
 export default scrubSky;

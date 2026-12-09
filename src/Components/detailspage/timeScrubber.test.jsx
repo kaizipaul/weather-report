@@ -108,7 +108,40 @@ describe('TimeScrubber on an eclipse day', () => {
     const { container } = eclipseDay();
     const pin = await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
     expect(pin.querySelector('svg')).not.toBeNull();
+    // at 09:00 the sun is clear; the eclipse plays out under the thumb
+    expect(container.querySelector('.scrubber-eclipse')).toBeNull();
+  });
+
+  it('plays it out where you scrub: the sun bitten, the share in the readout', async () => {
+    const { container } = eclipseDay();
+    fireEvent.click(await screen.findByRole('button', { name: /Partial solar eclipse/ }));
+    // in the window, and over the cross-hair in the loupe
     expect(container.querySelectorAll('.scrubber-eclipse[data-kind="partial"]')).toHaveLength(2);
+    expect(container.querySelector('.scrubber-read-event')).toHaveTextContent('Partial solar eclipse · 91%');
+    const slider = screen.getByRole('slider');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(container.querySelector('.scrubber-read-event').textContent).toMatch(/· [1-8]\d%$/);
+  });
+
+  it('lands on the peak when a scrub crosses it, and steps on from there', async () => {
+    eclipseDay();
+    await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
+    const slider = screen.getByRole('slider');
+    // 09:00 plus 9 hours, then on in steps: 18:10, and the step past the
+    // peak (18:13) stops on it
+    fireEvent.keyDown(slider, { key: 'PageDown' });
+    for (let k = 0; k < 9; k += 1) fireEvent.keyDown(slider, { key: 'PageUp' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^18:10, /);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^18:13, /);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^18:15, /);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(slider.getAttribute('aria-valuetext')).toMatch(/^18:05, /);
   });
 
   it('jumps to it from the phone row, naming it in the readout and the slider', async () => {

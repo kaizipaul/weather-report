@@ -23,6 +23,9 @@ export const findEclipses = (Astronomy, fromMs, toMs, lat, lon) => {
       peak: ms(solar.peak.time),
       begin: ms(solar.partial_begin.time),
       end: ms(solar.partial_end.time),
+      // total or annular: the minutes the moon sits wholly on the sun
+      centralBegin: solar.total_begin ? ms(solar.total_begin.time) : null,
+      centralEnd: solar.total_end ? ms(solar.total_end.time) : null,
     });
   }
 
@@ -43,6 +46,8 @@ export const findEclipses = (Astronomy, fromMs, toMs, lat, lon) => {
         peak,
         begin: peak - half,
         end: peak + half,
+        centralBegin: lunar.sd_total ? peak - lunar.sd_total * MINUTE : null,
+        centralEnd: lunar.sd_total ? peak + lunar.sd_total * MINUTE : null,
       });
     }
   }
@@ -53,6 +58,15 @@ export const eclipseName = (e) => {
   if (e.body === 'moon') return e.kind === 'total' ? 'Blood moon' : 'Partial lunar eclipse';
   if (e.kind === 'total') return 'Total solar eclipse';
   return e.kind === 'annular' ? 'Annular eclipse' : 'Partial solar eclipse';
+};
+
+// What's happening at a moment of it: the eclipse's own name while the sun
+// or moon is wholly covered (or ringed), else how much: "Partial solar eclipse · 62%"
+export const eclipseNow = (e, body) => {
+  const kind = body?.eclipse?.kind;
+  if (!kind || kind === 'total' || kind === 'annular') return eclipseName(e);
+  const share = `${Math.round(body.eclipse.cover * 100)}%`;
+  return `${e.body === 'moon' ? 'Partial lunar eclipse' : 'Partial solar eclipse'} · ${share}`;
 };
 
 // "total", or how much is covered: "91%"

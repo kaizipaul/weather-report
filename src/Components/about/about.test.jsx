@@ -14,6 +14,7 @@ test('shows the version and a changelog whose areas fold open', async () => {
   expect(screen.getByText('v2.0.0')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Version 2.0.0' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Version 1.0.0' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 4, name: /^The sky/ })).toBeInTheDocument();
   const sky = screen.getByRole('button', { name: /^The sky/ });
   expect(sky).toHaveAttribute('aria-expanded', 'false');
   await userEvent.click(sky);

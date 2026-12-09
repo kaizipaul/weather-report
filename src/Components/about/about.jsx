@@ -83,7 +83,10 @@ const Changelog = () => (
         <Accordion multiple className="about-release-areas">
           {release.sections.map((section) => (
             <AccordionItem key={section.title} value={section.title} className="about-area">
-              <AccordionHeader render={<h4 />} className="about-area-head">
+              <AccordionHeader
+                render={(props) => <h4 {...props}>{props.children}</h4>}
+                className="about-area-head"
+              >
                 <AccordionTrigger className="about-area-trigger">
                   <span>{section.title}</span>
                   <span className="about-area-count">{section.items.length}</span>

@@ -15,6 +15,10 @@ Scrub the day can play the day for you.
 - **Gentle with reduced motion.** It steps an hour at a time instead of sweeping.
 - **Playback speed** in Settings: Slow, Normal or Fast (48, 24 or 12 seconds for the day).
 
+### Fixes
+
+- **Night after sunset.** In the hour after sunset, Scrub the day painted the whole day ahead as daytime. It now shows the night until sunrise.
+
 ## 2.0.0 — 9 December 2026
 
 A rebuild from the ground up: a live sky drawn from each city's real weather, frosted and liquid glass over it, full screen and slideshow views for big screens, and Scrub the day to look ahead through the next 24 hours.

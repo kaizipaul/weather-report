@@ -1,5 +1,6 @@
 import {
-  CanvasTexture, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending, NormalBlending,
+  CanvasTexture, GLSL3, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending,
+  NormalBlending,
   OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2,
   WebGLRenderTarget,
 } from 'three';
@@ -27,8 +28,6 @@ import {
 // drops are sized against this many CSS pixels of screen height (a phone's
 // height: there they look as they always did; taller screens hold more)
 const REF_PX = 820;
-// how often, at most, the frost texture is redrawn while it changes
-const FROST_EVERY_MS = 200;
 
 const VERTEX = /* glsl */`
   varying vec2 vUv;
@@ -108,34 +107,81 @@ const BLUR_FRAGMENT = /* glsl */`
   }
 `;
 
-// The frost's shape (density, crisp ice, frozen droplets), drawn into its
-// own full-resolution texture only while it changes (growing, melting, the
-// sun moving): a settled frost costs one texture read a pixel, not the
-// couple of hundred noise lookups its crystals take.
+// The frost, baked once as an arrival map: for every pixel, how far the
+// frost must reach (in screen heights) before it freezes there, and the
+// ice it then shows. The screen compares that with the reach now, every
+// frame, in a few sums, so the frost grows, melts and breathes smoothly
+// and nothing in it slides: its grain, its ragged edge and its crystals
+// are fixed to the glass, only uncovered and covered. Baked again only
+// when the screen's size or the kind of frost changes, not as it grows.
+// Two targets at once (GLSL3):
+//   0: the hoar's arrival (rg, 16 bits), the crystals' arrival (ba, 16 bits)
+//   1: r the crystals (feathers, starbursts), g the lace's stars,
+//      b the halo round the crystals (0..0.6) or, above it, a frozen
+//      droplet, a the hoar's grain
+// Arrivals are stored over ARRIVE_MAX screen heights.
+const ARRIVE_MAX = 1.5;
+const FROST_SHARED = /* glsl */`
+  const float ARRIVE_MAX = ${ARRIVE_MAX.toFixed(2)};
+  // how much a point lies on a corner's diagonal (1) rather than straight
+  // in from an edge (0): where the frost's corner lobes are, at any depth
+  float cornerness(vec2 uv) {
+    vec2 e = min(uv, 1.0 - uv) * vec2(uAspect, 1.0);
+    float c = min(e.x, e.y) / max(max(e.x, e.y), 1e-4);
+    return c * c;
+  }
+  // where the frost arrives with the least reach: it takes hold in the
+  // corners first, where the glass is coldest, and creeps along the edges
+  // only once a corner's has grown in a little way. (Screen heights.)
+  float arrival(vec2 uv) {
+    vec2 e = min(uv, 1.0 - uv) * vec2(uAspect, 1.0);
+    // (the nearer edge, its corners rounded)
+    const float K = 0.06;
+    float edge = -K * log(exp(-e.x / K) + exp(-e.y / K) + 1e-30);
+    float corner = length(e) * 0.8;
+    float along = edge * 1.5 + 0.07;
+    // (a smooth minimum, so a corner's quarter-disc blends into the edge)
+    float h = clamp(0.5 + 0.5 * (along - corner) / 0.06, 0.0, 1.0);
+    return max(0.0, mix(along, corner, h) - 0.06 * h * (1.0 - h));
+  }
+`;
+
 const FROST_FRAGMENT = /* glsl */`
   precision highp float;
-  uniform float uScale, uFrost, uSunGlow;
+  uniform float uScale;
   // how it grows: 0 a lace of small stars (a mild frost), 1 starbursts
   // (extreme cold)
   uniform float uBurst;
-  uniform vec2 uSunUv;
-  varying vec2 vUv;
+  // the furthest it ever reaches (screen heights): the crystals are drawn
+  // to their full length, uncovered as the frost passes them
+  uniform float uReachMax;
+  in vec2 vUv;
+  layout(location = 0) out vec4 oArrive;
+  layout(location = 1) out vec4 oIce;
   ${COMMON}
+  ${FROST_SHARED}
   const float REF_PX = ${REF_PX.toFixed(1)};
   vec2 rot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
-  // the way in from the frame at uv, and how far in (screen heights; the
-  // corners count as nearer, so frost gathers in them)
-  vec3 frame(vec2 uv) {
-    float ex = min(uv.x, 1.0 - uv.x) * uAspect;
-    float ey = min(uv.y, 1.0 - uv.y);
-    const float K = 0.07;
-    float wx = exp(-ex / K), wy = exp(-ey / K);
-    vec2 inward = normalize(wx * vec2(uv.x < 0.5 ? 1.0 : -1.0, 0.0)
-                          + wy * vec2(0.0, uv.y < 0.5 ? 1.0 : -1.0) + 1e-5);
-    return vec3(inward, -K * log(wx + wy + 1e-30));
+  // the way in from the frame at uv: out of the corner nearby, else
+  // straight in from the nearer edge
+  vec2 inward(vec2 uv) {
+    vec2 e = min(uv, 1.0 - uv) * vec2(uAspect, 1.0);
+    vec2 sgn = vec2(uv.x < 0.5 ? 1.0 : -1.0, uv.y < 0.5 ? 1.0 : -1.0);
+    const float K = 0.06;
+    float wx = exp(-e.x / K), wy = exp(-e.y / K);
+    vec2 edgeIn = normalize(wx * vec2(sgn.x, 0.0) + wy * vec2(0.0, sgn.y) + 1e-5);
+    vec2 cornerIn = normalize(sgn * (e + 1e-3));
+    float c = 1.0 - smoothstep(0.15, 0.45, length(e));
+    return normalize(mix(edgeIn, cornerIn, c) + 1e-5);
   }
   // (1 at 0, falling to 0 by b: smoothstep with its edges in order)
   float under(float a, float b, float x) { return 1.0 - smoothstep(a, b, x); }
+  // [0, 1) into two bytes, for an 8-bit target
+  vec2 pack16(float v) {
+    v = clamp(v, 0.0, 0.9999);
+    float hi = floor(v * 255.0) / 255.0;
+    return vec2(hi, fract(v * 255.0));
+  }
   // barbs off a spine, as frost grows them: at 60° (ice's hexagonal
   // habit), sweeping forward, packed close and each its own length, so
   // the edge is serrated, not combed; with finer teeth between them.
@@ -158,13 +204,15 @@ const FROST_FRAGMENT = /* glsl */`
   // sweeping forward, a smaller feather with its own barbs; so a
   // feather branches, as fern frost does, rather than standing alone.
   // (along, across: the point in the spine's frame; len: the spine's
-  // length; tip: how far along it the frost has grown, reference units)
-  // Returns x: the crisp ice, y: the fuzz round it.
-  vec2 fronds(float along, float across, float len, float tip, float seed, float w) {
+  // length; w: a hairline)
+  // Returns x: the crisp ice, y: the fuzz round it, z: how far along the
+  // spine it counts as for growing (it grows out once the spine is past
+  // its root, a little behind the spine's tip).
+  vec3 fronds(float along, float across, float len, float seed, float w) {
     float sp = len * 0.2;
     float ab = abs(across);
     float side = across > 0.0 ? 0.0 : 31.0;
-    vec2 best = vec2(0.0);
+    vec3 best = vec3(0.0, 0.0, along);
     // (a branch points forward, so the point may sit on this one's or the last's)
     float m0 = floor(along / sp);
     for (int o = 0; o <= 1; o++) {
@@ -178,30 +226,27 @@ const FROST_FRAGMENT = /* glsl */`
       float u = da * 0.5 + ab * 0.866;
       float v = ab * 0.5 - da * 0.866;
       float lb = len * mix(0.14, 0.32, hb.z) * (1.0 - a0 / len * 0.6);
-      // (grown out only once the frost has passed where it leaves the spine)
-      float grown = clamp((tip - a0) * 1.3, 0.0, lb);
-      if (u < 0.0 || u > grown + w) continue;
+      if (u < 0.0 || u > lb + w) continue;
       float tb = u / max(lb, 1e-4);
-      float stem = under(w * 0.3, w * 1.2, abs(v)) * under(grown - w * 2.0, grown + w, u);
+      float stem = under(w * 0.3, w * 1.2, abs(v)) * under(lb - w * 2.0, lb + w, u);
       float sub = barbs(u, v, lb * 0.3 * (1.0 - tb), len * 0.022, hb.y * 71.0, w)
-                * under(grown - w * 2.0, grown + w, u);
-      best.x = max(best.x, max(stem * mix(0.85, 0.5, tb), sub * 0.55));
+                * under(lb - w * 2.0, lb + w, u);
+      float c = max(stem * mix(0.85, 0.5, tb), sub * 0.55);
+      if (c > best.x) best.z = a0 + u / 1.3;
+      best.x = max(best.x, c);
       best.y = max(best.y, under(lb * 0.05, lb * 0.22 * (1.0 - tb) + 1e-4, abs(v)) * (1.0 - tb * 0.6));
     }
     return best;
   }
   // one size of feathers: in cells "cell" reference units across, each
-  // a straight spine pointing in from the frame (leaning a little its own
-  // way) with serrated barbs off both sides.
-  // (reach: how far in the frost has grown, reference units; a feather
-  // grows out from its root as the frost passes it, to its full length)
-  // Returns x: the crisp ice, y: the frost round it (a soft halo along
-  // the spine and the barbed fuzz either side), z: how far along the
-  // feather (0 its root, 1 its tip) at the crispest hit.
-  vec3 feathers(vec2 p, float cell, float seed, float reach) {
+  // a spine pointing in from the frame (leaning and bowed its own way)
+  // with serrated barbs and fronds off both sides.
+  // Returns x: the crisp ice, y: the frost round it, z: the reach at which
+  // the crispest hit has grown in (screen heights; large if none).
+  vec3 feathers(vec2 p, float cell, float seed) {
     vec2 g = p / cell;
     vec2 id = floor(g);
-    vec3 best = vec3(0.0, 0.0, 1.0);
+    vec3 best = vec3(0.0, 0.0, ARRIVE_MAX);
     float w = 1.0 / REF_PX;                 // a hairline: one CSS pixel
     for (int j = -1; j <= 1; j++)
     for (int i = -1; i <= 1; i++) {
@@ -210,7 +255,11 @@ const FROST_FRAGMENT = /* glsl */`
       if (h.z < 0.25) continue;
       vec2 at = (c + 0.15 + 0.7 * h.xy) * cell;
       vec2 uvc = vec2(at.x / uAspect, at.y) / uScale;
-      vec2 d = rot(frame(uvc).xy, (h.z - 0.62) * 1.7);
+      float root = arrival(uvc);
+      float grow = 1.0 + 0.35 * h.y;
+      // (only those whose root the frost ever reaches)
+      if (root > uReachMax * grow) continue;
+      vec2 d = rot(inward(uvc), (h.z - 0.62) * 1.7);
       vec2 rel = p - at;
       float along = dot(rel, d);
       float len = cell * mix(0.7, 1.7, h.x * h.x);
@@ -218,35 +267,36 @@ const FROST_FRAGMENT = /* glsl */`
       float across = dot(rel, vec2(-d.y, d.x)) - (h.y - 0.5) * 1.1 * along * along / len;
       float t = along / len;
       if (t < -0.08 || t > 1.1) continue;
-      float grownTo = (reach * (1.0 + 0.35 * h.y) - frame(uvc).z * uScale) / len;
-      if (grownTo <= 0.0) continue;
-      float inSpan = smoothstep(-0.08, 0.02, t) * under(0.95, 1.1, t)
-                   * under(grownTo - 0.12, grownTo, t);
+      float inSpan = smoothstep(-0.08, 0.02, t) * under(0.95, 1.1, t);
       float ab = abs(across);
       float sw = w * mix(0.8 + cell * 14.0, 0.6, clamp(t, 0.0, 1.0));
       float spine = under(sw * 0.3, sw * 1.3, ab) * inSpan * mix(1.0, 0.55, t);
       float bReach = len * 0.22 * (1.0 - clamp(t, 0.0, 1.0)) * (0.7 + 0.3 * h.y);
       float sp = cell * mix(0.028, 0.06, fract(h.y * 7.3));
       float barb = barbs(along, across, bReach, sp, h.x * 97.0, w) * inSpan;
-      vec2 fr = fronds(along, across, len, grownTo * len, h.z * 43.0 + seed, w) * inSpan;
-      float core = max(max(spine, barb * 0.6), fr.x * 0.8);
+      vec3 fr = fronds(along, across, len, h.z * 43.0 + seed, w);
+      float core = max(max(spine, barb * 0.6), fr.x * 0.8 * inSpan);
+      // (the frost reaches this point of it once it has passed the root by
+      // as far again: a feather grows out at the pace the frost does)
+      float eq = fr.x * 0.8 > max(spine, barb * 0.6) ? fr.z : along;
+      float arrive = (root + max(eq, 0.0) / uScale) / grow;
       float fur = noise(p * 230.0 + seed) * noise(p * 61.0 + seed * 1.7);
       float fuzz = under(bReach * 0.2, bReach + 1e-4, ab);
       float halo = (exp(-ab / (cell * 0.035)) * 0.55 + max(fuzz, fr.y) * fur * 0.7) * inSpan * mix(1.0, 0.4, t);
-      if (core > best.x) best.z = clamp(t, 0.0, 1.0);
-      best.x = max(best.x, core);
+      if (core > best.x) { best.x = core; best.z = arrive; }
       best.y = max(best.y, halo);
     }
     return best;
   }
   // starbursts: frost radiating from where it first took hold, often a
   // frozen droplet, a small matte dome at the centre; seven to eleven
-  // serrated feathers out in all directions, each its own length, grown
-  // as far as the frost has passed the centre.
-  // Returns x: the crisp ice, y: the frost round it, z: the dome (0..1).
-  vec3 starbursts(vec2 p, float cell, float seed, float reach) {
+  // serrated, bowed feathers out in all directions, each its own length,
+  // the longer branching.
+  // Returns x: the crisp ice, y: the frost round it, z: the reach at which
+  // the crispest hit has grown in; w: the dome (0..1).
+  vec4 starbursts(vec2 p, float cell, float seed) {
     vec2 id = floor(p / cell);
-    vec3 best = vec3(0.0);
+    vec4 best = vec4(0.0, 0.0, ARRIVE_MAX, 0.0);
     float w = 1.0 / REF_PX;
     for (int j = -1; j <= 1; j++)
     for (int i = -1; i <= 1; i++) {
@@ -256,8 +306,9 @@ const FROST_FRAGMENT = /* glsl */`
       if (h.z < mix(0.92, 0.3, uBurst)) continue;
       vec2 at = (c + 0.2 + 0.6 * h.xy) * cell;
       vec2 uvc = vec2(at.x / uAspect, at.y) / uScale;
-      float room = reach * (1.0 + 0.3 * h.y) - frame(uvc).z * uScale;
-      if (room <= 0.0) continue;
+      float root = arrival(uvc);
+      float grow = 1.0 + 0.3 * h.y;
+      if (root > uReachMax * grow) continue;
       vec2 rel = p - at;
       float r = length(rel);
       float maxLen = cell * mix(0.65, 1.35, h.x) * mix(0.55, 1.0, uBurst);
@@ -278,9 +329,7 @@ const FROST_FRAGMENT = /* glsl */`
         float across = dot(rel, vec2(-d.y, d.x)) - (hk.z - 0.5) * 1.3 * along * along / len;
         float t = along / len;
         if (t < 0.0 || t > 1.05) continue;
-        // (grown as far as the frost has passed the centre, the tip tapering)
-        float grownTo = room * 1.4 / len;
-        float inSpan = under(0.92, 1.05, t) * under(grownTo - 0.12, grownTo, t);
+        float inSpan = under(0.92, 1.05, t);
         float ab = abs(across);
         float sw = w * mix(0.8 + cell * 12.0, 0.6, t);
         float spine = under(sw * 0.3, sw * 1.3, ab) * inSpan * mix(1.0, 0.6, t);
@@ -288,30 +337,34 @@ const FROST_FRAGMENT = /* glsl */`
         float barb = barbs(along, across, bReach, cell * mix(0.016, 0.03, hk.z), hk.y * 53.0, w)
                    * inSpan;
         // (the longer arms branch: fronds off them)
-        vec2 fr = hk.y > 0.45
-          ? fronds(along, across, len, grownTo * len, hk.x * 61.0 + k, w) * inSpan
-          : vec2(0.0);
+        vec3 fr = hk.y > 0.45
+          ? fronds(along, across, len, hk.x * 61.0 + k, w) * vec3(inSpan, inSpan, 1.0)
+          : vec3(0.0, 0.0, along);
         float fuzz = max(under(bReach * 0.2, bReach + 1e-4, ab), fr.y);
         float fur = noise(p * 260.0 + k) * noise(p * 70.0 + seed);
-        best.x = max(best.x, max(max(spine, barb * 0.85), fr.x));
+        float core = max(max(spine, barb * 0.85), fr.x);
+        // (grown out from the centre once the frost has passed it, a
+        // little faster than the frost itself creeps)
+        float eq = fr.x > max(spine, barb * 0.85) ? fr.z : along;
+        float arrive = (root + eq / (1.4 * uScale)) / grow;
+        if (core > best.x) { best.x = core; best.z = arrive; }
         // (a frond is filled: dense fur between its barbs)
         best.y = max(best.y, (exp(-ab / (cell * 0.03)) * 0.55 + fuzz * (0.35 + fur) * 0.75) * inSpan);
       }
       // the frozen droplet it grew from
       if (h.y > 0.45) {
         float dr = cell * 0.05 * (0.6 + 0.8 * h.x);
-        best.z = max(best.z, under(dr * 0.8, dr, r));
+        float dome = under(dr * 0.8, dr, r);
+        if (dome > best.w) { best.w = dome; best.z = min(best.z, root / grow); }
       }
     }
     return best;
   }
   // lace: small six-armed stars, dendrites packed side by side where the
   // frost is thin and spreading, each with its own tilt and size and tiny
-  // branches off its arms; where the frost thins they thin out, leaving
-  // the holes of a lace.
-  // (density: how much frost there is here, 0..1)
-  float lace(vec2 p, float cell, float seed, float density) {
-    if (density <= 0.02) return 0.0;
+  // branches off its arms. All of them, baked; the screen shows as many
+  // as the frost round them is dense.
+  float lace(vec2 p, float cell, float seed) {
     vec2 id = floor(p / cell);
     float best = 0.0;
     float w = 1.0 / REF_PX;
@@ -321,7 +374,7 @@ const FROST_FRAGMENT = /* glsl */`
       vec3 h = hash32(c + seed);
       // (in clumps: they gather where others have)
       float clump = smoothstep(0.3, 0.7, noise(c * 0.35 + seed));
-      if (h.z > density * (0.6 + 0.9 * clump)) continue;
+      if (h.z > 0.85 * (0.6 + 0.9 * clump)) continue;
       vec2 at = (c + 0.2 + 0.6 * h.xy) * cell;
       vec2 rel = p - at;
       float r = length(rel);
@@ -347,95 +400,44 @@ const FROST_FRAGMENT = /* glsl */`
       float plate = under(L * 0.18, L * 0.32, r);
       float fill = under(La * 0.25, La * 0.45 * (1.0 - t * 0.6) + 1e-4, abs(across)) * under(0.7, 1.0, t)
                  * (0.4 + 0.6 * noise(p * 300.0 + seed));
-      best = max(best, max(max(arm, side * 0.9), max(plate * 0.85, fill * 0.55)));
+      // (the sparser the stars round it, the fainter: none alone and bright)
+      float star = max(max(arm, side * 0.9), max(plate * 0.85, fill * 0.55));
+      best = max(best, star * smoothstep(0.35, 0.95, clump + 0.4 * (1.0 - h.z)));
     }
     return best;
   }
-  // ---- frost: misty ice with crystals growing out of it ----
-  // Frost starts where the glass is coldest, at the frame, and grows in
-  // from the edges and most of all the corners; how far it reaches
-  // follows uFrost. As window frost does, in three ways at once:
-  //  - a sandy hoar, fine granular ice, dense in a crust by the frame;
-  //  - starbursts out of it: serrated feathers radiating from where the
-  //    frost first took hold, some round a frozen droplet, with pockets of
-  //    clear glass between them, and smaller feathers growing straight in
-  //    from the frame;
-  //  - lace at the front: small six-armed stars, packed where the frost
-  //    is thick enough, thinning out to holes as it ends.
-  // One density field ties them: each feather brings a halo of frost, the
-  // hoar gathers along them, its growing edge pushed out along them. The
-  // crisp ice shows where the hoar is thin enough to see it: sunk into the
-  // crust by the frame, crisp in the middle band, frayed at its tips.
-  // Near the sun it is thin and pulled back: the light warms the glass.
-  // Returns x: the frost's density (0..1), y: its crisp ice (0..1), z: the
-  // frozen droplets (0..1).
-  vec3 frostAt(vec2 p, vec2 uv) {
-    float e = frame(uv).z;
-    float toSun = length((uv - uSunUv) * vec2(uAspect, 1.0));
-    // (in parts of the screen's shorter side: on a phone held upright the
-    // frost from either edge must still leave the middle clear)
-    float reach = mix(0.03, 0.42, uFrost) * min(uAspect, 1.0)
-                * (1.0 - 0.6 * uSunGlow * exp(-toSun * 2.2));
-    reach = max(reach, 1e-3);
-    // (its edge ragged at its own scale: a thin first rim breaks into
-    // patches along the frame, not a smooth line; a deep frost in lobes)
-    float fq = clamp(0.9 / (reach * uScale), 2.2, 30.0);
-    float rough = (noise(p * fq) - 0.5) * 0.9 + (noise(p * fq * 4.1) - 0.5) * 0.3;
-    float front0 = (e - reach) / reach + rough;     // in reaches: < 0 inside
-    if (front0 > 0.9) return vec3(0.0);
-    float rr = reach * uScale * (1.0 + rough * 0.5);
-    vec3 burst = starbursts(p, 0.13, 3.0, rr);
-    vec3 small = feathers(p + 0.37, 0.045, 17.0, rr);
+
+  void main() {
+    vec2 p = vec2(vUv.x * uAspect, vUv.y) * uScale;
+    // the hoar's edge, ragged at several scales and fixed to the glass:
+    // patches along the frame as it starts, lobes as it deepens
+    float rough = (noise(p * 3.0) - 0.5) * 0.7 + (noise(p * 9.0 + 4.0) - 0.5) * 0.35
+                + (noise(p * 27.0 + 9.0) - 0.5) * 0.15;
+    float a = arrival(vUv);
+    vec4 burst = starbursts(p, 0.13, 3.0);
+    vec3 small = feathers(p + 0.37, 0.045, 17.0);
     float halo = clamp(max(burst.y, small.y * 0.8), 0.0, 1.0);
-    // the edge, pushed out along the crystals: the hoar ends in them
-    float front = front0 - halo * 0.4;
-    float grow = clamp(-front * 1.4 + 0.25, 0.0, 1.0);
-    float cover = under(-0.12, 0.08, front);
-    // the hoar: sandy grain a couple of pixels across, gathered along the
-    // crystals with clear pockets between them, a dense crust by the frame
-    // (two scales on turned grids, so no grid shows)
+    // the hoar arrives later where its edge is ragged back, earlier along
+    // the crystals: it creeps out along them
+    float aHoar = a / max(0.3, 1.0 - rough + halo * 0.4);
+    // the crisp ice: the starbursts', or the small feathers' (fainter in a
+    // milder frost); and when it arrives
+    float sm = small.x * mix(0.35, 0.8, uBurst);
+    float crisp = max(burst.x, sm);
+    float aIce = burst.x >= sm ? burst.z : small.z;
+    if (burst.w > 0.0) aIce = min(aIce, burst.z);
+    // (the hoar's grain: sandy, a couple of pixels across, on two turned
+    // grids so no grid shows)
     float g1 = noise(rot(p, 0.6) * REF_PX / 2.8);
     float g2 = noise(rot(p, -0.9) * REF_PX / 1.7 + 5.0);
     float g3 = noise(p * REF_PX / 9.0 + 2.0);
     float sand = 0.85 + 0.38 * ((g1 * 0.45 + g2 * 0.3 + g3 * 0.25) - 0.5) * 2.0;
-    float pockets = mix(0.3, 1.25, smoothstep(0.0, 0.6, halo + smoothstep(0.55, 0.95, grow)));
-    float mist = cover * (0.12 + 0.55 * grow) * pockets * sand;
-    mist += cover * smoothstep(0.65, 1.0, grow) * 0.22 * sand;
-    // lace at the front: stars where the frost is thick enough, frayed to
-    // holes where it thins
-    // (packed in the band just inside the front, none out on clear glass)
-    // (in extreme cold only a band at the front; in a mild frost the lace
-    // is the frost, packed through it, densest by the frame)
-    float band = (1.0 - smoothstep(0.45, 0.95, grow)) * smoothstep(-0.02, 0.3, -front) * 1.3;
-    float spread = smoothstep(-0.02, 0.35, -front) * (0.75 + 0.5 * grow);
-    // (in drifts, each in its own haze of hoar: a star of ice never sits
-    // alone on bare glass, it grows out of frost round it)
+    // (in drifts: the lace's stars gather in patches)
     float drift = smoothstep(0.35, 0.7, noise(p * 7.0 + 11.0) * 0.7 + noise(p * 19.0 + 3.0) * 0.3);
-    float laceAt = mix(spread, band, uBurst) * drift;
-    // (the haze feathered at its edge, so a drift fades out, not stops)
-    float haze = laceAt * smoothstep(0.15, 0.6, noise(p * 31.0 + 7.0) * 0.5 + drift * 0.6);
-    mist = max(mist, cover * haze * (0.3 + 0.12 * sand));
-    // (faint where the frost round them is thin, never a lone bright star)
-    // (faint where they are sparse, out toward the front: a lone star at
-    // full brightness on clear glass reads as confetti, not frost)
-    float lacy = lace(p + 1.3, 0.02, 41.0, laceAt) * smoothstep(0.1, 0.55, laceAt);
-    mist = max(mist, lacy * 0.6 * mix(1.0, under(0.9, 1.0, grow + 0.1), uBurst));
-    // the crisp ice, frayed into the hoar near the front and sunk into the
-    // crust by the frame
-    float fray = noise(p * 60.0) - 0.5;
-    float showBurst = smoothstep(0.02, 0.3, grow + fray * 0.25 + 0.1);
-    float showSmall = smoothstep(0.02, 0.3, grow + fray * 0.25 - small.z * 0.2);
-    float crisp = max(burst.x * showBurst, small.x * showSmall * mix(0.35, 0.8, uBurst));
-    crisp = max(crisp, lacy * mix(0.6, 0.5, uBurst));
-    crisp *= under(0.75, 1.0, grow) * 0.55 + 0.45;
-    float keep = under(-0.1, 0.12, front0 - halo * 0.35);
-    return vec3(clamp(mist + burst.z * 0.6, 0.0, 1.0), crisp * keep, burst.z * keep);
-  }
-
-  void main() {
-    if (uFrost <= 0.005) { gl_FragColor = vec4(0.0); return; }
-    vec2 p = vec2(vUv.x * uAspect, vUv.y) * uScale;
-    gl_FragColor = vec4(frostAt(p, vUv), 1.0);
+    float lacy = lace(p + 1.3, 0.02, 41.0) * drift;
+    oArrive = vec4(pack16(aHoar / ARRIVE_MAX), pack16(aIce / ARRIVE_MAX));
+    float hb = burst.w > 0.01 ? 0.6 + 0.4 * burst.w : halo * 0.6;
+    oIce = vec4(crisp, lacy, hb, clamp((sand - 0.4) / 0.9, 0.0, 1.0));
   }
 `;
 
@@ -453,17 +455,19 @@ const FRAGMENT = /* glsl */`
   // frost (glassFrost.js): how far it has grown; and the sun, where it is
   // (uv, may be off screen) and how strongly it shines on the glass
   uniform float uFrost, uSunGlow;
-  // the frost's shape as last drawn and the one before, faded from one to
-  // the other between draws (uFrostMix 0..1), so it grows and melts
-  // smoothly though it is drawn only a few times a second; uFrostPrevOn 0
-  // when there was none before. uMelt: how hard it is thawing (0..1)
-  uniform sampler2D tFrostPrev;
-  uniform float uFrostMix, uFrostPrevOn, uMelt;
+  // the frost baked as an arrival map (frostPass, FROST_FRAGMENT); uMelt:
+  // how hard it is thawing (0..1)
+  uniform sampler2D tFrostA, tFrostB;
+  uniform float uMelt;
+  // how it grows: 0 a lace of small stars (a mild frost), 1 starbursts
+  uniform float uBurst;
+  // the frost breathing in and out of the corners (about ±0.15)
+  uniform float uBreath;
   uniform vec2 uSunUv;
-  uniform sampler2D tFrost;
   uniform sampler2D tUi;
   varying vec2 vUv;
   ${COMMON}
+  ${FROST_SHARED}
   const float REF_PX = ${REF_PX.toFixed(1)};
 
   // the water on the pane, as the shading needs it: its outline as a
@@ -949,12 +953,54 @@ const FRAGMENT = /* glsl */`
     // Glowing warm round the sun; the city's lights blurred through it at
     // night; kept light over the page's text.
     if (uFrost > 0.005) {
-      // (drawn into its own texture while it changes: frostPass)
-      vec3 fr = mix(texture2D(tFrostPrev, vUv).rgb * uFrostPrevOn, texture2D(tFrost, vUv).rgb, uFrostMix);
+      // (baked once: frostPass. Here only uncovered as far as it reaches)
+      vec4 fa4 = texture2D(tFrostA, vUv);
+      vec4 fb4 = texture2D(tFrostB, vUv);
+      float aHoar = (fa4.r + fa4.g / 255.0) * ARRIVE_MAX;
+      float aIce = (fa4.b + fa4.a / 255.0) * ARRIVE_MAX;
+      float haloD = fb4.b;
+      float halo = haloD >= 0.6 ? 1.0 : haloD / 0.6;
+      float drop = haloD >= 0.6 ? (haloD - 0.6) / 0.4 : 0.0;
+      float sand = 0.4 + fb4.a * 0.9;
+      // how far it reaches here: as far as the cold has grown it, held
+      // back near the sun (the light warms the glass), and breathing: it
+      // swells out of the corners and draws back, slowly, as a pane does
+      // when someone breathes on it from inside
+      float toSunF = length((vUv - uSunUv) * vec2(uAspect, 1.0));
+      float reach = mix(0.03, 0.42, uFrost) * min(uAspect, 1.0)
+                  * (1.0 - 0.6 * uSunGlow * exp(-toSunF * 2.2))
+                  * (1.0 + uBreath * cornerness(vUv));
+      reach = max(reach, 1e-3);
+      // (in reaches: < 0 inside)
+      float front = aHoar / reach - 1.0;
+      float grow = clamp(-front * 1.4 + 0.25, 0.0, 1.0);
+      float cover = 1.0 - smoothstep(-0.12, 0.08, front);
+      // the hoar: gathered along the crystals with clear pockets between
+      // them, a dense crust by the frame
+      float pockets = mix(0.3, 1.25, smoothstep(0.0, 0.6, halo + smoothstep(0.55, 0.95, grow)));
+      float mist = cover * (0.12 + 0.55 * grow) * pockets * sand;
+      mist += cover * smoothstep(0.65, 1.0, grow) * 0.22 * sand;
+      // the lace: packed in the band just inside the front (in extreme
+      // cold), or through it all, densest by the frame (a mild frost);
+      // fading in as the frost round its stars thickens
+      float band = (1.0 - smoothstep(0.45, 0.95, grow)) * smoothstep(-0.02, 0.3, -front) * 1.3;
+      float spread = smoothstep(-0.02, 0.35, -front) * (0.75 + 0.5 * grow);
+      float laceAt = mix(spread, band, uBurst);
+      float lacy = fb4.g * smoothstep(0.1, 0.55, laceAt);
+      mist = max(mist, cover * laceAt * fb4.g * 0.3);
+      mist = max(mist, lacy * 0.6 * mix(1.0, 1.0 - smoothstep(0.9, 1.0, grow + 0.1), uBurst));
+      // the crystals: uncovered as the frost passes them, the tips
+      // tapering in; sunk into the crust by the frame
+      float shown = smoothstep(0.0, 0.03, reach - aIce);
+      float crispF = fb4.r * shown * smoothstep(0.0, 0.25, grow + 0.15);
+      crispF = max(crispF, lacy * mix(0.6, 0.5, uBurst));
+      crispF *= (1.0 - smoothstep(0.75, 1.0, grow)) * 0.55 + 0.45;
+      drop *= shown;
       // thawing, the fine hoar goes first, to a wet, clearer film; the
       // feathers, thicker ice, linger as glassy lines a little longer
-      float dense = fr.x * (1.0 - 0.55 * uMelt);
-      float crisp = fr.y * (1.0 - 0.2 * uMelt);
+      float dense = clamp(mist + drop * 0.6, 0.0, 1.0) * (1.0 - 0.55 * uMelt);
+      float crisp = crispF * (1.0 - 0.2 * uMelt);
+      vec3 fr = vec3(dense, crisp, drop);
       float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.7 * ui);
       // relief: the slope of the ice toward the light (a frozen droplet a
       // dome: it shades as one). Taken before the per-pixel branch: screen
@@ -1047,31 +1093,29 @@ export default function createGlass() {
       uBolt: { value: 0 },
       tBolt: { value: null },
       uLean: { value: 0 },
-      tFrost: { value: null },
-      tFrostPrev: { value: null },
-      uFrostMix: { value: 1 },
-      uFrostPrevOn: { value: 0 },
+      tFrostA: { value: null },
+      tFrostB: { value: null },
+      uBreath: { value: 0 },
       uMelt: { value: 0 },
       tUi: { value: null },
       uUiOn: { value: 0 },
     },
   });
-  // the frost's shape, at the screen's own resolution (its crystals are
-  // hairlines), redrawn only when it changes
+  // the frost, baked at the screen's own resolution (its crystals are
+  // hairlines), when the screen or the kind of frost changes: two 8-bit
+  // targets drawn at once (the arrivals packed in 16 bits), read exactly
   const frostTarget = new WebGLRenderTarget(1, 1, {
+    count: 2,
     format: RGBAFormat,
     minFilter: NearestFilter,
     magFilter: NearestFilter,
     depthBuffer: false,
     generateMipmaps: false,
   });
-  // (and the one drawn before it, to fade from: the two swap at each draw)
-  let frostPrev = frostTarget.clone();
-  let frostNext = frostTarget;
-  mat.uniforms.tFrost.value = frostNext.texture;
-  mat.uniforms.tFrostPrev.value = frostPrev.texture;
+  [mat.uniforms.tFrostA.value, mat.uniforms.tFrostB.value] = frostTarget.textures;
   const mu = mat.uniforms;
   const frostPass = new ShaderMaterial({
+    glslVersion: GLSL3,
     vertexShader: VERTEX,
     fragmentShader: FROST_FRAGMENT,
     depthTest: false,
@@ -1080,18 +1124,12 @@ export default function createGlass() {
     uniforms: {
       uAspect: mu.uAspect,
       uScale: mu.uScale,
-      // (its own: the frost the shape is drawn for, which the screen then
-      // fades to)
-      uFrost: { value: 0 },
-      uBurst: mu.uBurst,
-      uSunGlow: mu.uSunGlow,
-      uSunUv: mu.uSunUv,
+      uBurst: { value: 0.5 },
+      uReachMax: { value: 0.5 },
     },
   });
   // (what the frost texture was last drawn for)
-  const drawn = {
-    frost: -1, burst: -1, glow: -1, x: 0, y: 0, w: 0, h: 0, at: -Infinity,
-  };
+  const drawn = { burst: -1, w: 0, h: 0 };
   const size = new Vector2();
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
   // the page's text areas, drawn small and soft into a canvas (setUi)
@@ -1112,54 +1150,28 @@ export default function createGlass() {
     uniforms: mat.uniforms,
     render(renderer) {
       const u = mat.uniforms;
-      // (frost gone: the next grows from a clear pane, not this one's shape)
-      if (u.uFrost.value < 0.005) drawn.frost = -1;
       if (u.uRain.value < 0.01 && u.uFog.value < 0.01 && u.uFrost.value < 0.005) return;
       if (u.uFrost.value >= 0.005) {
-        // the frost's shape: only when it has grown or melted a hair, the
-        // sun has moved across it, or the screen has changed
+        // the frost's arrival map: baked for this screen and this kind of
+        // frost, then only uncovered (no redraws as it grows, melts or
+        // breathes, or as the sun moves)
         renderer.getDrawingBufferSize(size);
-        // (a new screen, a new kind of frost or a new frost: at once)
-        const urgent = size.x !== drawn.w || size.y !== drawn.h
-          || u.uBurst.value !== drawn.burst || drawn.frost < 0;
-        const changed = Math.abs(u.uFrost.value - drawn.frost) > 0.0015
-          || Math.abs(u.uSunGlow.value - drawn.glow) > 0.01
-          || Math.abs(u.uSunUv.value.x - drawn.x) > 0.004
-          || Math.abs(u.uSunUv.value.y - drawn.y) > 0.004;
-        // (the pass is the costliest on the glass, every pixel of the screen
-        // marching crystals: while the frost grows or melts it is redrawn a
-        // few times a second, not every frame, or a slower GPU starves the
-        // frame loop; between draws the screen fades from the last shape
-        // to the new, so the crystals creep rather than step)
-        const t = performance.now();
-        if (urgent || (changed && t - drawn.at >= FROST_EVERY_MS)) {
-          [frostPrev, frostNext] = [frostNext, frostPrev];
-          [frostPrev, frostNext].forEach((rt) => {
-            if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
-          });
-          frostPass.uniforms.uFrost.value = u.uFrost.value;
+        if (size.x !== drawn.w || size.y !== drawn.h || u.uBurst.value !== drawn.burst) {
+          if (frostTarget.width !== size.x || frostTarget.height !== size.y) {
+            frostTarget.setSize(size.x, size.y);
+          }
+          const fu = frostPass.uniforms;
+          fu.uBurst.value = u.uBurst.value;
+          // (as far as it ever reaches: full frost, breathing out)
+          fu.uReachMax.value = 0.42 * Math.min(u.uAspect.value, 1) * 1.2;
           const prev = renderer.getRenderTarget();
           quad.material = frostPass;
-          renderer.setRenderTarget(frostNext);
+          renderer.setRenderTarget(frostTarget);
           renderer.render(scene, camera);
           renderer.setRenderTarget(prev);
           quad.material = mat;
-          u.tFrost.value = frostNext.texture;
-          u.tFrostPrev.value = frostPrev.texture;
-          // (nothing to fade from after a jump: shown as drawn)
-          u.uFrostPrevOn.value = urgent ? 0 : 1;
-          Object.assign(drawn, {
-            at: urgent ? t - FROST_EVERY_MS : t,
-            frost: u.uFrost.value,
-            burst: u.uBurst.value,
-            glow: u.uSunGlow.value,
-            x: u.uSunUv.value.x,
-            y: u.uSunUv.value.y,
-            w: size.x,
-            h: size.y,
-          });
+          Object.assign(drawn, { burst: u.uBurst.value, w: size.x, h: size.y });
         }
-        u.uFrostMix.value = Math.min(1, Math.max(0, (t - drawn.at) / FROST_EVERY_MS));
       }
       {
         // the softened world behind, from the latest sky: the mist shows
@@ -1206,8 +1218,7 @@ export default function createGlass() {
     },
     dispose() {
       [mat, blur, frostPass].forEach((m) => m.dispose());
-      frostPrev.dispose();
-      frostNext.dispose();
+      frostTarget.dispose();
       uiTexture?.dispose();
       blurTarget.dispose();
       quad.geometry.dispose();

@@ -1627,6 +1627,11 @@ export default function createSky(canvas, {
       // (to its last wisp: the look held till the frost has gone)
       const melting = !settled && target < was - 1e-4 ? clamp01(1 - target / was) : 0;
       g.uMelt.value += (melting - g.uMelt.value) * (1 - Math.exp(-dt * 4));
+      // it breathes: swelling out of the corners and drawing back, slowly
+      // and never quite the same twice (two slow swells, ~9 s and ~23 s),
+      // held still in a still frame or with reduced motion
+      g.uBreath.value = settled ? 0
+        : 0.1 * Math.sin(wall * 0.7) + 0.05 * Math.sin(wall * 0.27 + 1.3);
       g.uSunGlow.value = sunOn;
       const sp = sky.uniforms.uSunP.value;
       const asp = sky.uniforms.uRes.value.x / sky.uniforms.uRes.value.y;

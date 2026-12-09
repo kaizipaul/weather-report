@@ -17,8 +17,9 @@ Scrub the day can play the day for you.
 
 ### Fixes
 
+- **Small notes stay readable on the sky.** The note under Show my own sky and the refresh status take the sky's light or dark text, and frost keeps clear of them.
 - **Night after sunset.** In the hour after sunset, Scrub the day painted the whole day ahead as daytime. It now shows the night until sunrise.
-- **Frost thaws when you change city.** A city opened from the sidebar's saved list now moves the sky too, so the frost of a cold city clears for a warm one. It melts in a few seconds, even on slower devices: the fine frost goes first, the feathers turn to a wet film and clear. Frost now creeps in and melts smoothly instead of in small steps, its feathers bow and branch like fern frost, and its relief shading no longer breaks into blocks on some graphics cards.
+- **Frost thaws when you change city.** A city opened from the sidebar's saved list now moves the sky too, so the frost of a cold city clears for a warm one. It melts in a few seconds, even on slower devices: the fine frost goes first, the feathers turn to a wet film and clear. Frost now creeps in and melts smoothly instead of in small steps, its feathers bow and branch like fern frost, frozen droplets show as pale beads of ice, the small stars at its edge fade in with the frost round them, and its relief shading no longer breaks into blocks on some graphics cards.
 
 ## 2.0.0 — 9 December 2026
 

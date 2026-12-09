@@ -215,7 +215,7 @@ const FROST_FRAGMENT = /* glsl */`
       float along = dot(rel, d);
       float len = cell * mix(0.7, 1.7, h.x * h.x);
       // (bowed a little, its own way: a frost feather is never ruled straight)
-      float across = dot(rel, vec2(-d.y, d.x)) - (h.y - 0.5) * 0.5 * along * along / len;
+      float across = dot(rel, vec2(-d.y, d.x)) - (h.y - 0.5) * 1.1 * along * along / len;
       float t = along / len;
       if (t < -0.08 || t > 1.1) continue;
       float grownTo = (reach * (1.0 + 0.35 * h.y) - frame(uvc).z * uScale) / len;
@@ -275,7 +275,7 @@ const FROST_FRAGMENT = /* glsl */`
         float along = dot(rel, d);
         float len = maxLen * mix(0.4, 1.0, hk.y);
         // (each arm bowed its own way, more toward its tip)
-        float across = dot(rel, vec2(-d.y, d.x)) - (hk.z - 0.5) * 0.6 * along * along / len;
+        float across = dot(rel, vec2(-d.y, d.x)) - (hk.z - 0.5) * 1.3 * along * along / len;
         float t = along / len;
         if (t < 0.0 || t > 1.05) continue;
         // (grown as far as the frost has passed the centre, the tip tapering)
@@ -408,7 +408,17 @@ const FROST_FRAGMENT = /* glsl */`
     // is the frost, packed through it, densest by the frame)
     float band = (1.0 - smoothstep(0.45, 0.95, grow)) * smoothstep(-0.02, 0.3, -front) * 1.3;
     float spread = smoothstep(-0.02, 0.35, -front) * (0.75 + 0.5 * grow);
-    float lacy = lace(p + 1.3, 0.02, 41.0, mix(spread, band, uBurst));
+    // (in drifts, each in its own haze of hoar: a star of ice never sits
+    // alone on bare glass, it grows out of frost round it)
+    float drift = smoothstep(0.35, 0.7, noise(p * 7.0 + 11.0) * 0.7 + noise(p * 19.0 + 3.0) * 0.3);
+    float laceAt = mix(spread, band, uBurst) * drift;
+    // (the haze feathered at its edge, so a drift fades out, not stops)
+    float haze = laceAt * smoothstep(0.15, 0.6, noise(p * 31.0 + 7.0) * 0.5 + drift * 0.6);
+    mist = max(mist, cover * haze * (0.3 + 0.12 * sand));
+    // (faint where the frost round them is thin, never a lone bright star)
+    // (faint where they are sparse, out toward the front: a lone star at
+    // full brightness on clear glass reads as confetti, not frost)
+    float lacy = lace(p + 1.3, 0.02, 41.0, laceAt) * smoothstep(0.1, 0.55, laceAt);
     mist = max(mist, lacy * 0.6 * mix(1.0, under(0.9, 1.0, grow + 0.1), uBurst));
     // the crisp ice, frayed into the hoar near the front and sunk into the
     // crust by the frame
@@ -945,7 +955,7 @@ const FRAGMENT = /* glsl */`
       // feathers, thicker ice, linger as glassy lines a little longer
       float dense = fr.x * (1.0 - 0.55 * uMelt);
       float crisp = fr.y * (1.0 - 0.2 * uMelt);
-      float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.45 * ui);
+      float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.7 * ui);
       // relief: the slope of the ice toward the light (a frozen droplet a
       // dome: it shades as one). Taken before the per-pixel branch: screen
       // derivatives inside one are undefined, and break into blocks on GPUs
@@ -975,8 +985,10 @@ const FRAGMENT = /* glsl */`
           // feathers catching it most
           ice += vec3(0.075, 0.072, 0.068) * uNight * (dense * 0.9 + crisp * 1.4);
         }
-        // the frozen droplets: matte, frosted beads
-        ice = mix(ice, milky * 0.97 + 0.01, fr.z * 0.7);
+        // the frozen droplets: matte, frosted beads, as pale as the
+        // thickest ice, lit on the side toward the light like a dome
+        vec3 bead = max(milky, ice) * 1.08 + lit * (0.22 + 0.35 * max(relief, 0.0)) + 0.01;
+        ice = mix(ice, bead, fr.z * 0.85);
         // (melting ice turns to water: it clears toward the world behind,
         // its edges catching a wet sheen from the light)
         ice = mix(ice, soft * 0.92 + lit * (0.12 + 0.3 * max(relief, 0.0)), uMelt * 0.5);

@@ -1609,14 +1609,24 @@ export default function createSky(canvas, {
         * (1 - 0.7 * clamp01((now.cover - 0.6) / 0.4));
       // (a low sun only thins it; a high one clears much of it)
       const target = frostOnGlass * (1 - 0.55 * sunOn * clamp01(now.elev * 2.5));
-      const dt = frostAt < 0 ? 0 : Math.max(0, clock - frostAt);
-      frostAt = clock;
+      // (by the wall clock, not the frames': on a slow device each frame's
+      // step is capped, and a thaw of seconds took most of a minute; a
+      // hidden tab's gap counts as half a second at most)
+      const wall = performance.now() / 1000;
+      const dt = frostAt < 0 ? 0 : Math.min(0.5, Math.max(0, wall - frostAt));
+      frostAt = wall;
       // it creeps in from a clear pane, at the pace the air sets, and
       // melts back steadily when the sun or a warmer spell gets at it (a
       // still frame, or reduced motion: as it stands, grown)
       const settled = still || (calm && calm.matches);
+      const was = frostNow;
       frostNow = easeFrost(frostNow, target, dt, frostPace, settled);
       g.uFrost.value = frostNow;
+      // (how hard it is thawing: on toward wholly so as a warm city melts
+      // it off, eased so the look comes and goes softly)
+      // (to its last wisp: the look held till the frost has gone)
+      const melting = !settled && target < was - 1e-4 ? clamp01(1 - target / was) : 0;
+      g.uMelt.value += (melting - g.uMelt.value) * (1 - Math.exp(-dt * 4));
       g.uSunGlow.value = sunOn;
       const sp = sky.uniforms.uSunP.value;
       const asp = sky.uniforms.uRes.value.x / sky.uniforms.uRes.value.y;

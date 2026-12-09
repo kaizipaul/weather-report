@@ -443,6 +443,12 @@ const FRAGMENT = /* glsl */`
   // frost (glassFrost.js): how far it has grown; and the sun, where it is
   // (uv, may be off screen) and how strongly it shines on the glass
   uniform float uFrost, uSunGlow;
+  // the frost's shape as last drawn and the one before, faded from one to
+  // the other between draws (uFrostMix 0..1), so it grows and melts
+  // smoothly though it is drawn only a few times a second; uFrostPrevOn 0
+  // when there was none before. uMelt: how hard it is thawing (0..1)
+  uniform sampler2D tFrostPrev;
+  uniform float uFrostMix, uFrostPrevOn, uMelt;
   uniform vec2 uSunUv;
   uniform sampler2D tFrost;
   uniform sampler2D tUi;
@@ -934,9 +940,11 @@ const FRAGMENT = /* glsl */`
     // night; kept light over the page's text.
     if (uFrost > 0.005) {
       // (drawn into its own texture while it changes: frostPass)
-      vec3 fr = texture2D(tFrost, vUv).rgb;
-      float dense = fr.x;
-      float crisp = fr.y;
+      vec3 fr = mix(texture2D(tFrostPrev, vUv).rgb * uFrostPrevOn, texture2D(tFrost, vUv).rgb, uFrostMix);
+      // thawing, the fine hoar goes first, to a wet, clearer film; the
+      // feathers, thicker ice, linger as glassy lines a little longer
+      float dense = fr.x * (1.0 - 0.55 * uMelt);
+      float crisp = fr.y * (1.0 - 0.2 * uMelt);
       float fa = clamp(dense * 0.85 + crisp * 0.45, 0.0, 0.92) * (1.0 - 0.45 * ui);
       // relief: the slope of the ice toward the light (a frozen droplet a
       // dome: it shades as one). Taken before the per-pixel branch: screen
@@ -969,6 +977,9 @@ const FRAGMENT = /* glsl */`
         }
         // the frozen droplets: matte, frosted beads
         ice = mix(ice, milky * 0.97 + 0.01, fr.z * 0.7);
+        // (melting ice turns to water: it clears toward the world behind,
+        // its edges catching a wet sheen from the light)
+        ice = mix(ice, soft * 0.92 + lit * (0.12 + 0.3 * max(relief, 0.0)), uMelt * 0.5);
         // (the odd facet catching the light: a glint, on the crisp ice)
         vec3 h = hash32(floor(p * REF_PX / 3.0));
         ice += step(0.993, h.x) * crisp * (0.3 + 0.4 * h.y) * (0.4 + uSunGlow);
@@ -1025,6 +1036,10 @@ export default function createGlass() {
       tBolt: { value: null },
       uLean: { value: 0 },
       tFrost: { value: null },
+      tFrostPrev: { value: null },
+      uFrostMix: { value: 1 },
+      uFrostPrevOn: { value: 0 },
+      uMelt: { value: 0 },
       tUi: { value: null },
       uUiOn: { value: 0 },
     },
@@ -1038,7 +1053,11 @@ export default function createGlass() {
     depthBuffer: false,
     generateMipmaps: false,
   });
-  mat.uniforms.tFrost.value = frostTarget.texture;
+  // (and the one drawn before it, to fade from: the two swap at each draw)
+  let frostPrev = frostTarget.clone();
+  let frostNext = frostTarget;
+  mat.uniforms.tFrost.value = frostNext.texture;
+  mat.uniforms.tFrostPrev.value = frostPrev.texture;
   const mu = mat.uniforms;
   const frostPass = new ShaderMaterial({
     vertexShader: VERTEX,
@@ -1049,7 +1068,9 @@ export default function createGlass() {
     uniforms: {
       uAspect: mu.uAspect,
       uScale: mu.uScale,
-      uFrost: mu.uFrost,
+      // (its own: the frost the shape is drawn for, which the screen then
+      // fades to)
+      uFrost: { value: 0 },
       uBurst: mu.uBurst,
       uSunGlow: mu.uSunGlow,
       uSunUv: mu.uSunUv,
@@ -1079,15 +1100,16 @@ export default function createGlass() {
     uniforms: mat.uniforms,
     render(renderer) {
       const u = mat.uniforms;
+      // (frost gone: the next grows from a clear pane, not this one's shape)
+      if (u.uFrost.value < 0.005) drawn.frost = -1;
       if (u.uRain.value < 0.01 && u.uFog.value < 0.01 && u.uFrost.value < 0.005) return;
       if (u.uFrost.value >= 0.005) {
         // the frost's shape: only when it has grown or melted a hair, the
         // sun has moved across it, or the screen has changed
         renderer.getDrawingBufferSize(size);
-        // (a new screen, a new kind of frost or a jump in it: at once)
+        // (a new screen, a new kind of frost or a new frost: at once)
         const urgent = size.x !== drawn.w || size.y !== drawn.h
-          || u.uBurst.value !== drawn.burst
-          || Math.abs(u.uFrost.value - drawn.frost) > 0.05;
+          || u.uBurst.value !== drawn.burst || drawn.frost < 0;
         const changed = Math.abs(u.uFrost.value - drawn.frost) > 0.0015
           || Math.abs(u.uSunGlow.value - drawn.glow) > 0.01
           || Math.abs(u.uSunUv.value.x - drawn.x) > 0.004
@@ -1095,20 +1117,27 @@ export default function createGlass() {
         // (the pass is the costliest on the glass, every pixel of the screen
         // marching crystals: while the frost grows or melts it is redrawn a
         // few times a second, not every frame, or a slower GPU starves the
-        // frame loop and the frost stops changing at all)
+        // frame loop; between draws the screen fades from the last shape
+        // to the new, so the crystals creep rather than step)
         const t = performance.now();
         if (urgent || (changed && t - drawn.at >= FROST_EVERY_MS)) {
-          if (frostTarget.width !== size.x || frostTarget.height !== size.y) {
-            frostTarget.setSize(size.x, size.y);
-          }
+          [frostPrev, frostNext] = [frostNext, frostPrev];
+          [frostPrev, frostNext].forEach((rt) => {
+            if (rt.width !== size.x || rt.height !== size.y) rt.setSize(size.x, size.y);
+          });
+          frostPass.uniforms.uFrost.value = u.uFrost.value;
           const prev = renderer.getRenderTarget();
           quad.material = frostPass;
-          renderer.setRenderTarget(frostTarget);
+          renderer.setRenderTarget(frostNext);
           renderer.render(scene, camera);
           renderer.setRenderTarget(prev);
           quad.material = mat;
+          u.tFrost.value = frostNext.texture;
+          u.tFrostPrev.value = frostPrev.texture;
+          // (nothing to fade from after a jump: shown as drawn)
+          u.uFrostPrevOn.value = urgent ? 0 : 1;
           Object.assign(drawn, {
-            at: t,
+            at: urgent ? t - FROST_EVERY_MS : t,
             frost: u.uFrost.value,
             burst: u.uBurst.value,
             glow: u.uSunGlow.value,
@@ -1118,6 +1147,7 @@ export default function createGlass() {
             h: size.y,
           });
         }
+        u.uFrostMix.value = Math.min(1, Math.max(0, (t - drawn.at) / FROST_EVERY_MS));
       }
       {
         // the softened world behind, from the latest sky: the mist shows
@@ -1164,7 +1194,8 @@ export default function createGlass() {
     },
     dispose() {
       [mat, blur, frostPass].forEach((m) => m.dispose());
-      frostTarget.dispose();
+      frostPrev.dispose();
+      frostNext.dispose();
       uiTexture?.dispose();
       blurTarget.dispose();
       quad.geometry.dispose();

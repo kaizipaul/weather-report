@@ -372,19 +372,38 @@
     scale 180ms ease;
 }
 
-/* "Scrubbed", beside the date while the view shows another time */
+/* "Scrubbed", beside the date while the view shows another time: the
+   ruler's glass and the view's mono labels, with the needle's head */
 .fs-scrubbed {
-  display: inline-block;
-  margin-inline-start: 0.6rem;
-  padding: 0.2rem 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-inline-start: 0.75em;
+  padding: 0.45em 0.85em 0.45em 0.65em;
   border-radius: 999px;
-  background: var(--needle);
-  color: #fff;
-  font: 700 0.75rem/1.2 system-ui, sans-serif;
-  letter-spacing: 0.03em;
+  background: var(--fsr-glass, rgb(255 255 255 / 14%));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%), 0 4px 16px rgb(0 0 0 / 10%);
+  backdrop-filter: blur(18px) saturate(1.4);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: clamp(0.75rem, 1.3vmin, 1.2rem);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
   text-shadow: none;
-  vertical-align: 0.15em;
+  vertical-align: 0.2em;
   animation: fsr-pop 560ms var(--bounce) both;
+}
+
+.fs-scrubbed::before {
+  width: 0.5em;
+  height: 0.5em;
+  flex: none;
+  border-radius: 50%;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px #fff;
+  content: '';
 }
 
 @keyframes fsr-pop {

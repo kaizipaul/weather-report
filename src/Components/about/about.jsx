@@ -1,8 +1,13 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import {
-  CodeXml, Database, ExternalLink, Layers, RefreshCw, ShieldCheck,
+  ChevronDown, CodeXml, Database, ExternalLink, History, Layers, RefreshCw, ShieldCheck,
 } from 'lucide-react';
+import {
+  Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
+} from '@ui-sdk/react/accordion';
+import { version } from '../../../package.json';
+import changelog from './changelog';
 import './about.css';
 
 // One line in a grouped list: a title, a short explanation, and an
@@ -55,6 +60,55 @@ Group.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
+// Each release from CHANGELOG.md, its areas folding open one by one
+const Changelog = () => (
+  <section className="about-group" aria-labelledby="changelog-title">
+    <h2 id="changelog-title" className="eyebrow about-group-title">
+      <History aria-hidden="true" />
+      Changelog
+    </h2>
+    {changelog.map((release) => (
+      <article
+        key={release.version}
+        className="card about-release"
+        aria-labelledby={`release-${release.version}`}
+      >
+        <header className="about-release-head">
+          <h3 id={`release-${release.version}`} className="about-release-version">
+            {`Version ${release.version}`}
+          </h3>
+          <span className="about-release-date">{release.date}</span>
+        </header>
+        {release.summary && <p className="about-release-summary">{release.summary}</p>}
+        <Accordion multiple className="about-release-areas">
+          {release.sections.map((section) => (
+            <AccordionItem key={section.title} value={section.title} className="about-area">
+              <AccordionHeader render={<h4 />} className="about-area-head">
+                <AccordionTrigger className="about-area-trigger">
+                  <span>{section.title}</span>
+                  <span className="about-area-count">{section.items.length}</span>
+                  <ChevronDown aria-hidden="true" className="about-area-chevron" />
+                </AccordionTrigger>
+              </AccordionHeader>
+              <AccordionPanel className="about-area-panel">
+                <ul className="about-area-list">
+                  {section.items.map((item) => (
+                    <li key={`${item.lead}${item.text}`}>
+                      {item.lead && <strong>{item.lead}</strong>}
+                      {item.lead && item.text ? ' ' : ''}
+                      {item.text}
+                    </li>
+                  ))}
+                </ul>
+              </AccordionPanel>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </article>
+    ))}
+  </section>
+);
+
 const About = () => (
   <section className="about-page">
     <h1 className="page-title">About</h1>
@@ -62,13 +116,18 @@ const About = () => (
     <div className="card about-hero">
       <span className="brand-dot about-dot" aria-hidden="true" />
       <div>
-        <p className="about-name">Weather Report</p>
+        <p className="about-name">
+          Weather Report
+          <span className="about-version">{`v${version}`}</span>
+        </p>
         <p className="muted about-lede">
           Current conditions, the next 24 hours and a week ahead for the places
           you care about, read like a set of instruments.
         </p>
       </div>
     </div>
+
+    <Changelog />
 
     <Group icon={Database} title="Data sources">
       <Row

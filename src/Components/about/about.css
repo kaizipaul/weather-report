@@ -122,3 +122,157 @@
   height: 15px;
   color: var(--glyph);
 }
+
+/* ---------- Version and changelog ---------- */
+.about-version {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--recess);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  vertical-align: 0.1em;
+  color: var(--text-muted);
+}
+
+.about-release {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+
+.about-release-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.about-release-version {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-strong);
+}
+
+.about-release-date {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.about-release-summary {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.about-release-areas {
+  width: auto;
+  max-width: none;
+  margin: 0.25rem -0.5rem 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.about-area {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.about-area:last-child {
+  border-bottom: 0;
+}
+
+.about-area-head {
+  margin: 0;
+}
+
+.about-area-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.75rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: start;
+  color: var(--text-strong);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.about-area-trigger:hover,
+.about-area-trigger:focus-visible {
+  background: var(--surface-raised);
+}
+
+.about-area-trigger:focus-visible {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: -2px;
+}
+
+.about-area-count {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.about-area-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--glyph);
+  transition: transform 0.25s ease-out;
+}
+
+.about-area-trigger[data-open] .about-area-chevron {
+  transform: rotate(180deg);
+}
+
+.about-area-panel {
+  height: var(--accordion-panel-height);
+  padding: 0;
+  overflow: hidden;
+  transition: height 0.25s ease-out;
+}
+
+.about-area-panel:is([data-starting-style], [data-ending-style]) {
+  height: 0;
+}
+
+.about-area-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0 0.5rem 0.875rem 1.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.about-area-list strong {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-area-panel,
+  .about-area-chevron {
+    transition: none;
+  }
+}

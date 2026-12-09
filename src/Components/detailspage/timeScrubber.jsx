@@ -199,7 +199,14 @@ const SkyLayer = ({
           {!zoomed && <b>{sky.midnight.label}</b>}
         </i>
       )}
-      {bodies && <Bodies bodies={bodies} left={pct(at, length)} top={percent} />}
+      {/* (kept inside the window's rounded ends) */}
+      {bodies && (
+        <Bodies
+          bodies={bodies}
+          left={`clamp(0.75rem, ${pct(at, length)}, calc(100% - 0.75rem))`}
+          top={percent}
+        />
+      )}
       {!zoomed && signed && <b className="scrubber-zero-label" style={{ top: `${sky.zero}%` }}>0°</b>}
       {!zoomed && [sky.low, sky.high].filter(Boolean).map((e) => (
         <b

@@ -187,6 +187,17 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
           data.location.localtime_epoch + 24 * 3600,
         )
         : [],
+      // the full screen's ruler spans a day; its panels show hours past it
+      hoursAhead: today.hour
+        ? nextHours(data.forecast.forecastday, data.location.localtime_epoch, 36)
+        : [],
+      sunEventsAhead: today.hour
+        ? sunEvents(
+          data.forecast.forecastday,
+          data.location.localtime_epoch,
+          data.location.localtime_epoch + 36 * 3600,
+        )
+        : [],
     };
   });
 

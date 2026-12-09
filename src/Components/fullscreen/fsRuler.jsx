@@ -1,0 +1,240 @@
+import React, {
+  useCallback, useEffect, useRef, useState,
+} from 'react';
+import PropTypes from 'prop-types';
+import {
+  Slider, SliderControl, SliderThumb, SliderTrack,
+} from '@ui-sdk/react/slider';
+import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
+import { clockOf, sampleAt } from '../detailspage/timeline';
+import conditionText from '../weathericon/conditionText';
+import './fsRuler.css';
+
+// the tape moves under a still needle: this many pixels to an hour
+const PX_MIN = 44 / 60;
+const FOLD_MS = 2200;
+// a flick keeps the tape going, slowing by this much a millisecond
+const FRICTION = 0.0035;
+
+const weekdayOf = (date, days) => {
+  const d = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }).toUpperCase();
+};
+
+const Tape = ({ timeline }) => {
+  const { length, start, date } = timeline;
+  const near = (m) => timeline.events.some((e) => Math.abs(e.at - m) < 40);
+  const marks = [];
+  for (let m = 0; m <= length; m += 15) {
+    const minute = start + m;
+    const hour = minute % 60 === 0;
+    let label = null;
+    if (minute % 1440 === 0) label = weekdayOf(date, minute / 1440);
+    else if (minute % 120 === 0 && !near(m)) label = clockOf(minute).slice(0, 2);
+    marks.push(
+      <i key={m} className="fsr-tick" data-hour={hour || undefined} style={{ left: m * PX_MIN }} />,
+    );
+    if (label) {
+      marks.push(
+        <span key={`l${m}`} className="fsr-label" data-day={minute % 1440 === 0 || undefined} style={{ left: m * PX_MIN }}>
+          {label}
+        </span>,
+      );
+    }
+  }
+  return (
+    <span className="fsr-strip">
+      {timeline.daylight.map((d) => (
+        <i
+          key={d.from}
+          className="fsr-day"
+          style={{ left: d.from * PX_MIN, width: (d.to - d.from) * PX_MIN }}
+        />
+      ))}
+      {marks}
+      {timeline.events.map((e) => {
+        const Icon = e.kind === 'sunrise' ? Sunrise : Sunset;
+        return <Icon key={`${e.kind}-${e.at}`} className="fsr-sun" style={{ left: e.at * PX_MIN }} />;
+      })}
+    </span>
+  );
+};
+
+const num = PropTypes.number;
+const timelineShape = PropTypes.shape({
+  length: num,
+  now: num,
+  start: num,
+  date: PropTypes.string,
+  events: PropTypes.arrayOf(PropTypes.shape({ kind: PropTypes.string, at: num })),
+  daylight: PropTypes.arrayOf(PropTypes.shape({ from: num, to: num })),
+});
+
+Tape.propTypes = {
+  timeline: timelineShape.isRequired,
+};
+
+// Scrub the day, full screen: a clock chip beside the controls that unrolls
+// into a ruler when grabbed, and folds back up when left alone
+const FsRuler = ({
+  timeline, at = null, onAt, clock = null,
+}) => {
+  const { length, now } = timeline;
+  const value = at ?? now;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  // back on now's own minute counts as now again
+  const set = useCallback((v) => {
+    const next = Math.round(Math.max(0, Math.min(length, v)));
+    onAt(Math.abs(next - now) < 3 ? null : next);
+  }, [length, now, onAt]);
+
+  const [open, setOpen] = useState(false);
+  const holds = useRef({ hover: false, press: false, focus: false });
+  const folding = useRef(0);
+  const hold = useCallback((why, on) => {
+    holds.current[why] = on;
+    clearTimeout(folding.current);
+    if (Object.values(holds.current).some(Boolean)) setOpen(true);
+    else folding.current = setTimeout(() => setOpen(false), FOLD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(folding.current), []);
+
+  const [dragging, setDragging] = useState(false);
+  const glide = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(glide.current), []);
+
+  const press = (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    cancelAnimationFrame(glide.current);
+    hold('press', true);
+    setDragging(true);
+    const x0 = e.clientX;
+    const v0 = valueRef.current;
+    let last = { x: x0, t: performance.now() };
+    let speed = 0; // minutes a millisecond
+    const move = (m) => {
+      const t = performance.now();
+      const dt = Math.max(1, t - last.t);
+      speed = 0.6 * speed + 0.4 * (-(m.clientX - last.x) / PX_MIN / dt);
+      last = { x: m.clientX, t };
+      set(v0 - (m.clientX - x0) / PX_MIN);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      hold('press', false);
+      if (performance.now() - last.t > 80) speed = 0;
+      let v = valueRef.current;
+      let t0 = performance.now();
+      const step = (t) => {
+        const dt = t - t0;
+        t0 = t;
+        v += speed * dt;
+        speed *= Math.max(0, 1 - FRICTION * dt);
+        set(v);
+        if (Math.abs(speed) > 0.002 && v > 0 && v < length) {
+          glide.current = requestAnimationFrame(step);
+        } else setDragging(false);
+      };
+      glide.current = requestAnimationFrame(step);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
+  // a trackpad's sideways swipe (or a wheel) moves the tape too
+  const root = useRef(null);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return undefined;
+    const wheel = (e) => {
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!d) return;
+      e.preventDefault();
+      hold('hover', true);
+      set(valueRef.current + d / PX_MIN / 2);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [hold, set]);
+
+  const shown = sampleAt(timeline, value);
+  const days = Math.floor((timeline.start + value) / 1440);
+  let tag = 'Now';
+  if (at !== null) tag = days > 0 ? weekdayOf(timeline.date, days) : 'Today';
+
+  return (
+    <div className="fsr-wrap" data-scrubbed={at !== null || undefined}>
+      <button
+        type="button"
+        className="fsr-now"
+        onClick={() => onAt(null)}
+        disabled={at === null}
+        aria-label="Back to now"
+      >
+        <RotateCcw aria-hidden="true" />
+        Now
+      </button>
+      <div
+        ref={root}
+        className="fsr"
+        data-open={open || undefined}
+        data-dragging={dragging || undefined}
+        style={{ '--at': value * PX_MIN }}
+        onPointerDown={press}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && hold('hover', true)}
+        onPointerLeave={() => hold('hover', false)}
+        onFocus={() => hold('focus', true)}
+        onBlur={() => hold('focus', false)}
+      >
+        <span className="fsr-chip" aria-hidden="true">
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+            <path d="M2 12.5h14M4.5 12.5V9.5M7.25 12.5v-2M10.75 12.5v-2M13.5 12.5V9.5M9 4v5" />
+          </svg>
+          <span className="fsr-clock">{at === null ? (clock || shown.clock) : shown.clock}</span>
+          <span className="fsr-tag">{tag}</span>
+        </span>
+        <span className="fsr-tape" aria-hidden="true">
+          <Tape timeline={timeline} />
+        </span>
+        <span className="fsr-needle" aria-hidden="true" />
+        <Slider
+          className="fsr-slider"
+          value={value}
+          onValueChange={set}
+          min={0}
+          max={length}
+          step={5}
+          largeStep={60}
+          format={(v) => {
+            const m = sampleAt(timeline, v);
+            const t = conditionText(m.code, m.isDay);
+            return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`;
+          }}
+        >
+          <SliderControl className="fsr-control">
+            <SliderTrack className="fsr-track">
+              <SliderThumb className="fsr-thumb" aria-label="Scrub the day" />
+            </SliderTrack>
+          </SliderControl>
+        </Slider>
+      </div>
+    </div>
+  );
+};
+
+FsRuler.propTypes = {
+  timeline: timelineShape.isRequired,
+  at: PropTypes.number,
+  onAt: PropTypes.func.isRequired,
+  clock: PropTypes.string,
+};
+
+export default FsRuler;

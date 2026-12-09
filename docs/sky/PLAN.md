@@ -679,3 +679,10 @@ Audit (baseline renders of day and night rain, storms and drizzle): the day rain
 - Splashes (after "I don't see any splashes at all": the crowns lasted a tenth of a second, a few pixels wide): a layer of their own, `impacts()`, hits ~0.8 per second per 74 px cell at full rain. Each hit lands flat and wide and settles round; for its first fifth of a second a thin, broken ring of water spreads out round it (the crown's rim, seen flat on); seven droplets are flung out, downwind, up to four radii, and most stay there as small beads; the hit thins away within a second. Fainter over the header and the page's text.
 - Splashes catch the light: while a hit's water still moves (the ring, the flung droplets, the bead for its first ~0.2 s; `Drop.fresh`), its steep, tightly curved surfaces mirror the bright sky above as a sharp specular point or arc on the upward side (with Fresnel off the steep sides), gone as the water settles; flung specks too small to see into flash briefly.
 - The glint takes the sky's colour: each facet mirrors the patch of sky it faces (the blurred view, higher the more it faces up, offset to its side), so the blue overhead, a sunset's orange low down or a storm's grey, plus any flash.
+
+## 33. Eclipses in the scenes (parked)
+
+The scrub tile shows eclipses (`sky/celestial/eclipses.js`, astronomy-engine loaded on demand; partial ones included, penumbral lunar left out). The page's sky behind it doesn't react yet. To pick up when refining the scenes:
+- **Solar:** dim the sky by how much of the sun is covered (the tile uses `0.62 × cover^1.6`, a short dusk at totality); at totality, the sun a black disc in its corona, stars and planets out, a 360° sunset glow on the horizon, the land in deep blue. A partial eclipse: a crescent sun, and crescent-shaped light under trees.
+- **Lunar:** the moon takes Earth's shadow from one side, copper-red at totality and its glow dimmed, so the stars come up around it.
+- The scrubbed moment reaches the sky through `skyScrub`; it would need the eclipse (body, kind, cover, how far through) alongside the weather.

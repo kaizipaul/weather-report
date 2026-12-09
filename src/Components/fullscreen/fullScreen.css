@@ -698,13 +698,19 @@
   color-scheme: dark;
 }
 
-/* The city switch and exit are glisse's buttons (.fs-ctl): in the
-   frosted card's material, or clear over the sky's lens, as the tiles */
-.fs[data-surface='frosted'] :is(.fs-ctl.lg-button, .fs-ctl > .lg-button) {
+/* The city switch, its menu and exit are glisse's (.fs-ctl): in the
+   frosted card's material, or clear over the sky's lens, as the tiles.
+   The menu's card keeps glass the browser paints under the sky's engine:
+   a lens is drawn beneath the page, so the ruler would show through it. */
+.fs[data-surface='frosted'] :is(.fs-ctl.lg-button, .fs-ctl > .lg-button, .fs-ctl .lg-menu-surface) {
   background: var(--surface);
   box-shadow: var(--lift);
   color: var(--text-strong);
   backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.fs[data-surface='frosted'] .fs-ctl .lg-menu-card {
+  color: var(--text-strong);
 }
 
 .fs[data-engine='sky'] :is(.fs-ctl.lg-button, .fs-ctl > .lg-button) {

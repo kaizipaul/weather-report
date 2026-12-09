@@ -66,6 +66,8 @@ describe('FsRuler', () => {
     expect(onAt).toHaveBeenLastCalledWith(timeline.now + 120);
     expect(container.querySelector('.fsr-chip')).toHaveTextContent('19:10Today');
     expect(screen.getByRole('button', { name: 'Back to now' })).toBeEnabled();
+    expect(container.querySelector('.fsr-now')).toHaveAttribute('data-shown');
+    expect(ruler).toHaveClass('fs-surface');
     fireEvent.pointerUp(window);
   });
 

@@ -44,6 +44,19 @@ describe('lenses', () => {
     expect(readLenses(frame).map((l) => l.alpha)).toEqual([0.5]);
   });
 
+  it('fades with a fading box it sits in, and leaves it out once that is gone', () => {
+    const half = box(0, 0, 100, 100);
+    const row = document.createElement('div');
+    row.style.opacity = '0.4';
+    half.style.opacity = '0.5';
+    row.append(half);
+    document.body.append(row);
+    addLens(half);
+    expect(readLenses(frame)[0].alpha).toBeCloseTo(0.2);
+    row.style.opacity = '0';
+    expect(readLenses(frame)).toEqual([]);
+  });
+
   it('leaves out removed, detached and off-screen panels', () => {
     const remove = addLens(box(0, 0, 100, 100));
     const gone = box(0, 0, 100, 100);

@@ -10,6 +10,7 @@ import { clockOf, sampleAt } from '../detailspage/timeline';
 import conditionText from '../weathericon/conditionText';
 import EclipseIcon from '../sky/celestial/eclipseIcon';
 import { eclipseName, eclipseShare } from '../sky/celestial/eclipses';
+import Surface from './surface';
 import './fsRuler.css';
 
 // the tape moves under a still needle: this many pixels to an hour
@@ -228,17 +229,19 @@ const FsRuler = ({
 
   return (
     <div className="fsr-wrap" data-scrubbed={at !== null || undefined}>
-      <button
-        type="button"
-        className="fsr-now"
-        onClick={() => onAt(null)}
-        disabled={at === null}
-        aria-label="Back to now"
-      >
-        <RotateCcw aria-hidden="true" />
-        Now
-      </button>
-      <div
+      <Surface className="fsr-now" data-shown={at !== null || undefined}>
+        <button
+          type="button"
+          className="fsr-now-button"
+          onClick={() => onAt(null)}
+          disabled={at === null}
+          aria-label="Back to now"
+        >
+          <RotateCcw aria-hidden="true" />
+          Now
+        </button>
+      </Surface>
+      <Surface
         ref={root}
         className="fsr"
         data-eclipse={happening?.body}
@@ -285,7 +288,7 @@ const FsRuler = ({
             </SliderTrack>
           </SliderControl>
         </Slider>
-      </div>
+      </Surface>
     </div>
   );
 };

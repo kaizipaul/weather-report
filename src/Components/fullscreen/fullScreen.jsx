@@ -1,5 +1,5 @@
 import React, {
-  useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -13,6 +13,7 @@ import {
 import WeatherIcon from '../weathericon/weatherIcon';
 import Odometer from '../odometer/odometer';
 import growToScreen, { takeFullOrigin } from './fullOrigin';
+import Surface, { useSkyGlass } from './surface';
 import FsRuler from './fsRuler';
 import { buildTimeline, sampleAt } from '../detailspage/timeline';
 import { skyScrub } from '../sky/skyScrub';
@@ -29,51 +30,9 @@ import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
 import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
-import {
-  addLens, lensEngine, setLensLook, subscribeLensEngine,
-} from '../sky/lenses';
+import { setLensLook } from '../sky/lenses';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
-
-// Whether the sky draws the glass: glass chosen, the sky engine chosen,
-// and a sky running that can (lenses.js); otherwise glisse does
-const useSkyGlass = () => {
-  const glass = useSetting(settings.fsSurface) === 'glass';
-  const engine = useSetting(settings.glassEngine);
-  const running = useSyncExternalStore(subscribeLensEngine, lensEngine, () => false);
-  return glass && engine === 'sky' && running;
-};
-
-// A panel: Liquid Glass, or the app's frosted card with full screen corners.
-// Glass the sky draws is a plain tinted box with a lens under it.
-const Surface = ({
-  className, children, role = undefined, label = undefined, labelledBy = undefined,
-}) => {
-  const glass = useSetting(settings.fsSurface) === 'glass';
-  const skyGlass = useSkyGlass();
-  const ref = useRef(null);
-  useEffect(() => (skyGlass && ref.current ? addLens(ref.current) : undefined), [skyGlass]);
-  const Tag = glass && !skyGlass ? Glass : 'div';
-  return (
-    <Tag
-      ref={Tag === 'div' ? ref : undefined}
-      className={`${className} fs-surface${skyGlass ? ' fs-lens' : ''}`}
-      role={role}
-      aria-label={label}
-      aria-labelledby={labelledBy}
-    >
-      {children}
-    </Tag>
-  );
-};
-
-Surface.propTypes = {
-  className: PropTypes.string.isRequired,
-  children: PropTypes.node.isRequired,
-  role: PropTypes.string,
-  label: PropTypes.string,
-  labelledBy: PropTypes.string,
-};
 
 const deg = (t) => (Number.isFinite(t) ? `${Math.round(t)}°` : '–');
 
@@ -203,10 +162,10 @@ const Place = ({
     <span className="fs-region">{regionOf(city)}</span>
     <h1 className="fs-city">{city.name}</h1>
     {(date || clock) && (
-      <span className="fs-when">
+      <div className="fs-when">
         {[date, clock].filter(Boolean).join(' · ')}
-        {scrubbed && <span className="fs-scrubbed">Scrubbed</span>}
-      </span>
+        {scrubbed && <Surface className="fs-scrubbed">Scrubbed</Surface>}
+      </div>
     )}
   </div>
 );

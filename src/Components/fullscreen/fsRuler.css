@@ -177,6 +177,69 @@
   translate: -50% 0;
 }
 
+.fsr-eclipse {
+  position: absolute;
+  top: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.35rem 0.1rem 0.2rem;
+  border-radius: 999px;
+  background: #1b1d22;
+  box-shadow: 0 0 0 1px #ffc65c;
+  color: #ffd27a;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  translate: -50% 0;
+  transition: opacity 160ms ease, scale 260ms var(--ease-out);
+}
+
+/* under the needle, the needle's head shows it instead */
+.fsr-eclipse[data-covered] {
+  opacity: 0;
+  scale: 0.6;
+}
+
+.fsr-eclipse[data-body='moon'] {
+  box-shadow: 0 0 0 1px #d0663f;
+  color: #ffb08f;
+}
+
+.fsr-eclipse svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+
+/* the eclipse from first to last contact: a dark stretch over the
+   daylight thread, or a copper one at night */
+.fsr-eclipse-span {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: #1b1d22;
+  box-shadow: 0 0 0 1px rgb(255 198 92 / 70%);
+}
+
+.fsr-eclipse-span[data-body='moon'] {
+  background: #b4472a;
+  box-shadow: none;
+}
+
+.fsr-chip-eclipse {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: #ffd27a;
+}
+
+.fsr[data-eclipse='moon'] .fsr-chip-eclipse {
+  color: #ffb08f;
+}
+
 .fsr-needle {
   position: absolute;
   top: 0.35rem;
@@ -209,6 +272,20 @@
   opacity: 1;
   scale: 1;
   transition: opacity 160ms ease 140ms, scale 520ms var(--bounce) 140ms;
+}
+
+/* on an eclipse, the needle's head becomes it */
+.fsr[data-eclipse] .fsr-needle::before {
+  top: -3px;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  background: #1b1d22;
+  box-shadow: 0 0 0 2px #ffc65c, 0 0 8px rgb(255 198 92 / 60%);
+}
+
+.fsr[data-eclipse='moon'] .fsr-needle::before {
+  background: #b4472a;
+  box-shadow: 0 0 0 2px #fff, 0 0 8px rgb(180 71 42 / 70%);
 }
 
 /* the slider is there for keys and screen readers; the tape takes the
@@ -329,4 +406,9 @@
   .fs-scrubbed {
     animation: none;
   }
+}
+
+/* room for the eclipse mark beside the clock */
+.fsr[data-eclipse]:not([data-open]) {
+  width: calc(var(--fsr-fold) + 1.5rem);
 }

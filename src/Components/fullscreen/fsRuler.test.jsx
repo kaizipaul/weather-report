@@ -4,7 +4,7 @@ import {
 } from '@testing-library/react';
 import PropTypes from 'prop-types';
 import { vi } from 'vitest';
-import FsRuler from './fsRuler';
+import FsRuler, { snapTo } from './fsRuler';
 import { buildTimeline } from '../detailspage/timeline';
 
 const T0 = Date.UTC(2026, 11, 8, 17) / 1000;
@@ -17,19 +17,25 @@ const events = [
 ];
 const timeline = buildTimeline(hours, events, '2026-12-08 17:10');
 
-const Ruler = ({ onAt = () => {} }) => {
+// a partial solar eclipse peaking at 19:33, from 18:50 to 20:20
+const eclipse = {
+  body: 'sun', kind: 'partial', cover: 0.62, peak: 1, at: 153, from: 110, to: 200,
+};
+
+const Ruler = ({ onAt = () => {}, eclipses = [] }) => {
   const [at, setAt] = useState(null);
   return (
     <FsRuler
       timeline={timeline}
       at={at}
       clock="17:10"
+      eclipses={eclipses}
       onAt={(v) => { setAt(v); onAt(v); }}
     />
   );
 };
 
-Ruler.propTypes = { onAt: PropTypes.func };
+Ruler.propTypes = { onAt: PropTypes.func, eclipses: PropTypes.arrayOf(PropTypes.shape({})) };
 
 describe('FsRuler', () => {
   it('folds to the clock at now, with no way back needed', () => {
@@ -94,5 +100,40 @@ describe('FsRuler', () => {
     act(() => vi.advanceTimersByTime(2500));
     expect(ruler).not.toHaveAttribute('data-open');
     vi.useRealTimers();
+  });
+
+  describe('with an eclipse', () => {
+    it('lands a step or flick across the peak on it, and lets a step off it go', () => {
+      expect(snapTo([eclipse], 140, 170)).toBe(153);
+      expect(snapTo([eclipse], 140, 152)).toBe(153);
+      expect(snapTo([eclipse], 140, 150)).toBe(150);
+      expect(snapTo([eclipse], 153, 158)).toBe(158);
+    });
+
+    it('holds a drag within the detent', () => {
+      expect(snapTo([eclipse], 140, 145, 10)).toBe(153);
+      expect(snapTo([eclipse], 153, 162, 10)).toBe(153);
+      expect(snapTo([eclipse], 153, 164, 10)).toBe(164);
+    });
+
+    it('pins it on the tape with its share, and names it at the needle', () => {
+      const onAt = vi.fn();
+      const { container } = render(<Ruler eclipses={[eclipse]} onAt={onAt} />);
+      const pin = container.querySelector('.fsr-eclipse');
+      expect(pin).toHaveTextContent('62%');
+      expect(pin).not.toHaveAttribute('data-covered');
+      expect(container.querySelector('.fsr-eclipse-span')).toBeInTheDocument();
+
+      const ruler = container.querySelector('.fsr');
+      fireEvent.pointerDown(ruler, { button: 0, clientX: 500 });
+      // 140 minutes on: short of the peak, inside the detent
+      fireEvent.pointerMove(window, { clientX: 500 - 140 * (44 / 60) });
+      expect(onAt).toHaveBeenLastCalledWith(153);
+      expect(ruler).toHaveAttribute('data-eclipse', 'sun');
+      expect(pin).toHaveAttribute('data-covered');
+      expect(screen.getByRole('slider', { name: 'Scrub the day' }))
+        .toHaveAttribute('aria-valuetext', expect.stringMatching(/partial solar eclipse$/));
+      fireEvent.pointerUp(window);
+    });
   });
 });

@@ -13,6 +13,7 @@ import {
   eclipseName, eclipseNow, eclipseShare, findEclipses, loadEngine,
 } from '../sky/celestial/eclipses';
 import { trackSky } from '../sky/celestial/skyTrack';
+import EclipseIcon from '../sky/celestial/eclipseIcon';
 import { skyScrub } from '../sky/skyScrub';
 import conditionText from '../weathericon/conditionText';
 import './scrubber.css';
@@ -142,17 +143,6 @@ const percent = (y) => `${y}%`;
 const inGlass = (y) => `calc(${y / 100} * var(--win-h) + 0.125rem)`;
 
 // in the style of the lucide icons beside it
-const EclipseIcon = ({ body }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" />
-    {body === 'sun'
-      ? <circle cx="15" cy="10" r="6" fill="currentColor" stroke="none" />
-      : <path d="M12 3a9 9 0 0 0 0 18a5 9 0 0 0 0-18z" fill="currentColor" stroke="none" />}
-  </svg>
-);
-
-EclipseIcon.propTypes = { body: PropTypes.string.isRequired };
-
 // The sky through the day ahead: the band's colours, stars, the paths of
 // the sun and moon (each where it is at the scrubbed minute), midnight, and
 // the temperature line. The loupe holds a second, wider copy, with fine

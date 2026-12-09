@@ -16,6 +16,8 @@ import growToScreen, { takeFullOrigin } from './fullOrigin';
 import FsRuler from './fsRuler';
 import { buildTimeline, sampleAt } from '../detailspage/timeline';
 import { skyScrub } from '../sky/skyScrub';
+import { eclipseName, findEclipses, loadEngine } from '../sky/celestial/eclipses';
+import { withEclipses } from '../detailspage/scrubSky';
 import conditionText from '../weathericon/conditionText';
 import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
 import SunCard from '../detailspage/datacards/sunCard';
@@ -306,6 +308,30 @@ const FullScreen = ({
     details?.sunEventsAhead || details?.sunEvents || [],
     details?.localTime,
   ), [ahead, details]);
+  // the eclipses seen from here over the ruler's day, partial ones too
+  const [eclipses, setEclipses] = useState([]);
+  const from = timeline?.t0;
+  const lat = details?.lat;
+  const lon = details?.lon;
+  useEffect(() => {
+    let live = true;
+    setEclipses([]);
+    if (!timeline || !Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+    loadEngine()
+      .then((engine) => {
+        if (!live) return;
+        const found = findEclipses(
+          engine,
+          timeline.t0 * 1000,
+          (timeline.t0 + timeline.length * 60) * 1000,
+          lat,
+          lon,
+        );
+        setEclipses(withEclipses(timeline, { stars: [] }, found).eclipses);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [from, lat, lon]); // eslint-disable-line react-hooks/exhaustive-deps
   const [at, setAt] = useState(null); // null: following now
   useEffect(() => setAt(null), [city.id]);
   const moment = timeline && at !== null && !slideshow ? sampleAt(timeline, at) : null;
@@ -322,10 +348,20 @@ const FullScreen = ({
 
   const clock = moment ? moment.clock : liveClock;
   const date = longDate(moment ? moment.localTime.slice(0, 10) : details?.daily?.[0]?.date);
+  // while an eclipse is on, it's named: by its own name once the sun or
+  // moon is wholly covered (or ringed), else as partial
+  const happening = moment && eclipses.find((e) => at >= (e.from ?? e.at) && at <= (e.to ?? e.at));
+  let eclipseText = null;
+  if (happening) {
+    const central = happening.centralFrom !== null && happening.centralFrom !== undefined
+      && at >= happening.centralFrom && at <= happening.centralTo;
+    if (central || happening.kind === 'partial') eclipseText = eclipseName(happening);
+    else eclipseText = happening.body === 'moon' ? 'Partial lunar eclipse' : 'Partial solar eclipse';
+  }
   const shownWeather = moment && weather ? {
     ...weather,
     temperature: Math.round(moment.temp),
-    conditions: conditionText(moment.code, moment.isDay) || weather.conditions,
+    conditions: eclipseText || conditionText(moment.code, moment.isDay) || weather.conditions,
   } : weather;
   const feels = moment ? null : details?.heatindex;
   // the hour panels start at the hour the ruler points to
@@ -439,7 +475,13 @@ const FullScreen = ({
   const controls = (
     <div className="fs-controls">
       {!slideshow && timeline && (
-        <FsRuler timeline={timeline} at={at} onAt={setAt} clock={liveClock} />
+        <FsRuler
+          timeline={timeline}
+          at={at}
+          onAt={setAt}
+          clock={liveClock}
+          eclipses={eclipses}
+        />
       )}
       {!slideshow && cities.length > 1 && (
         <Menu

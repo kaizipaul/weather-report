@@ -8,6 +8,8 @@ import {
 import { RotateCcw, Sunrise, Sunset } from 'lucide-react';
 import { clockOf, sampleAt } from '../detailspage/timeline';
 import conditionText from '../weathericon/conditionText';
+import EclipseIcon from '../sky/celestial/eclipseIcon';
+import { eclipseName, eclipseShare } from '../sky/celestial/eclipses';
 import './fsRuler.css';
 
 // the tape moves under a still needle: this many pixels to an hour
@@ -15,6 +17,17 @@ const PX_MIN = 44 / 60;
 const FOLD_MS = 2200;
 // a flick keeps the tape going, slowing by this much a millisecond
 const FRICTION = 0.0035;
+// an eclipse's peak holds the needle: a step or flick across it lands on it,
+// and a drag sticks to it within the detent (totality can last a minute)
+const SNAP = 2;
+const DETENT = 10;
+
+export const snapTo = (eclipses, from, to, detent = 0) => {
+  const peak = eclipses.find((e) => (detent && Math.abs(to - e.at) < detent)
+    || (Math.abs(from - e.at) >= SNAP
+      && (Math.abs(to - e.at) < SNAP || (from - e.at) * (to - e.at) < 0)));
+  return peak ? peak.at : to;
+};
 
 const weekdayOf = (date, days) => {
   const d = new Date(`${date}T12:00:00Z`);
@@ -23,9 +36,9 @@ const weekdayOf = (date, days) => {
   return d.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }).toUpperCase();
 };
 
-const Tape = ({ timeline }) => {
+const Tape = ({ timeline, eclipses, value }) => {
   const { length, start, date } = timeline;
-  const near = (m) => timeline.events.some((e) => Math.abs(e.at - m) < 40);
+  const near = (m) => timeline.events.concat(eclipses).some((e) => Math.abs(e.at - m) < 40);
   const marks = [];
   for (let m = 0; m <= length; m += 15) {
     const minute = start + m;
@@ -53,11 +66,36 @@ const Tape = ({ timeline }) => {
           style={{ left: d.from * PX_MIN, width: (d.to - d.from) * PX_MIN }}
         />
       ))}
+      {eclipses.map((e) => (
+        <i
+          key={`span-${e.peak}`}
+          className="fsr-eclipse-span"
+          data-body={e.body}
+          style={{
+            left: Math.max(0, e.from ?? e.at) * PX_MIN,
+            width: (Math.min(length, e.to ?? e.at) - Math.max(0, e.from ?? e.at)) * PX_MIN,
+          }}
+        />
+      ))}
       {marks}
-      {timeline.events.map((e) => {
-        const Icon = e.kind === 'sunrise' ? Sunrise : Sunset;
-        return <Icon key={`${e.kind}-${e.at}`} className="fsr-sun" style={{ left: e.at * PX_MIN }} />;
-      })}
+      {timeline.events
+        .filter((e) => !eclipses.some((x) => Math.abs(x.at - e.at) < 25))
+        .map((e) => {
+          const Icon = e.kind === 'sunrise' ? Sunrise : Sunset;
+          return <Icon key={`${e.kind}-${e.at}`} className="fsr-sun" style={{ left: e.at * PX_MIN }} />;
+        })}
+      {eclipses.map((e) => (
+        <span
+          key={e.peak}
+          className="fsr-eclipse"
+          data-body={e.body}
+          data-covered={Math.abs(value - e.at) < 25 || undefined}
+          style={{ left: e.at * PX_MIN }}
+        >
+          <EclipseIcon body={e.body} />
+          {eclipseShare(e)}
+        </span>
+      ))}
     </span>
   );
 };
@@ -72,25 +110,42 @@ const timelineShape = PropTypes.shape({
   daylight: PropTypes.arrayOf(PropTypes.shape({ from: num, to: num })),
 });
 
+const eclipseShape = PropTypes.shape({
+  body: PropTypes.string,
+  kind: PropTypes.string,
+  cover: num,
+  peak: num,
+  at: num,
+  from: num,
+  to: num,
+});
+
 Tape.propTypes = {
   timeline: timelineShape.isRequired,
+  eclipses: PropTypes.arrayOf(eclipseShape).isRequired,
+  value: num.isRequired,
 };
 
 // Scrub the day, full screen: a clock chip beside the controls that unrolls
 // into a ruler when grabbed, and folds back up when left alone
 const FsRuler = ({
-  timeline, at = null, onAt, clock = null,
+  timeline, at = null, onAt, clock = null, eclipses = [],
 }) => {
   const { length, now } = timeline;
   const value = at ?? now;
   const valueRef = useRef(value);
   valueRef.current = value;
 
-  // back on now's own minute counts as now again
-  const set = useCallback((v) => {
-    const next = Math.round(Math.max(0, Math.min(length, v)));
+  // back on now's own minute counts as now again. Returns whether it
+  // landed on an eclipse's peak.
+  const set = useCallback((v, detent = 0) => {
+    const to = Math.max(0, Math.min(length, v));
+    const snapped = snapTo(eclipses, valueRef.current, to, detent);
+    const next = Math.round(snapped);
     onAt(Math.abs(next - now) < 3 ? null : next);
-  }, [length, now, onAt]);
+    valueRef.current = next;
+    return snapped !== to;
+  }, [length, now, onAt, eclipses]);
 
   const [open, setOpen] = useState(false);
   const holds = useRef({ hover: false, press: false, focus: false });
@@ -122,7 +177,7 @@ const FsRuler = ({
       const dt = Math.max(1, t - last.t);
       speed = 0.6 * speed + 0.4 * (-(m.clientX - last.x) / PX_MIN / dt);
       last = { x: m.clientX, t };
-      set(v0 - (m.clientX - x0) / PX_MIN);
+      set(v0 - (m.clientX - x0) / PX_MIN, DETENT);
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -137,8 +192,8 @@ const FsRuler = ({
         t0 = t;
         v += speed * dt;
         speed *= Math.max(0, 1 - FRICTION * dt);
-        set(v);
-        if (Math.abs(speed) > 0.002 && v > 0 && v < length) {
+        const held = set(v, DETENT);
+        if (!held && Math.abs(speed) > 0.002 && v > 0 && v < length) {
           glide.current = requestAnimationFrame(step);
         } else setDragging(false);
       };
@@ -169,6 +224,7 @@ const FsRuler = ({
   const days = Math.floor((timeline.start + value) / 1440);
   let tag = 'Now';
   if (at !== null) tag = days > 0 ? weekdayOf(timeline.date, days) : 'Today';
+  const happening = eclipses.find((e) => value >= (e.from ?? e.at) && value <= (e.to ?? e.at));
 
   return (
     <div className="fsr-wrap" data-scrubbed={at !== null || undefined}>
@@ -185,6 +241,7 @@ const FsRuler = ({
       <div
         ref={root}
         className="fsr"
+        data-eclipse={happening?.body}
         data-open={open || undefined}
         data-dragging={dragging || undefined}
         style={{ '--at': value * PX_MIN }}
@@ -199,16 +256,17 @@ const FsRuler = ({
             <path d="M2 12.5h14M4.5 12.5V9.5M7.25 12.5v-2M10.75 12.5v-2M13.5 12.5V9.5M9 4v5" />
           </svg>
           <span className="fsr-clock">{at === null ? (clock || shown.clock) : shown.clock}</span>
+          {happening && <EclipseIcon body={happening.body} className="fsr-chip-eclipse" />}
           <span className="fsr-tag">{tag}</span>
         </span>
         <span className="fsr-tape" aria-hidden="true">
-          <Tape timeline={timeline} />
+          <Tape timeline={timeline} eclipses={eclipses} value={value} />
         </span>
         <span className="fsr-needle" aria-hidden="true" />
         <Slider
           className="fsr-slider"
           value={value}
-          onValueChange={set}
+          onValueChange={(v) => set(v)}
           min={0}
           max={length}
           step={5}
@@ -216,7 +274,9 @@ const FsRuler = ({
           format={(v) => {
             const m = sampleAt(timeline, v);
             const t = conditionText(m.code, m.isDay);
-            return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`;
+            const e = eclipses.find((x) => v >= (x.from ?? x.at) && v <= (x.to ?? x.at));
+            return `${clockOf(timeline.start + v)}, ${Math.round(m.temp)} degrees${t ? `, ${t.toLowerCase()}` : ''}`
+              + `${e ? `, ${eclipseName(e).toLowerCase()}` : ''}`;
           }}
         >
           <SliderControl className="fsr-control">
@@ -235,6 +295,7 @@ FsRuler.propTypes = {
   at: PropTypes.number,
   onAt: PropTypes.func.isRequired,
   clock: PropTypes.string,
+  eclipses: PropTypes.arrayOf(eclipseShape),
 };
 
 export default FsRuler;

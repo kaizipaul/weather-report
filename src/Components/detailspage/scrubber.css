@@ -515,10 +515,11 @@
 
     position: absolute;
     bottom: 0;
-    width: 1px;
+    width: 1.5px;
     height: 0.3125rem;
-    margin-left: -0.5px;
+    margin-left: -0.75px;
     background: #fff;
+    filter: drop-shadow(0 0 1px rgb(0 0 0 / 55%));
     transform: scaleY(calc(0.6 + 0.8 * var(--near)));
     transform-origin: bottom;
     opacity: 0;
@@ -527,16 +528,41 @@
   }
 
   .scrubber-mark[data-rank='half'] {
-    height: 0.5rem;
+    height: 0.625rem;
   }
 
   .scrubber-mark[data-rank='hour'] {
-    width: 1.5px;
-    height: 0.75rem;
+    width: 2px;
+    height: 0.9375rem;
+    margin-left: -1px;
+  }
+
+  /* every third hour's mark is numbered beside it, as on a ruler */
+  .scrubber-mark-label {
+    --far: max(var(--at) - var(--x), var(--x) - var(--at));
+    --near: clamp(0, 1 - var(--far) * 6, 1);
+
+    position: absolute;
+    bottom: 0.125rem;
+    translate: 0.3125rem 0.25rem;
+    font: 700 0.625rem/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 60%);
+    opacity: 0;
+    transition: opacity 160ms ease, translate 160ms ease;
+  }
+
+  .scrubber[data-scrubbing] .scrubber-mark-label {
+    opacity: calc(0.6 + 0.4 * var(--near));
+    translate: 0.3125rem 0;
+    transition:
+      opacity 220ms ease calc(var(--far) * 450ms + 60ms),
+      translate 300ms var(--morph) calc(var(--far) * 450ms + 60ms);
   }
 
   .scrubber[data-scrubbing] .scrubber-mark {
-    opacity: calc(0.3 + 0.6 * var(--near));
+    opacity: calc(0.55 + 0.45 * var(--near));
     scale: 1;
     transition:
       scale 300ms var(--morph) calc(var(--far) * 450ms),
@@ -742,17 +768,9 @@
     opacity: 0;
   }
 
+  /* the window's ruler carries the hours; no row of them below */
   .scrubber-scale {
-    height: 1.125rem;
-  }
-
-  .scrubber-hour i,
-  .scrubber-hour b {
     display: none;
-  }
-
-  .scrubber-hour em {
-    top: 0;
   }
 
   .scrubber-sun {
@@ -761,7 +779,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scrubber .scrubber-mark {
+  .scrubber .scrubber-mark,
+  .scrubber .scrubber-mark-label {
     transition: opacity 120ms ease;
   }
 

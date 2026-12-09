@@ -72,6 +72,9 @@ describe('TimeScrubber', () => {
     const marks = [...container.querySelectorAll('.scrubber-mark')];
     expect(marks).toHaveLength(23 * 4 - 1);
     expect(marks.filter((m) => m.dataset.rank === 'hour')).toHaveLength(22);
+    // from 17:00, every third hour by the clock is numbered: 18, 21, 00 … 15
+    const labels = [...container.querySelectorAll('.scrubber-mark-label')].map((l) => l.textContent);
+    expect(labels).toEqual(['18', '21', '00', '03', '06', '09', '12', '15']);
     expect(section).not.toHaveAttribute('data-scrubbing');
     fireEvent.pointerEnter(container.querySelector('.scrubber-lens'), { pointerType: 'mouse' });
     expect(section).toHaveAttribute('data-scrubbing');

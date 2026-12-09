@@ -281,6 +281,15 @@ const TimeScrubber = ({
                     style={{ left: pct(m, length), '--at': m / length }}
                   />
                 ))}
+                {ruler.filter((m) => (timeline.start + m) % 180 === 0).map((m) => (
+                  <b
+                    key={`label-${m}`}
+                    className="scrubber-mark-label"
+                    style={{ left: pct(m, length), '--at': m / length }}
+                  >
+                    {clockOf(timeline.start + m).slice(0, 2)}
+                  </b>
+                ))}
               </span>
             </span>
             <i className="scrubber-now-mark" style={{ left: pct(now, length) }} />

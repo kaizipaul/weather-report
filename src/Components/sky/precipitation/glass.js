@@ -154,6 +154,42 @@ const FROST_FRAGMENT = /* glsl */`
                 * under(reach * 0.12, reach * 0.3 + 1e-4, ab) * step(0.0, along - ab * 0.577);
     return max(b, teeth * 0.7);
   }
+  // side fronds off a spine: every so often a branch leaves it at 60°,
+  // sweeping forward, a smaller feather with its own barbs; so a
+  // feather branches, as fern frost does, rather than standing alone.
+  // (along, across: the point in the spine's frame; len: the spine's
+  // length; tip: how far along it the frost has grown, reference units)
+  // Returns x: the crisp ice, y: the fuzz round it.
+  vec2 fronds(float along, float across, float len, float tip, float seed, float w) {
+    float sp = len * 0.2;
+    float ab = abs(across);
+    float side = across > 0.0 ? 0.0 : 31.0;
+    vec2 best = vec2(0.0);
+    // (a branch points forward, so the point may sit on this one's or the last's)
+    float m0 = floor(along / sp);
+    for (int o = 0; o <= 1; o++) {
+      float m = m0 - float(o);
+      vec3 hb = hash32(vec2(m, seed + side));
+      // (not every node branches; none at the root or out by the tip)
+      if (hb.x < 0.35 || m < 0.5) continue;
+      float a0 = (m + 0.25 + 0.5 * hb.y) * sp;
+      if (a0 > len * 0.78) continue;
+      float da = along - a0;
+      float u = da * 0.5 + ab * 0.866;
+      float v = ab * 0.5 - da * 0.866;
+      float lb = len * mix(0.14, 0.32, hb.z) * (1.0 - a0 / len * 0.6);
+      // (grown out only once the frost has passed where it leaves the spine)
+      float grown = clamp((tip - a0) * 1.3, 0.0, lb);
+      if (u < 0.0 || u > grown + w) continue;
+      float tb = u / max(lb, 1e-4);
+      float stem = under(w * 0.3, w * 1.2, abs(v)) * under(grown - w * 2.0, grown + w, u);
+      float sub = barbs(u, v, lb * 0.3 * (1.0 - tb), len * 0.022, hb.y * 71.0, w)
+                * under(grown - w * 2.0, grown + w, u);
+      best.x = max(best.x, max(stem * mix(0.85, 0.5, tb), sub * 0.55));
+      best.y = max(best.y, under(lb * 0.05, lb * 0.22 * (1.0 - tb) + 1e-4, abs(v)) * (1.0 - tb * 0.6));
+    }
+    return best;
+  }
   // one size of feathers: in cells "cell" reference units across, each
   // a straight spine pointing in from the frame (leaning a little its own
   // way) with serrated barbs off both sides.
@@ -177,8 +213,9 @@ const FROST_FRAGMENT = /* glsl */`
       vec2 d = rot(frame(uvc).xy, (h.z - 0.62) * 1.7);
       vec2 rel = p - at;
       float along = dot(rel, d);
-      float across = dot(rel, vec2(-d.y, d.x));
       float len = cell * mix(0.7, 1.7, h.x * h.x);
+      // (bowed a little, its own way: a frost feather is never ruled straight)
+      float across = dot(rel, vec2(-d.y, d.x)) - (h.y - 0.5) * 0.5 * along * along / len;
       float t = along / len;
       if (t < -0.08 || t > 1.1) continue;
       float grownTo = (reach * (1.0 + 0.35 * h.y) - frame(uvc).z * uScale) / len;
@@ -191,10 +228,11 @@ const FROST_FRAGMENT = /* glsl */`
       float bReach = len * 0.22 * (1.0 - clamp(t, 0.0, 1.0)) * (0.7 + 0.3 * h.y);
       float sp = cell * mix(0.028, 0.06, fract(h.y * 7.3));
       float barb = barbs(along, across, bReach, sp, h.x * 97.0, w) * inSpan;
-      float core = max(spine, barb * 0.6);
+      vec2 fr = fronds(along, across, len, grownTo * len, h.z * 43.0 + seed, w) * inSpan;
+      float core = max(max(spine, barb * 0.6), fr.x * 0.8);
       float fur = noise(p * 230.0 + seed) * noise(p * 61.0 + seed * 1.7);
       float fuzz = under(bReach * 0.2, bReach + 1e-4, ab);
-      float halo = (exp(-ab / (cell * 0.035)) * 0.55 + fuzz * fur * 0.7) * inSpan * mix(1.0, 0.4, t);
+      float halo = (exp(-ab / (cell * 0.035)) * 0.55 + max(fuzz, fr.y) * fur * 0.7) * inSpan * mix(1.0, 0.4, t);
       if (core > best.x) best.z = clamp(t, 0.0, 1.0);
       best.x = max(best.x, core);
       best.y = max(best.y, halo);
@@ -235,8 +273,9 @@ const FROST_FRAGMENT = /* glsl */`
         float ang = base + (k + (hk.x - 0.5) * 0.45) * step6;
         vec2 d = vec2(cos(ang), sin(ang));
         float along = dot(rel, d);
-        float across = dot(rel, vec2(-d.y, d.x));
         float len = maxLen * mix(0.4, 1.0, hk.y);
+        // (each arm bowed its own way, more toward its tip)
+        float across = dot(rel, vec2(-d.y, d.x)) - (hk.z - 0.5) * 0.6 * along * along / len;
         float t = along / len;
         if (t < 0.0 || t > 1.05) continue;
         // (grown as far as the frost has passed the centre, the tip tapering)
@@ -248,9 +287,13 @@ const FROST_FRAGMENT = /* glsl */`
         float bReach = len * 0.3 * (1.0 - t * 0.85) * (0.6 + 0.4 * hk.z);
         float barb = barbs(along, across, bReach, cell * mix(0.016, 0.03, hk.z), hk.y * 53.0, w)
                    * inSpan;
-        float fuzz = under(bReach * 0.2, bReach + 1e-4, ab);
+        // (the longer arms branch: fronds off them)
+        vec2 fr = hk.y > 0.45
+          ? fronds(along, across, len, grownTo * len, hk.x * 61.0 + k, w) * inSpan
+          : vec2(0.0);
+        float fuzz = max(under(bReach * 0.2, bReach + 1e-4, ab), fr.y);
         float fur = noise(p * 260.0 + k) * noise(p * 70.0 + seed);
-        best.x = max(best.x, max(spine, barb * 0.85));
+        best.x = max(best.x, max(max(spine, barb * 0.85), fr.x));
         // (a frond is filled: dense fur between its barbs)
         best.y = max(best.y, (exp(-ab / (cell * 0.03)) * 0.55 + fuzz * (0.35 + fur) * 0.75) * inSpan);
       }

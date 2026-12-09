@@ -655,7 +655,7 @@
 /* Frosted cards, and glass tinted to the theme, follow light and dark:
    the panel takes the app's scheme and its tokens, so a light theme gets
    light cards with dark type. Type on the sky itself stays white. */
-.fs[data-tint='theme'] .fs-surface {
+.fs[data-tint='theme'] :is(.fs-surface, .fs-ctl) {
   --surface: light-dark(rgb(255 255 255 / 70%), rgb(23 23 23 / 52%));
   --surface-raised: light-dark(rgb(255 255 255 / 85%), rgb(48 48 48 / 55%));
   --recess: light-dark(rgb(30 40 60 / 7%), rgb(0 0 0 / 28%));
@@ -690,12 +690,35 @@
   box-shadow: none;
 }
 
-.fs[data-tint='theme'][data-scheme='light'] .fs-surface {
+.fs[data-tint='theme'][data-scheme='light'] :is(.fs-surface, .fs-ctl) {
   color-scheme: light;
 }
 
-.fs[data-tint='theme'][data-scheme='dark'] .fs-surface {
+.fs[data-tint='theme'][data-scheme='dark'] :is(.fs-surface, .fs-ctl) {
   color-scheme: dark;
+}
+
+/* The city switch, its menu and exit are glisse's (.fs-ctl): in the
+   frosted card's material, or clear over the sky's lens, as the tiles.
+   The menu's card keeps glass the browser paints under the sky's engine:
+   a lens is drawn beneath the page, so the ruler would show through it. */
+.fs[data-surface='frosted'] :is(.fs-ctl.lg-button, .fs-ctl > .lg-button, .fs-ctl .lg-menu-surface) {
+  background: var(--surface);
+  box-shadow: var(--lift);
+  color: var(--text-strong);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+.fs[data-surface='frosted'] .fs-ctl .lg-menu-card {
+  color: var(--text-strong);
+}
+
+.fs[data-engine='sky'] :is(.fs-ctl.lg-button, .fs-ctl > .lg-button) {
+  column-rule-color: var(--lg-glass);
+  color: var(--lg-foreground);
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 /* ---------- Arriving ----------
@@ -711,10 +734,14 @@
   height: max(3px, 0.03em);
 }
 
+/* (only animations here: nothing the surfaces above set) */
+/* stylelint-disable-next-line no-descending-specificity */
 .fs[data-arrived] :is(.fs-place, .fs-controls > *, .fs-conditions, .fs-hilo) {
   animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
 }
 
+/* (only animations here: nothing the surfaces above set) */
+/* stylelint-disable-next-line no-descending-specificity */
 .fs[data-arrived] :is(.fs-next, .fs-tile, .fs-band, .fs-list, .fs-footer > *) {
   --surface-delay: calc(0.7s + var(--n, 0) * 90ms);
 
@@ -724,4 +751,5 @@
 .fs[data-arrived] .fs-tile:nth-child(2) { --n: 1; }
 .fs[data-arrived] .fs-tile:nth-child(3) { --n: 2; }
 .fs[data-arrived] .fs-tile:nth-child(4) { --n: 3; }
+/* stylelint-disable-next-line no-descending-specificity */
 .fs[data-arrived] :is(.fs-band, .fs-footer > *) { --n: 4; }

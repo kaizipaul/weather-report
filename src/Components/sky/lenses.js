@@ -81,8 +81,8 @@ export const parseTint = (text) => {
 
 // Where each lens is, in CSS pixels from the top left of `frame` (the sky
 // canvas's box), with its corner radius and tint as [r, g, b, a] 0-1:
-// [{ x, y, w, h, r, tint, alpha }], alpha the panel's own opacity, so the
-// lens fades with it. Hidden, transparent or off-screen panels are left out.
+// [{ x, y, w, h, r, tint, alpha }], alpha the panel's opacity (with its
+// boxes'), so the lens fades with it. Hidden, transparent or off-screen panels are left out.
 export const readLenses = (frame) => {
   const out = [];
   lenses.forEach((el) => {
@@ -92,8 +92,15 @@ export const readLenses = (frame) => {
     if (b.right < frame.left || b.left > frame.right) return;
     if (b.bottom < frame.top || b.top > frame.bottom) return;
     const style = getComputedStyle(el);
-    const alpha = Number.parseFloat(style.opacity);
-    if (alpha === 0 || style.visibility === 'hidden') return;
+    if (style.visibility === 'hidden') return;
+    // its own opacity and every box's it sits in, so a lens fades with a
+    // fading row of controls too
+    let alpha = 1;
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const o = Number.parseFloat((n === el ? style : getComputedStyle(n)).opacity);
+      if (Number.isFinite(o)) alpha *= o;
+    }
+    if (alpha === 0) return;
     const r = parseFloat(style.borderTopLeftRadius) || 0;
     out.push({
       x: b.left - frame.left,
@@ -102,7 +109,7 @@ export const readLenses = (frame) => {
       h: b.height,
       r: Math.min(r, b.width / 2, b.height / 2),
       tint: parseTint(style.columnRuleColor),
-      alpha: Number.isFinite(alpha) ? alpha : 1,
+      alpha,
     });
   });
   return out;

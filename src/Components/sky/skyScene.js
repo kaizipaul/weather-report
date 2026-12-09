@@ -1304,12 +1304,22 @@ export default function createSky(canvas, {
   let stepping = false;
 
   // the city's wind for the rain (see windOnScreen), and how far it has
-  // carried the air sideways
+  // carried the air sideways; what blows now eases toward it (or toward a
+  // guess from the weather) as the weather does, so the rain's slant turns
+  // from city to city rather than jumping
   let wind = null;
+  let windNow = null;
   let drift = 0;
   let driftZ = 0;
-  // how readily the glass fogs (glassFog.js), null for a guess
+  // how readily the glass fogs (glassFog.js), null for a guess; eased
   let fogOnGlass = null;
+  let fogNow = null;
+  // the moon (phase, above the horizon, mirrored south) and where the stars
+  // stand, as set and as shown: eased too
+  let moonTo = null;
+  let moonNow = null;
+  let starsTo = null;
+  let starsNow = null;
   // how far frost has grown on it (glassFrost.js), eased; and its target
   let frostOnGlass = 0;
   let frostPace = 30;
@@ -1355,6 +1365,62 @@ export default function createSky(canvas, {
       render();
     });
   };
+  // the wind to blow: the city's, or a guess from the weather
+  const windFor = () => wind || {
+    mean: 0.6 + now.wind * 7, gust: (0.6 + now.wind * 7) * 1.4, side: -1, along: 0,
+  };
+  // the shorter way round a circle of `turn`
+  const around = (from, to, turn) => ((((to - from) % turn) + turn * 1.5) % turn) - turn / 2;
+  // where the stars stand (and the aurora) for an hour angle, day and latitude
+  const placeStars = ({
+    hour, day, lat, aurora,
+  }) => {
+    if (!stars) return;
+    const m = skyOrientation({ hour, day, lat });
+    stars.setOrientation(m);
+    // the aurora (see the shader): toward the nearer pole; tonight's
+    // activity, the oval reaching further from the pole the stronger it
+    // is (its edge from ~67° to ~55° of latitude)
+    const pole = lat < 0 ? -1 : 1;
+    const nx = m[6] * pole;
+    const nz = m[8] * pole;
+    const nl = Math.hypot(nx, nz) || 1;
+    const act = aurora ?? auroraTonight(day);
+    const u = sky.uniforms;
+    u.uNorth.value.set(nx / nl, 0, nz / nl);
+    u.uAurora.value = act;
+    u.uAuroraN.value = (67 - 9 * act - Math.abs(lat)) * 111;
+  };
+  // ease the values set from outside toward what was set, by `k` (0 to 1)
+  const easeSet = (k) => {
+    const w = windFor();
+    if (windNow) {
+      ['mean', 'gust', 'side', 'along'].forEach((key) => {
+        windNow[key] += (w[key] - windNow[key]) * k;
+      });
+    }
+    const fog = fogOnGlass ?? 0.45;
+    if (fogNow !== null) fogNow += (fog - fogNow) * k;
+    if (moonTo && moonNow) {
+      moonNow.phase = (moonNow.phase + around(moonNow.phase, moonTo.phase, 1) * k + 1) % 1;
+      moonNow.up += (moonTo.up - moonNow.up) * k;
+      moonNow.flip += (moonTo.flip - moonNow.flip) * k;
+    }
+    if (starsTo && starsNow) {
+      const dh = around(starsNow.hour, starsTo.hour, Math.PI * 2);
+      const dd = around(starsNow.day, starsTo.day, 365.25);
+      const dl = starsTo.lat - starsNow.lat;
+      if (Math.abs(dh) + Math.abs(dd) / 50 + Math.abs(dl) / 20 > 1e-4) {
+        starsNow = {
+          ...starsTo,
+          hour: starsNow.hour + dh * k,
+          day: starsNow.day + dd * k,
+          lat: starsNow.lat + dl * k,
+        };
+        placeStars(starsNow);
+      }
+    }
+  };
   let lastLight = null;
   let lastFlash = 0;
   // lightning on the page's glass too (skyLight.js): only on change
@@ -1367,6 +1433,12 @@ export default function createSky(canvas, {
   let grassAt = 0;
 
   const apply = () => {
+    if (moonNow) {
+      sky.uniforms.uMoonPhase.value = moonNow.phase;
+      sky.uniforms.uMoonFlip.value = moonNow.flip;
+      sky.uniforms.uMoonUp.value = moonNow.up;
+      moon = { phase: moonNow.phase, up: moonNow.up };
+    }
     const u = sky.uniforms;
     u.uCover.value = now.cover;
     u.uDark.value = now.dark;
@@ -1475,9 +1547,8 @@ export default function createSky(canvas, {
     // the wind: the city's (eased), or a guess from the weather; gusts
     // swell and die over a few seconds
     {
-      const w = wind || {
-        mean: 0.6 + now.wind * 7, gust: (0.6 + now.wind * 7) * 1.4, side: -1, along: 0,
-      };
+      if (!windNow) windNow = { ...windFor() };
+      const w = windNow;
       const g = gustAt(clock);
       const speed = w.mean + (w.gust - w.mean) * g;
       r.uWindX.value = speed * w.side;
@@ -1526,7 +1597,8 @@ export default function createSky(canvas, {
     {
       // (snow mists it far less: the flakes are dry, and must show through)
       const wet = Math.max(Math.min(1, now.rain * 4 + now.snow * 0.5), now.fog);
-      glass.uniforms.uFog.value = wet * (fogOnGlass ?? 0.45);
+      if (fogNow === null) fogNow = fogOnGlass ?? 0.45;
+      glass.uniforms.uFog.value = wet * fogNow;
     }
     // frost grows in slowly from the frame (a still frame: grown), and the
     // sun shining on the glass draws it back and glows through it
@@ -1901,6 +1973,7 @@ export default function createSky(canvas, {
     toneAge += dt;
     const ease = 1 - Math.exp(-dt * easeRate);
     KEYS.forEach((k) => { now[k] += (target[k] - now[k]) * ease; });
+    easeSet(ease);
     // (the land always eases gently, even while following a scrubbed time)
     const landEase = 1 - Math.exp(-dt * EASE_GENTLE);
     land.land += (landTo.land - land.land) * landEase;
@@ -1984,6 +2057,8 @@ export default function createSky(canvas, {
     // away from the viewer; null for a guess from the weather
     setWind(next) {
       wind = next;
+      // (a sky not running its frames shows it at once)
+      if (!frame || still) windNow = null;
       requestRender(true);
     },
     // the land under the sky: kind 'sea' | 'hills' | 'plain' (landKind.js),
@@ -2117,15 +2192,16 @@ export default function createSky(canvas, {
     },
     setGlassFog(next) {
       fogOnGlass = next;
+      if (!frame || still) fogNow = null;
       requestRender(true);
     },
     // `phase` 0 new, 0.5 full; `south` mirrors it for the southern
     // hemisphere; `up` 0 to 1, whether it is above the horizon
+    // (eased from the last: a city south of the equator turns the moon
+    // over, like a coin)
     setMoon(phase, south = false, up = 1) {
-      sky.uniforms.uMoonPhase.value = phase;
-      moon = { phase, up };
-      sky.uniforms.uMoonFlip.value = south ? -1 : 1;
-      sky.uniforms.uMoonUp.value = up;
+      moonTo = { phase, up, flip: south ? -1 : 1 };
+      if (!moonNow || !frame || still) moonNow = { ...moonTo };
       requestRender(true);
     },
     // where the stars stand: the sun's hour angle (radians from solar
@@ -2134,20 +2210,15 @@ export default function createSky(canvas, {
       hour, day, lat, aurora = null,
     }) {
       if (!stars) return;
-      const m = skyOrientation({ hour, day, lat });
-      stars.setOrientation(m);
-      // the aurora (see the shader): toward the nearer pole; tonight's
-      // activity, the oval reaching further from the pole the stronger it
-      // is (its edge from ~67° to ~55° of latitude)
-      const pole = lat < 0 ? -1 : 1;
-      const nx = m[6] * pole;
-      const nz = m[8] * pole;
-      const nl = Math.hypot(nx, nz) || 1;
-      const act = aurora ?? auroraTonight(day);
-      const u = sky.uniforms;
-      u.uNorth.value.set(nx / nl, 0, nz / nl);
-      u.uAurora.value = act;
-      u.uAuroraN.value = (67 - 9 * act - Math.abs(lat)) * 111;
+      starsTo = {
+        hour, day, lat, aurora,
+      };
+      // (eased from the last, but placed at once the first time, or in a
+      // sky not running its frames)
+      if (!starsNow || !frame || still) {
+        starsNow = { ...starsTo };
+        placeStars(starsNow);
+      }
       requestRender();
     },
     setTheme(dark, bg) {

@@ -1,5 +1,5 @@
 import React, {
-  useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore,
+  useEffect, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -13,6 +13,13 @@ import {
 import WeatherIcon from '../weathericon/weatherIcon';
 import Odometer from '../odometer/odometer';
 import growToScreen, { takeFullOrigin } from './fullOrigin';
+import Surface, { useSkyGlass } from './surface';
+import FsRuler from './fsRuler';
+import { buildTimeline, sampleAt } from '../detailspage/timeline';
+import { skyScrub } from '../sky/skyScrub';
+import { eclipseName, findEclipses, loadEngine } from '../sky/celestial/eclipses';
+import { withEclipses } from '../detailspage/scrubSky';
+import conditionText from '../weathericon/conditionText';
 import WindSpeedCard from '../detailspage/datacards/windSpeedCard';
 import SunCard from '../detailspage/datacards/sunCard';
 import HumidityCard from '../detailspage/datacards/humidityCard';
@@ -23,51 +30,9 @@ import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
 import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
-import {
-  addLens, lensEngine, setLensLook, subscribeLensEngine,
-} from '../sky/lenses';
+import { addLens, setLensLook } from '../sky/lenses';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
-
-// Whether the sky draws the glass: glass chosen, the sky engine chosen,
-// and a sky running that can (lenses.js); otherwise glisse does
-const useSkyGlass = () => {
-  const glass = useSetting(settings.fsSurface) === 'glass';
-  const engine = useSetting(settings.glassEngine);
-  const running = useSyncExternalStore(subscribeLensEngine, lensEngine, () => false);
-  return glass && engine === 'sky' && running;
-};
-
-// A panel: Liquid Glass, or the app's frosted card with full screen corners.
-// Glass the sky draws is a plain tinted box with a lens under it.
-const Surface = ({
-  className, children, role = undefined, label = undefined, labelledBy = undefined,
-}) => {
-  const glass = useSetting(settings.fsSurface) === 'glass';
-  const skyGlass = useSkyGlass();
-  const ref = useRef(null);
-  useEffect(() => (skyGlass && ref.current ? addLens(ref.current) : undefined), [skyGlass]);
-  const Tag = glass && !skyGlass ? Glass : 'div';
-  return (
-    <Tag
-      ref={Tag === 'div' ? ref : undefined}
-      className={`${className} fs-surface${skyGlass ? ' fs-lens' : ''}`}
-      role={role}
-      aria-label={label}
-      aria-labelledby={labelledBy}
-    >
-      {children}
-    </Tag>
-  );
-};
-
-Surface.propTypes = {
-  className: PropTypes.string.isRequired,
-  children: PropTypes.node.isRequired,
-  role: PropTypes.string,
-  label: PropTypes.string,
-  labelledBy: PropTypes.string,
-};
 
 const deg = (t) => (Number.isFinite(t) ? `${Math.round(t)}°` : '–');
 
@@ -190,12 +155,17 @@ DayColumns.propTypes = {
 };
 
 // The city, its date and its time, top left
-const Place = ({ city, clock = null, date = null }) => (
+const Place = ({
+  city, clock = null, date = null, scrubbed = false,
+}) => (
   <div className="fs-place">
     <span className="fs-region">{regionOf(city)}</span>
     <h1 className="fs-city">{city.name}</h1>
     {(date || clock) && (
-      <span className="fs-when">{[date, clock].filter(Boolean).join(' · ')}</span>
+      <div className="fs-when">
+        {[date, clock].filter(Boolean).join(' · ')}
+        {scrubbed && <Surface className="fs-scrubbed">Scrubbed</Surface>}
+      </div>
     )}
   </div>
 );
@@ -204,6 +174,7 @@ Place.propTypes = {
   city: cityShape.isRequired,
   clock: PropTypes.string,
   date: PropTypes.string,
+  scrubbed: PropTypes.bool,
 };
 
 // The big reading: temperature, conditions, high and low. The temperature
@@ -285,8 +256,79 @@ const FullScreen = ({
     state.details.id === String(city.id) ? state.details.data : null
   ));
   const { idle, drift } = useBigScreen();
-  const clock = useLocalClock(weather?.localTime, weather?.updatedAt);
-  const date = longDate(details?.daily?.[0]?.date);
+  const liveClock = useLocalClock(weather?.localTime, weather?.updatedAt);
+
+  // the ruler: a day from this hour; the view shows the time it points to.
+  // Hours past the day keep the hour panels full at its far end.
+  const ahead = useMemo(() => (details?.hoursAhead?.length
+    ? details.hoursAhead : (details?.hourly || [])), [details]);
+  const timeline = useMemo(() => buildTimeline(
+    ahead.slice(0, 25),
+    details?.sunEventsAhead || details?.sunEvents || [],
+    details?.localTime,
+  ), [ahead, details]);
+  // the eclipses seen from here over the ruler's day, partial ones too
+  const [eclipses, setEclipses] = useState([]);
+  const from = timeline?.t0;
+  const lat = details?.lat;
+  const lon = details?.lon;
+  useEffect(() => {
+    let live = true;
+    setEclipses([]);
+    if (!timeline || !Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+    loadEngine()
+      .then((engine) => {
+        if (!live) return;
+        const found = findEclipses(
+          engine,
+          timeline.t0 * 1000,
+          (timeline.t0 + timeline.length * 60) * 1000,
+          lat,
+          lon,
+        );
+        setEclipses(withEclipses(timeline, { stars: [] }, found).eclipses);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [from, lat, lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [at, setAt] = useState(null); // null: following now
+  useEffect(() => setAt(null), [city.id]);
+  const moment = timeline && at !== null && !slideshow ? sampleAt(timeline, at) : null;
+  const momentKey = moment ? `${moment.localTime}|${moment.code}|${moment.temp.toFixed(1)}` : '';
+  useEffect(() => {
+    skyScrub.full(moment ? {
+      code: moment.code,
+      isDay: moment.isDay,
+      localTime: moment.localTime,
+      temperature: moment.temp,
+    } : null);
+  }, [momentKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => skyScrub.full(null), []);
+
+  const clock = moment ? moment.clock : liveClock;
+  const date = longDate(moment ? moment.localTime.slice(0, 10) : details?.daily?.[0]?.date);
+  // while an eclipse is on, it's named: by its own name once the sun or
+  // moon is wholly covered (or ringed), else as partial
+  const happening = moment && eclipses.find((e) => at >= (e.from ?? e.at) && at <= (e.to ?? e.at));
+  let eclipseText = null;
+  if (happening) {
+    const central = happening.centralFrom !== null && happening.centralFrom !== undefined
+      && at >= happening.centralFrom && at <= happening.centralTo;
+    if (central || happening.kind === 'partial') eclipseText = eclipseName(happening);
+    else eclipseText = happening.body === 'moon' ? 'Partial lunar eclipse' : 'Partial solar eclipse';
+  }
+  const shownWeather = moment && weather ? {
+    ...weather,
+    temperature: Math.round(moment.temp),
+    conditions: eclipseText || conditionText(moment.code, moment.isDay) || weather.conditions,
+  } : weather;
+  const feels = moment ? null : details?.heatindex;
+  // the hour panels start at the hour the ruler points to
+  const first = moment ? Math.floor(at / 60) : 0;
+  const hoursFrom = (count) => ahead.slice(first, first + count);
+  const hoursLabel = (count) => (first > 0
+    ? `${count} hours from ${ahead[first]?.time}`
+    : `Next ${count} hours`);
 
   // hourly, daily and the detail tiles come with the city's details (often
   // already here from the panel: no refetch, nothing re-rendering mid-grow)
@@ -384,14 +426,36 @@ const FullScreen = ({
     return () => window.removeEventListener('keydown', key);
   }, [slideshow, next, prev]);
 
-  const night = weather ? weather.isDay === false || weather.isDay === 0 : false;
+  // The city switch and exit are glisse's buttons; when the sky draws the
+  // glass, it draws theirs too, as it does the tiles'
+  const controlsRef = useRef(null);
+  const switchable = !slideshow && cities.length > 1;
+  useEffect(() => {
+    if (!skyGlass || !controlsRef.current) return undefined;
+    const glass = controlsRef.current.querySelectorAll('.fs-ctl.lg-button, .fs-ctl > .lg-button');
+    const off = [...glass].map((el) => addLens(el));
+    return () => off.forEach((remove) => remove());
+  }, [skyGlass, switchable]);
+
+  let night = weather ? weather.isDay === false || weather.isDay === 0 : false;
+  if (moment) night = !moment.isDay;
   const view = slideshow ? 'show' : style;
   const countdown = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 
   const controls = (
-    <div className="fs-controls">
-      {!slideshow && cities.length > 1 && (
+    <div className="fs-controls" ref={controlsRef}>
+      {!slideshow && timeline && (
+        <FsRuler
+          timeline={timeline}
+          at={at}
+          onAt={setAt}
+          clock={liveClock}
+          eclipses={eclipses}
+        />
+      )}
+      {switchable && (
         <Menu
+          className="fs-ctl"
           aria-label="Choose a city"
           icon={<ChevronsUpDown aria-hidden="true" />}
           items={cities.map((c) => ({
@@ -402,6 +466,7 @@ const FullScreen = ({
         />
       )}
       <Button
+        className="fs-ctl"
         size="lg"
         icon={<Minimize aria-hidden="true" />}
         aria-label={windowed ? 'Close expanded view' : 'Exit full screen'}
@@ -434,17 +499,17 @@ const FullScreen = ({
     >
       <div className="fs-stage">
         <header className="fs-top">
-          <Place city={city} clock={clock} date={date} />
+          <Place city={city} clock={clock} date={date} scrubbed={Boolean(moment)} />
           {controls}
         </header>
 
         {view === 'ambient' && (
           <>
-            <Reading weather={weather} feels={details?.heatindex} ready={arrived} />
-            {details?.hourly?.length > 0 && (
+            <Reading weather={shownWeather} feels={feels} ready={arrived} />
+            {ahead.length > 0 && (
               <Surface className="fs-glass fs-next" role="region" labelledBy="fs-next-label">
-                <h2 className="fs-label" id="fs-next-label">Next 6 hours</h2>
-                <HourColumns hours={details.hourly.slice(0, 6)} />
+                <h2 className="fs-label" id="fs-next-label">{hoursLabel(6)}</h2>
+                <HourColumns hours={hoursFrom(6)} />
               </Surface>
             )}
           </>
@@ -452,7 +517,7 @@ const FullScreen = ({
 
         {view === 'studio' && (
           <div className="fs-studio">
-            <Reading weather={weather} feels={details?.heatindex} ready={arrived} compact />
+            <Reading weather={shownWeather} feels={feels} ready={arrived} compact />
             {details && (
               <div className="fs-tiles">
                 <Surface className="fs-tile">
@@ -489,8 +554,8 @@ const FullScreen = ({
             {details && (
               <Surface className="fs-glass fs-band" role="region" label="Forecast">
                 <div>
-                  <h2 className="fs-label">Next 12 hours</h2>
-                  <HourColumns hours={(details.hourly || []).slice(0, 12)} />
+                  <h2 className="fs-label">{hoursLabel(12)}</h2>
+                  <HourColumns hours={hoursFrom(12)} />
                 </div>
                 <div>
                   <h2 className="fs-label">7 days</h2>
@@ -503,7 +568,7 @@ const FullScreen = ({
 
         {view === 'show' && (
           <>
-            <Reading weather={weather} feels={details?.heatindex} ready={arrived} />
+            <Reading weather={shownWeather} feels={feels} ready={arrived} />
             <Surface className="fs-glass fs-list" role="navigation" label="My Locations">
               <h2 className="fs-label">My Locations</h2>
               <ul>

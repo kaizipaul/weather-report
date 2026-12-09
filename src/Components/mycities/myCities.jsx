@@ -205,7 +205,11 @@ const MyCities = () => {
           cities={cities}
           onPick={(city) => {
             // (the slideshow's next city isn't picked on the way out)
-            if (!closing.current) setParams({ city: String(city.id), full }, { replace: true });
+            if (closing.current) return;
+            // a city chosen from the menu is the sky's city after, as a tap
+            // on its card is; the slideshow only passes through
+            if (full !== 'show') dispatch(selectCity(city.id));
+            setParams({ city: String(city.id), full }, { replace: true });
           }}
           onExit={exitFull}
         />

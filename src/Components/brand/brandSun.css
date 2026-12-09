@@ -1,0 +1,6 @@
+.brand-sun {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  color: var(--accent);
+}

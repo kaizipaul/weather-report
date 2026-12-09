@@ -1,0 +1,445 @@
+/* Scrub the day, full screen: a clock chip that unrolls into a ruler.
+   The tape slides under a still needle; the chip folds back when left.
+   The chip, Now and the Scrubbed tag are the tiles' surface (surface.jsx):
+   Liquid Glass or the frosted card, as Settings has it, so what's on them
+   takes the surface's own colour. */
+.fs {
+  --needle: #ff5a1f;
+  --bounce: linear(0, 0.36 9%, 0.8 18%, 1.09 28%, 1.16 35%, 1.1 44%, 0.98 56%, 0.96 64%, 1.01 78%, 1);
+}
+
+/* no box of its own: a fading box would turn the glass in it clear, so
+   each surface arrives (and fades) by itself */
+.fsr-wrap {
+  /* glisse's controls beside it: 40 px tall, 16 px in from each end */
+  --fsr-h: 2.5rem;
+  --fsr-pad: 1rem;
+  --fsr-open: clamp(24rem, 40vw, 40rem);
+
+  display: contents;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.fsr {
+  position: relative;
+  width: calc(var(--fsr-face, 6.5rem) + 2 * var(--fsr-pad));
+  height: var(--fsr-h);
+  flex: none;
+  overflow: hidden;
+  border-radius: 999px;
+  text-shadow: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  /* folding, or the clock's words changing: smooth, no bounce */
+  transition: width 320ms var(--ease-out);
+}
+
+.fsr[data-open] {
+  width: var(--fsr-open);
+
+  /* unrolling: it springs out */
+  transition: width 620ms var(--bounce);
+}
+
+.fsr[data-dragging] {
+  cursor: grabbing;
+}
+
+.fsr:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* the folded face: a ruler glyph, the clock, and Now (or the day),
+   centred, so it stays put as the pill opens round it */
+.fsr-chip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 200ms ease 120ms, scale 300ms var(--ease-out) 80ms;
+}
+
+.fsr-face {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.fsr-chip svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  opacity: 0.85;
+}
+
+.fsr-clock {
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fsr-tag {
+  font-family: system-ui, sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.fsr-wrap[data-scrubbed] .fsr-tag {
+  opacity: 1;
+}
+
+.fsr[data-open] .fsr-chip {
+  opacity: 0;
+  scale: 0.85;
+  transition: opacity 120ms ease, scale 200ms ease;
+}
+
+/* the tape: hours fade out at both ends */
+.fsr-tape {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  transition: opacity 160ms ease;
+}
+
+.fsr[data-open] .fsr-tape {
+  opacity: 1;
+  transition: opacity 260ms ease 90ms;
+}
+
+.fsr-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  translate: calc(var(--at) * -1px) 0;
+  transition: translate 420ms var(--ease-out);
+}
+
+.fsr[data-dragging] .fsr-strip {
+  transition: none;
+}
+
+.fsr-tick {
+  position: absolute;
+  bottom: 0.4rem;
+  width: 1.5px;
+  height: 0.375rem;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  translate: -50% 0;
+}
+
+.fsr-tick[data-hour] {
+  height: 0.6875rem;
+  opacity: 0.82;
+}
+
+.fsr-label {
+  position: absolute;
+  top: 0.45rem;
+  translate: -50% 0;
+  opacity: 0.85;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.fsr-label[data-day] {
+  opacity: 1;
+  font-weight: 700;
+}
+
+/* daylight: a gold thread along the bottom */
+.fsr-day {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #ffb54a, #ffe7a8 50%, #ffb54a);
+}
+
+.fsr-sun {
+  position: absolute;
+  top: 0.3rem;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: #ffd27a;
+  translate: -50% 0;
+}
+
+.fsr-eclipse {
+  position: absolute;
+  top: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.1rem 0.35rem 0.1rem 0.2rem;
+  border-radius: 999px;
+  background: #1b1d22;
+  box-shadow: 0 0 0 1px #ffc65c;
+  color: #ffd27a;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  translate: -50% 0;
+  transition: opacity 160ms ease, scale 260ms var(--ease-out);
+}
+
+/* under the needle, the needle's head shows it instead */
+.fsr-eclipse[data-covered] {
+  opacity: 0;
+  scale: 0.6;
+}
+
+.fsr-eclipse[data-body='moon'] {
+  box-shadow: 0 0 0 1px #d0663f;
+  color: #ffb08f;
+}
+
+.fsr-eclipse svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+
+/* the eclipse from first to last contact: a dark stretch over the
+   daylight thread, or a copper one at night */
+.fsr-eclipse-span {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: #1b1d22;
+  box-shadow: 0 0 0 1px rgb(255 198 92 / 70%);
+}
+
+.fsr-eclipse-span[data-body='moon'] {
+  background: #b4472a;
+  box-shadow: none;
+}
+
+.fsr-chip-eclipse {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: #ffd27a;
+}
+
+.fsr[data-eclipse='moon'] .fsr-chip-eclipse {
+  color: #ffb08f;
+}
+
+.fsr-needle {
+  position: absolute;
+  top: 0.35rem;
+  bottom: 0.35rem;
+  left: 50%;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 90%), 0 2px 8px rgb(0 0 0 / 30%);
+  opacity: 0;
+  translate: -50% 0;
+  scale: 1 0.3;
+  transition: opacity 120ms ease, scale 160ms ease;
+}
+
+.fsr-needle::before {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px #fff;
+  content: '';
+  translate: -50% 0;
+}
+
+.fsr[data-open] .fsr-needle {
+  opacity: 1;
+  scale: 1;
+  transition: opacity 160ms ease 140ms, scale 520ms var(--bounce) 140ms;
+}
+
+/* on an eclipse, the needle's head becomes it */
+.fsr[data-eclipse] .fsr-needle::before {
+  top: -3px;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  background: #1b1d22;
+  box-shadow: 0 0 0 2px #ffc65c, 0 0 8px rgb(255 198 92 / 60%);
+}
+
+.fsr[data-eclipse='moon'] .fsr-needle::before {
+  background: #b4472a;
+  box-shadow: 0 0 0 2px #fff, 0 0 8px rgb(180 71 42 / 70%);
+}
+
+/* the slider is there for keys and screen readers; the tape takes the
+   pointer, since a drag moves the tape, not a thumb */
+.fsr-slider,
+.fsr-control,
+.fsr-track {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  background: none;
+  pointer-events: none;
+}
+
+.fsr-thumb,
+.fsr-thumb * {
+  pointer-events: none;
+}
+
+.fsr-thumb {
+  position: absolute;
+  inset: 0;
+  left: 0 !important;
+  opacity: 0;
+}
+
+/* Now: once the tape has left now, it springs in from the ruler's side;
+   until then it takes no room */
+.fsr-now {
+  display: flex;
+  flex: none;
+  max-width: 6rem;
+  height: var(--fsr-h);
+  overflow: hidden;
+  border-radius: 999px;
+  text-shadow: none;
+  transition:
+    max-width 280ms var(--ease-out),
+    margin 280ms var(--ease-out),
+    translate 560ms var(--bounce),
+    opacity 140ms ease,
+    scale 560ms var(--bounce);
+}
+
+.fsr-now:not([data-shown]) {
+  max-width: 0;
+  margin-inline-end: -0.75rem;
+  translate: 1rem 0;
+  scale: 0.6;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    max-width 220ms ease,
+    margin 220ms ease,
+    translate 180ms ease,
+    opacity 120ms ease,
+    scale 180ms ease;
+}
+
+.fsr-now-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 100%;
+  padding: 0 var(--fsr-pad) 0 calc(var(--fsr-pad) - 0.25rem);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: 600 0.875rem/1 system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fsr-now-button svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  flex: none;
+}
+
+.fsr-now-button:hover {
+  background: var(--hairline);
+}
+
+.fsr-now-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+/* "Scrubbed", beside the date while the view shows another time: the
+   tiles' surface, the view's mono labels, and the needle's head */
+.fs-scrubbed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-inline-start: 0.75em;
+  padding: 0.45em 0.85em 0.45em 0.65em;
+  border-radius: 999px;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: clamp(0.75rem, 1.3vmin, 1.2rem);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: none;
+  vertical-align: 0.2em;
+  animation: fsr-pop 560ms var(--bounce) both;
+}
+
+.fs-scrubbed::before {
+  width: 0.5em;
+  height: 0.5em;
+  flex: none;
+  border-radius: 50%;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px #fff;
+  content: '';
+}
+
+@keyframes fsr-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsr,
+  .fsr[data-open],
+  .fsr-strip,
+  .fsr-now,
+  .fsr-now:not([data-shown]),
+  .fsr-needle {
+    transition-duration: 1ms;
+  }
+
+  .fs-scrubbed {
+    animation: none;
+  }
+}
+
+/* on a light frosted card the gold reads too pale */
+.fs[data-tint='theme'][data-scheme='light'] .fsr-sun {
+  color: #b86e00;
+}
+
+.fs[data-tint='theme'][data-scheme='light'] .fsr-day {
+  background: linear-gradient(90deg, #e08a00, #f2b13c 50%, #e08a00);
+}
+
+/* each surface arrives by itself, as the other controls do */
+.fs[data-arrived] .fsr-wrap > * {
+  animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
+}

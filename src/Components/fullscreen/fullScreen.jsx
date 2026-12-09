@@ -30,7 +30,7 @@ import { getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import settings, { useFlag, useSetting } from '../../lib/settings';
 import useColorScheme from '../../lib/useColorScheme';
 import { exitFullscreen } from '../../lib/fullscreen';
-import { setLensLook } from '../sky/lenses';
+import { addLens, setLensLook } from '../sky/lenses';
 import '../detailspage/detailspage.css';
 import './fullScreen.css';
 
@@ -426,13 +426,24 @@ const FullScreen = ({
     return () => window.removeEventListener('keydown', key);
   }, [slideshow, next, prev]);
 
+  // The city switch and exit are glisse's buttons; when the sky draws the
+  // glass, it draws theirs too, as it does the tiles'
+  const controlsRef = useRef(null);
+  const switchable = !slideshow && cities.length > 1;
+  useEffect(() => {
+    if (!skyGlass || !controlsRef.current) return undefined;
+    const glass = controlsRef.current.querySelectorAll('.fs-ctl.lg-button, .fs-ctl > .lg-button');
+    const off = [...glass].map((el) => addLens(el));
+    return () => off.forEach((remove) => remove());
+  }, [skyGlass, switchable]);
+
   let night = weather ? weather.isDay === false || weather.isDay === 0 : false;
   if (moment) night = !moment.isDay;
   const view = slideshow ? 'show' : style;
   const countdown = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
 
   const controls = (
-    <div className="fs-controls">
+    <div className="fs-controls" ref={controlsRef}>
       {!slideshow && timeline && (
         <FsRuler
           timeline={timeline}
@@ -442,8 +453,9 @@ const FullScreen = ({
           eclipses={eclipses}
         />
       )}
-      {!slideshow && cities.length > 1 && (
+      {switchable && (
         <Menu
+          className="fs-ctl"
           aria-label="Choose a city"
           icon={<ChevronsUpDown aria-hidden="true" />}
           items={cities.map((c) => ({
@@ -454,6 +466,7 @@ const FullScreen = ({
         />
       )}
       <Button
+        className="fs-ctl"
         size="lg"
         icon={<Minimize aria-hidden="true" />}
         aria-label={windowed ? 'Close expanded view' : 'Exit full screen'}

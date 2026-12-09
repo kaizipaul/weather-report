@@ -1,5 +1,5 @@
 import React, {
-  useCallback, useEffect, useRef, useState,
+  useCallback, useEffect, useLayoutEffect, useRef, useState,
 } from 'react';
 import PropTypes from 'prop-types';
 import {
@@ -227,6 +227,20 @@ const FsRuler = ({
   if (at !== null) tag = days > 0 ? weekdayOf(timeline.date, days) : 'Today';
   const happening = eclipses.find((e) => value >= (e.from ?? e.at) && value <= (e.to ?? e.at));
 
+  // folded, the chip fits what's on it, with the controls' own padding
+  const face = useRef(null);
+  const [faceWidth, setFaceWidth] = useState(null);
+  useLayoutEffect(() => {
+    const el = face.current;
+    if (!el) return undefined;
+    const measure = () => setFaceWidth(el.offsetWidth);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   return (
     <div className="fsr-wrap" data-scrubbed={at !== null || undefined}>
       <Surface className="fsr-now" data-shown={at !== null || undefined}>
@@ -247,7 +261,10 @@ const FsRuler = ({
         data-eclipse={happening?.body}
         data-open={open || undefined}
         data-dragging={dragging || undefined}
-        style={{ '--at': value * PX_MIN }}
+        style={{
+          '--at': value * PX_MIN,
+          '--fsr-face': faceWidth ? `${faceWidth}px` : undefined,
+        }}
         onPointerDown={press}
         onPointerEnter={(e) => e.pointerType === 'mouse' && hold('hover', true)}
         onPointerLeave={() => hold('hover', false)}
@@ -255,12 +272,14 @@ const FsRuler = ({
         onBlur={() => hold('focus', false)}
       >
         <span className="fsr-chip" aria-hidden="true">
-          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
-            <path d="M2 12.5h14M4.5 12.5V9.5M7.25 12.5v-2M10.75 12.5v-2M13.5 12.5V9.5M9 4v5" />
-          </svg>
-          <span className="fsr-clock">{at === null ? (clock || shown.clock) : shown.clock}</span>
-          {happening && <EclipseIcon body={happening.body} className="fsr-chip-eclipse" />}
-          <span className="fsr-tag">{tag}</span>
+          <span className="fsr-face" ref={face}>
+            <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+              <path d="M2 12.5h14M4.5 12.5V9.5M7.25 12.5v-2M10.75 12.5v-2M13.5 12.5V9.5M9 4v5" />
+            </svg>
+            <span className="fsr-clock">{at === null ? (clock || shown.clock) : shown.clock}</span>
+            {happening && <EclipseIcon body={happening.body} className="fsr-chip-eclipse" />}
+            <span className="fsr-tag">{tag}</span>
+          </span>
         </span>
         <span className="fsr-tape" aria-hidden="true">
           <Tape timeline={timeline} eclipses={eclipses} value={value} />

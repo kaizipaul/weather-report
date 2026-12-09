@@ -42,6 +42,8 @@ const rankOf = (minute) => {
 const CLOSE_MS = 300;
 // how near (minutes) a scrub comes to an eclipse's peak to land on it
 const SNAP = 2;
+// how near (minutes) two pins can stand on one row
+const CROWD = 160;
 
 const Moon = ({ moon, left, top }) => (
   <svg
@@ -331,6 +333,9 @@ const TimeScrubber = ({
   const text = conditionText(shown.code, shown.isDay);
   const happening = eclipseAt(value);
   const bodies = skyAt(sky, value, lat);
+  // an eclipse's pin too near sunrise or sunset drops to a row of its own
+  const lifted = sky.eclipses
+    .filter((e) => timeline.events.some((s) => Math.abs(s.at - e.at) < CROWD));
   const lineY = sky.y(sky.tempAt(value)) / 100;
 
   return (
@@ -425,6 +430,15 @@ const TimeScrubber = ({
               </span>
             </span>
             <i className="scrubber-now-mark" style={{ left: pct(now, length) }} />
+            {/* phones: where an eclipse falls, a dot over the rail */}
+            {sky.eclipses.map((e) => (
+              <i
+                key={`dot-${e.peak}`}
+                className="scrubber-rail-eclipse"
+                data-body={e.body}
+                style={{ left: pct(e.at, length) }}
+              />
+            ))}
             <SliderThumb
               className="scrubber-thumb"
               aria-label="Forecast time"
@@ -462,11 +476,16 @@ const TimeScrubber = ({
       </Slider>
 
       {timeline.events.length + sky.eclipses.length > 0 && (
-        <div className="scrubber-pins" aria-hidden="true">
+        <div
+          className="scrubber-pins"
+          aria-hidden="true"
+          data-rows={lifted.length ? 2 : undefined}
+        >
           {sky.eclipses.map((e) => (
             <span
               key={`eclipse-${e.peak}`}
               className="scrubber-pin"
+              data-lift={lifted.includes(e) || undefined}
               data-covered={(open && Math.abs(e.at - value) < 100) || undefined}
               style={{ left: pct(e.at, length) }}
             >

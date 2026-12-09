@@ -108,6 +108,7 @@ describe('TimeScrubber on an eclipse day', () => {
     const { container } = eclipseDay();
     const pin = await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
     expect(pin.querySelector('svg')).not.toBeNull();
+    expect(pin).not.toHaveAttribute('data-lift');
     // at 09:00 the sun is clear; the eclipse plays out under the thumb
     expect(container.querySelector('.scrubber-eclipse')).toBeNull();
   });
@@ -122,6 +123,29 @@ describe('TimeScrubber on an eclipse day', () => {
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
     fireEvent.keyDown(slider, { key: 'ArrowRight' });
     expect(container.querySelector('.scrubber-read-event').textContent).toMatch(/· [1-8]\d%$/);
+  });
+
+  it('marks it over the phone rail', async () => {
+    const { container } = eclipseDay();
+    await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
+    const dot = container.querySelector('.scrubber-rail-eclipse');
+    expect(dot).toHaveAttribute('data-body', 'sun');
+    expect(parseFloat(dot.style.left)).toBeCloseTo(((9 * 60 + 13.2) / (23 * 60)) * 100, 0);
+  });
+
+  it('drops its pin to a row of its own when sunset is close by', async () => {
+    const { container } = render(
+      <TimeScrubber
+        hours={summer}
+        events={[{ kind: 'sunset', epoch: E0 + (10 * 60 + 30) * 60 }]}
+        localTime="2026-08-12 09:00"
+        lat={51.5}
+        lon={-0.13}
+      />,
+    );
+    const pin = await screen.findByText('18:13 · 91%', { selector: '.scrubber-pin' });
+    expect(pin).toHaveAttribute('data-lift');
+    expect(container.querySelector('.scrubber-pins')).toHaveAttribute('data-rows', '2');
   });
 
   it('lands on the peak when a scrub crosses it, and steps on from there', async () => {

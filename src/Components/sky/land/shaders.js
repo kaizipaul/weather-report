@@ -331,9 +331,11 @@ export const LAND_SHADE = /* glsl */`
   // strong as the water's own reflectance there)
   vec2 gSeaSlope = vec2(0.0);
   float gSeaFres = 0.0;
+  // (the eye above the water, m: lower on a beach, land/coast.js)
+  float gSeaEyeM = EYE_KM * 1000.0;
   vec3 seaColor(vec3 dir, float pix, vec3 hazeCol, vec3 deck, float grey, float sunSeen) {
     float sD = max(-dir.y, 2e-4);
-    float t = EYE_KM * 1000.0 / sD;           // metres along the ray
+    float t = gSeaEyeM / sD;           // metres along the ray
     vec2 wp = dir.xz * t;
     float foot = t * pix / sD;                  // metres of water a pixel spans
     float wind = clamp(uWind, 0.0, 1.0);

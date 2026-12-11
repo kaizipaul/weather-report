@@ -4,9 +4,10 @@ import {
 } from './landmarks';
 
 describe('landmarks', () => {
-  it('finds Kilimanjaro from Moshi, and nothing far away', () => {
+  it('finds Kilimanjaro from Moshi, Dar es Salaam\'s beach, and nothing elsewhere', () => {
     expect(landmarkFor(-3.35, 37.34)?.id).toBe('kilimanjaro');
-    expect(landmarkFor(-6.8, 39.28)).toBeNull();
+    expect(landmarkFor(-6.8, 39.28)?.id).toBe('dar-es-salaam');
+    expect(landmarkFor(-1.29, 36.82)).toBeNull();
   });
 
   it('unpacks the baked skyline, Kibo highest near due north', () => {

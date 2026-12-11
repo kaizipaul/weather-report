@@ -64,7 +64,8 @@ import { sharedThunder } from './sound/thunder';
 //                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
 //   ?aurora=0.8   tonight's aurora, 0 quiet to 1 a great storm
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
-//   ?landmark=kilimanjaro  a landmark's skyline, wherever the city
+//   ?landmark=kilimanjaro  a landmark's view, wherever the city (or
+//                 dar-es-salaam: its beach)
 //                 (land/landmarks.js; with ?lat= for its sun)
 // Read again on popstate, so a script can step one loaded page through
 // many scenes (history.pushState, then a popstate event) without the
@@ -515,8 +516,8 @@ const Sky = () => {
     skyRef.current?.setLand({ kind: landKind, seed: landSeed, landmark });
   }, [ready, landKind, landSeed, landmark]);
   // (its snow, down to about where the air freezes today)
-  const markSnow = landmark
-    ? snowLine(weather?.temperature, landmarkById(landmark).skyline.eye) : null;
+  const skyline = landmark ? landmarkById(landmark)?.skyline : null;
+  const markSnow = skyline ? snowLine(weather?.temperature, skyline.eye) : null;
   useEffect(() => {
     if (ready && markSnow !== null) skyRef.current?.setMarkSnow?.(markSnow);
   }, [ready, markSnow]);

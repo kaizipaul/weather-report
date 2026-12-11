@@ -41,6 +41,7 @@ import {
 } from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 import { LAND_COMMON, LAND_SHADE } from './land/shaders';
+import COAST from './land/coast';
 import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
@@ -256,6 +257,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uStorm, uFlat, uAs, uCs;
   ${WEATHER_MAP}
   ${LAND_SHADE}
+  ${COAST}
   // which row of land is at this point of the screen (-1 none)
   float rowAt(vec2 at) {
     vec2 n = at * 2.0 - 1.0;
@@ -369,6 +371,7 @@ const SKY_FRAGMENT = /* glsl */`
       if (dir.y < 0.0 && uLand < 0.999) {
         // (the sun on the water dims as cloud covers it)
         float seen = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
+        gSeaEyeM = mix(EYE_KM * 1000.0, COAST_EYE, uCoast);
         radiance = seaColor(dir, pix, hz, deck, grey, seen);
       }
       if (lh.x >= 0.0) {
@@ -745,6 +748,19 @@ const SKY_FRAGMENT = /* glsl */`
       col = col * cl.a + cl.rgb;
     }
     gStarVis *= cl.a;
+  #ifdef LAND
+    // a coast (land/coast.js): the beach, its palms and the dhows out on
+    // the water, in front of the sky and the sea
+    if (uCoast > 0.001) {
+      vec3 hzC = mix(skyRadiance(normalize(vec3(dir.x, 0.004, dir.z))), deck, grey * 0.35)
+               * mix(1.0, 0.15, uCover * uDark);
+      float seenC = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
+      vec4 cst = coastColor(dir, col, pix, hzC, seenC, mix(1.0, 0.06, uCover * uDark * uDark), night);
+      col = cst.rgb;
+      landA = max(landA, cst.a);
+      gStarVis *= 1.0 - cst.a;
+    }
+  #endif
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere
@@ -1127,6 +1143,8 @@ export default function createSky(canvas, {
   markEmpty.needsUpdate = true;
   markUniforms.tMark.value = markEmpty;
   let markTexture = null;
+  // (which landmark's skyline it holds)
+  let markLoaded = null;
   // (the landmark shown, or sinking away)
   let landmark = null;
   const sunDir = new Vector3(0, 1, 0);
@@ -1271,6 +1289,8 @@ export default function createSky(canvas, {
       uLandSeed: { value: 0 },
       ...markUniforms,
       uMarkSnow: { value: 5.0 },
+      uCoast: { value: 0 },
+      uCoastOut: { value: 90 },
     },
   });
   const back = new Scene();
@@ -1363,8 +1383,12 @@ export default function createSky(canvas, {
   let frostAt = -1;
   // the land under the sky (land/landKind.js): the sea (land 0), or land
   // (1), hilly (hills 1) or flat (0); eased like the weather
-  const land = { land: 0, hills: 0, mark: 0 };
-  const landTo = { land: 0, hills: 0, mark: 0 };
+  // (mark: a landmark's skyline; coast: its beach; view: the camera
+  // turned to it)
+  const land = {
+    land: 0, hills: 0, mark: 0, coast: 0, view: 0,
+  };
+  const landTo = { ...land };
 
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
@@ -1476,8 +1500,10 @@ export default function createSky(canvas, {
     // to face it (its focus a little left of the middle), the sun wherever
     // it truly is; back to facing the sun as it goes
     {
-      const shown = 'LAND' in sky.defines ? land.mark : 0;
-      markUniforms.uMark.value = shown;
+      const landOn = 'LAND' in sky.defines ? 1 : 0;
+      markUniforms.uMark.value = land.mark * landOn;
+      sky.uniforms.uCoast.value = land.coast * landOn;
+      const shown = land.view * landOn;
       let turnTo = 0;
       if (landmark && shown > 0) {
         const rel = (landmark.focus * Math.PI) / 180 - markUniforms.uSunAz.value;
@@ -2045,6 +2071,8 @@ export default function createSky(canvas, {
     land.land += (landTo.land - land.land) * landEase;
     land.hills += (landTo.hills - land.hills) * landEase;
     land.mark += (landTo.mark - land.mark) * landEase;
+    land.coast += (landTo.coast - land.coast) * landEase;
+    land.view += (landTo.view - land.view) * landEase;
     strike();
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
@@ -2231,8 +2259,10 @@ export default function createSky(canvas, {
       // a landmark's skyline: loaded when a city with one comes in, kept
       // while it sinks away for one without
       const next = markId ? landmarkById(markId) : null;
-      landTo.mark = next ? 1 : 0;
-      if (next && next !== landmark) {
+      landTo.view = next ? 1 : 0;
+      landTo.mark = next?.skyline ? 1 : 0;
+      landTo.coast = next?.coast ? 1 : 0;
+      if (next?.skyline && next.id !== markLoaded) {
         const sk = skylineData(next);
         markTexture?.dispose();
         markTexture = new DataTexture(sk.data, sk.n, 1, RGBAFormat, FloatType);
@@ -2244,9 +2274,11 @@ export default function createSky(canvas, {
         markUniforms.uMarkStep.value = sk.step;
         markUniforms.uMarkN.value = sk.n;
         markUniforms.uMarkEye.value = sk.eye / 1000;
-        landmark = next;
+        markLoaded = next.id;
       }
-      if (!next && land.mark < 0.001) landmark = null;
+      if (next?.coast) sky.uniforms.uCoastOut.value = next.coast.out;
+      if (next) landmark = next;
+      if (!next && land.view < 0.001) landmark = null;
       sky.uniforms.uLandSeed.value = seed;
       if (instant || still || !frame) Object.assign(land, landTo);
       requestRender(true);

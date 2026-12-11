@@ -14,7 +14,9 @@ import kilimanjaro from './skylines/kilimanjaro.json';
 //   land      the land in front of it (landKind.js kinds)
 //   focus     the bearing (degrees) to keep in view, a little left of
 //             the middle of the screen
-//   skyline   the baked horizon
+//   skyline   the baked horizon, if a mountain
+//   coast     a beach to stand on (land/coast.js), if by the sea: out,
+//             the bearing straight out to sea (degrees)
 export const LANDMARKS = [
   {
     id: 'kilimanjaro',
@@ -25,6 +27,16 @@ export const LANDMARKS = [
     // (Kibo, the summit, at 3.5°; Mawenzi to its right)
     focus: 10,
     skyline: kilimanjaro,
+  },
+  {
+    id: 'dar-es-salaam',
+    name: 'Dar es Salaam, from Coco Beach',
+    from: [-6.7745, 39.284],
+    radiusKm: 30,
+    land: 'sea',
+    // (east-north-east over the Indian Ocean: the sun rises out of it)
+    focus: 78,
+    coast: { out: 78 },
   },
 ];
 

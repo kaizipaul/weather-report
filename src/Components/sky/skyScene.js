@@ -64,7 +64,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
   // where the lightning is (km round the viewer: over its strike)
   uniform vec3 uFlashAt;
-  uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
+  uniform float uThemeDark, uMoonPhase, uMoonNorth, uMoonLit, uMoonUp, uGlow, uHeight, uRising;
   // what the moon shines through (clouds/genus.js): ice (cirrostratus and
   // kin: the 22° halo) and water droplets (altocumulus, thin cloud edges:
   // the corona)
@@ -556,7 +556,9 @@ const SKY_FRAGMENT = /* glsl */`
     // The moon is a sphere lit by a sun that circles it once a month: at
     // new moon the light is behind it, at full moon behind us. Its edge
     // between day and night (the terminator) then falls where it should.
-    // South of the equator the same moon is seen upside down, so mirrored.
+    // And it hangs the way the city sees it (celestial/moonTilt.js): its
+    // face turned with the sky (upside down south of the equator), its lit
+    // edge toward the sun (an evening crescent a boat at the equator).
     float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
     float d = length(p - sp) / body;
     // How much light it gives: by the moon's magnitude law (Allen, from
@@ -576,12 +578,14 @@ const SKY_FRAGMENT = /* glsl */`
     if (moonUp > 0.01 && d < 1.4) {
     float mr = 0.058 * body;
     vec2 m = (p - sp) / mr;
-    m.x *= uMoonFlip;
+    // (into the moon's own frame: y its north, x its east limb)
+    vec2 mN = vec2(sin(uMoonNorth), cos(uMoonNorth));
+    m = vec2(dot(m, vec2(mN.y, -mN.x)), dot(m, mN));
     float mlen = length(m);
     float disk = 1.0 - smoothstep(0.96, 1.0, mlen);
     vec3 normal = vec3(m, sqrt(max(0.0, 1.0 - mlen * mlen)));
     float ang = uMoonPhase * 6.2831853;
-    vec3 light = vec3(sin(ang), 0.0, -cos(ang));
+    vec3 light = vec3(vec2(sin(uMoonLit), cos(uMoonLit)) * abs(sin(ang)), -cos(ang));
     float sunlit = smoothstep(-0.03, 0.08, dot(normal, light));
   #ifdef PHYSICAL
     // the real Moon: NASA's LRO colour mosaic and elevation (the near side
@@ -600,7 +604,7 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 east = normalize(vec3(normal.z, 0.0, -normal.x) + 1e-5);
     vec3 north = cross(normal, east);
     vec3 bump = normalize(normal - (east * hx + north * hy) * 2.5);
-    float ci = max(dot(bump, normalize(vec3(sin(uMoonPhase * 6.2831853), 0.0, -cos(uMoonPhase * 6.2831853)))), 0.0);
+    float ci = max(dot(bump, normalize(light)), 0.0);
     float ce = max(normal.z, 0.05);
     float ls = 2.0 * ci / (ci + ce + 1e-4);
     vec3 albedo = texture2D(tMoon, muv).rgb;
@@ -1093,7 +1097,7 @@ export const gustAt = (t) => {
 
 /**
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
- * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
+ * up, orient), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
@@ -1275,7 +1279,8 @@ export default function createSky(canvas, {
       uSnow: { value: 0 },
       uThemeDark: { value: 0 },
       uMoonPhase: { value: 0.5 },
-      uMoonFlip: { value: 1 },
+      uMoonNorth: { value: 0 },
+      uMoonLit: { value: Math.PI / 2 },
       uMoonUp: { value: 1 },
       uNorth: { value: new Vector3(0, 0, -1) },
       uAurora: { value: 0 },
@@ -1467,7 +1472,10 @@ export default function createSky(canvas, {
     if (moonTo && moonNow) {
       moonNow.phase = (moonNow.phase + around(moonNow.phase, moonTo.phase, 1) * k + 1) % 1;
       moonNow.up += (moonTo.up - moonNow.up) * k;
-      moonNow.flip += (moonTo.flip - moonNow.flip) * k;
+      // (turned the short way round)
+      const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      moonNow.north += turn(moonNow.north, moonTo.north) * k;
+      moonNow.lit += turn(moonNow.lit, moonTo.lit) * k;
     }
     if (starsTo && starsNow) {
       const dh = around(starsNow.hour, starsTo.hour, Math.PI * 2);
@@ -1514,7 +1522,8 @@ export default function createSky(canvas, {
     }
     if (moonNow) {
       sky.uniforms.uMoonPhase.value = moonNow.phase;
-      sky.uniforms.uMoonFlip.value = moonNow.flip;
+      sky.uniforms.uMoonNorth.value = moonNow.north;
+      sky.uniforms.uMoonLit.value = moonNow.lit;
       sky.uniforms.uMoonUp.value = moonNow.up;
       moon = { phase: moonNow.phase, up: moonNow.up };
     }
@@ -2320,12 +2329,15 @@ export default function createSky(canvas, {
       if (!frame || still) fogNow = null;
       requestRender(true);
     },
-    // `phase` 0 new, 0.5 full; `south` mirrors it for the southern
-    // hemisphere; `up` 0 to 1, whether it is above the horizon
-    // (eased from the last: a city south of the equator turns the moon
-    // over, like a coin)
-    setMoon(phase, south = false, up = 1) {
-      moonTo = { phase, up, flip: south ? -1 : 1 };
+    // `phase` 0 new, 0.5 full; `up` 0 to 1, whether it is above the
+    // horizon; `orient` which way up it hangs (celestial/moonTilt.js:
+    // { north, lit }, screen directions). Eased from the last: a city
+    // across the world turns the moon round
+    setMoon(phase, up = 1, orient = null) {
+      const o = orient ?? { north: [0, 1], lit: [phase % 1 < 0.5 ? 1 : -1, 0] };
+      moonTo = {
+        phase, up, north: Math.atan2(o.north[0], o.north[1]), lit: Math.atan2(o.lit[0], o.lit[1]),
+      };
       if (!moonNow || !frame || still) moonNow = { ...moonTo };
       requestRender(true);
     },

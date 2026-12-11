@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
+import { moonOrientation } from './celestial/moonTilt';
 import { minutes, sunCycle } from './sunCycle';
 import { dayOfYear, declination, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
@@ -632,9 +633,9 @@ const Sky = () => {
     });
   }, [ready, starKey]);
 
-  // tonight's moon, mirrored for cities south of the equator, and only
+  // tonight's moon, hung the way the city sees it (its face and lit edge
+  // turned by the latitude and the hour: celestial/moonTilt.js), and only
   // while it is above the city's horizon; checked again each hour
-  const south = (weather?.lat ?? 0) < 0;
   const clock = minutes(weather?.localTime);
   const labMoon = lab.set.moon ?? null;
   // (?moon= too: a scene swapped in by popstate may change only the moon)
@@ -643,12 +644,16 @@ const Sky = () => {
     if (!ready) return undefined;
     const update = () => {
       const phase = debugMoon ?? labMoon ?? moonPhase();
-      skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
+      const [hour, day, lat] = starKey ? starKey.split(',').map(Number) : [];
+      const orient = moonOrientation({
+        phase, hour, day, lat,
+      });
+      skyRef.current?.setMoon(phase, moonUp(phase, clock), orient);
     };
     update();
     const hourly = setInterval(update, 3600000);
     return () => clearInterval(hourly);
-  }, [ready, south, clock, labMoon, debugMoon]);
+  }, [ready, starKey, clock, labMoon, debugMoon]);
 
   return (
     <>

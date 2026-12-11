@@ -29,6 +29,7 @@ import './sky.css';
 import './skyRim.css';
 import './skyWeather.css';
 import { lakeIce } from './land/lakeIce';
+import { landmarkById, snowLine } from './land/landmarks';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 import settings, { useSetting } from '../../lib/settings';
 import { GLOW_LAMPS, GLOW_LEVELS, skyGlow } from './celestial/skyGlow';
@@ -63,6 +64,8 @@ import { sharedThunder } from './sound/thunder';
 //                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
 //   ?aurora=0.8   tonight's aurora, 0 quiet to 1 a great storm
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
+//   ?landmark=kilimanjaro  a landmark's skyline, wherever the city
+//                 (land/landmarks.js; with ?lat= for its sun)
 // Read again on popstate, so a script can step one loaded page through
 // many scenes (history.pushState, then a popstate event) without the
 // shaders compiling again; the tier, freeze, grade and flash stay as loaded
@@ -102,6 +105,7 @@ const readDebug = () => {
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
+    landmark: landmarkById(q.get('landmark'))?.id ?? null,
   };
 };
 let debug = readDebug();
@@ -501,12 +505,21 @@ const Sky = () => {
 
   // the land under the sky: the lab's, the URL's, or the city's own (the
   // sea until it is known)
-  const landKind = lab.set.land ?? debug.land ?? weather?.land?.kind ?? 'sea';
+  // (a landmark, Kilimanjaro over Moshi, with the land in front it stands on)
+  const landmark = debug.landmark ?? weather?.land?.landmark ?? null;
+  const landKind = lab.set.land ?? debug.land
+    ?? (debug.landmark ? landmarkById(debug.landmark).land : null) ?? weather?.land?.kind ?? 'sea';
   const landSeed = weather?.land?.seed ?? 0;
   useEffect(() => {
     if (!ready) return;
-    skyRef.current?.setLand({ kind: landKind, seed: landSeed });
-  }, [ready, landKind, landSeed]);
+    skyRef.current?.setLand({ kind: landKind, seed: landSeed, landmark });
+  }, [ready, landKind, landSeed, landmark]);
+  // (its snow, down to about where the air freezes today)
+  const markSnow = landmark
+    ? snowLine(weather?.temperature, landmarkById(landmark).skyline.eye) : null;
+  useEffect(() => {
+    if (ready && markSnow !== null) skyRef.current?.setMarkSnow?.(markSnow);
+  }, [ready, markSnow]);
 
   // the grass's season: from the city's latitude, its date and the air's
   // humidity (land/season.js)

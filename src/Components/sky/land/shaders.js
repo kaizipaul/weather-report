@@ -19,6 +19,37 @@ export const LAND_COMMON = /* glsl */`
   // land trades its woods for scrub and bare ground, a wet one grows more
   uniform float uWet;
   const float EYE_KM = 0.025;   // the eye above the water or the fields
+  // a landmark (land/landmarks.js): a real skyline behind the rows, baked
+  // a bearing at a time into tMark (r the tangent of its elevation, g how
+  // far, km, b how high above the sea, km), from uMarkB0 degrees in steps
+  // of uMarkStep, uMarkN of them; uMark how far it has risen into view
+  // (0 none). uSunAz: the sun's true bearing (radians from north through
+  // east): the world is turned to it (-z), which sets every direction's
+  // bearing. uMarkEye: the eye's height above the sea (km)
+  uniform sampler2D tMark;
+  uniform float uMark, uMarkB0, uMarkStep, uMarkN, uSunAz, uMarkEye;
+  // the true compass bearing of a direction, degrees
+  float bearingOf(vec3 dir) {
+    return degrees(uSunAz + atan(dir.x, -dir.z));
+  }
+  // the landmark's skyline in the direction of bearing b: x the tangent of
+  // its elevation (sunk below the horizon while it is coming or going), y
+  // how far, z how high above the sea (km); x -1 outside the baked span
+  vec3 markAt(float b) {
+    float i = (mod(b - uMarkB0 + 180.0, 360.0) - 180.0) / uMarkStep;
+    if (i < 0.0 || i > uMarkN - 1.0) return vec3(-1.0, 0.0, 0.0);
+    vec3 m = texture2D(tMark, vec2((i + 0.5) / uMarkN, 0.5)).rgb;
+    m.x -= (1.0 - uMark) * 0.25;
+    return m;
+  }
+  // how far the face under that skyline is (km), at elevation tanEl: the
+  // skyline's own distance at the top, nearer toward its foot (the lower
+  // slopes are the near ground rising to it), so where the skyline steps
+  // from a near ridge to the far peak the face below does not
+  float markDepth(vec3 m, float tanEl) {
+    float f = clamp(tanEl / max(m.x, 1e-4), 0.0, 1.0);
+    return max(min(m.y, 14.0), m.y * pow(f, 0.7));
+  }
 
   float landHash(float p) {
     p = fract(p * 0.1031);
@@ -237,6 +268,12 @@ export const LAND_COMMON = /* glsl */`
       if (ground < L.x) return vec3(4.0, ground / level, 0.0);
       float top = landTop(i, az);
       if (tanEl < top) return vec3(float(i), L.x / level, (top - tanEl) * L.x);
+    }
+    // the landmark, behind them all (row 5): where the ground in front
+    // doesn't reach as far
+    if (uMark > 0.001) {
+      vec3 m = markAt(bearingOf(dir));
+      if (tanEl < m.x && ground >= m.y) return vec3(5.0, markDepth(m, tanEl) / level, (m.x - tanEl) * m.y);
     }
     if (ground < 1e8) return vec3(4.0, ground / level, 0.0);
     return vec3(-1.0);
@@ -2743,5 +2780,126 @@ export const LAND_SHADE = /* glsl */`
     // (the sky between a skyline tree's limbs)
     gSeeThru = seeThru;
     return res;
+  }
+
+  // ---- a landmark (land/landmarks.js): a real mountain behind the rows ----
+  // the snow line on it (km above the sea): about where the air freezes
+  uniform float uMarkSnow;
+  // its face: the slope straight under its skyline, at the skyline's
+  // distance (a face seen from far off is near enough upright in depth).
+  // Its belts as a tropical mountain's are, by height: forest, heath and
+  // moorland, the bare grey-brown alpine desert, the summit's scree; the
+  // snow above the freezing level and the summit's last glaciers, ice
+  // cliffs and fields on the south side. Lit by the real sun, from where
+  // it truly stands, through the air at the slope's own height (so the
+  // summit keeps the light, rose and gold, after the plain has lost it);
+  // the clouds' shadows on it; the haze thinner the higher up, so the
+  // summit stands clear over a hazy foot.
+  vec3 markColor(vec3 dir, vec3 hit, vec3 hazeCol, float shadow, float pix, float night) {
+    gSeeThru = 0.0;
+    gLake = 0.0;
+    gAirK = 1.0;
+    gShelter = 0.0;
+    float level = max(length(dir.xz), 1e-4);
+    float tanEl = dir.y / level;
+    vec3 flatDir = vec3(dir.x, 0.0, dir.z) / level;
+    vec3 across = vec3(-flatDir.z, 0.0, flatDir.x);
+    vec3 up = vec3(0.0, 1.0, 0.0);
+    float b = bearingOf(dir);
+    vec3 m = markAt(b);
+    float d = markDepth(m, tanEl);
+    float t = hit.y;
+    // its height above the sea here (km), and above the eye
+    float hS = uMarkEye + tanEl * d + d * d / (2.0 * 7326.0);
+    float hK = hS - uMarkEye + EYE_KM;
+    // how far under the skyline (km), and how far down the mountain from it
+    float below = max(m.z - hS, 0.0);
+    vec2 gp = dir.xz * t;
+    // ---- the shape: ribs and gullies running down from the top, the
+    // skyline's own slope near it; steep under the summit, easing out
+    float db = 0.4;
+    float dSky = (markAt(b + db).x - markAt(b - db).x) / (2.0 * radians(db));
+    // (the ribs wander as they run down, and come and go with height, so
+    // the face reads as rock and not as a curtain)
+    float v = hS * 2.2;
+    float u = b * 1.6 + (noise(vec2(b * 0.7, v * 0.6)) - 0.5) * 1.4;
+    float rib = noise(vec2(u, v * 0.9)) * 0.55 + noise(vec2(u * 2.7, v * 1.8 + 3.0)) * 0.3
+              + noise(vec2(u * 7.0, v * 4.0 + 7.0)) * 0.15;
+    float dRib = (noise(vec2(u + 0.08, v * 0.9)) - noise(vec2(u - 0.08, v * 0.9))) * 2.0;
+    float lat = mix(clamp(dSky * 2.0, -1.2, 1.2), dRib, smoothstep(0.0, 0.5, below));
+    float rise = mix(0.55, 0.18, smoothstep(0.2, 3.5, below));
+    vec3 n = normalize(-flatDir + up * rise + across * lat * 0.9);
+    float gully = smoothstep(0.55, 0.3, rib);
+    // ---- the belts, their edges ragged
+    float jag = (noise(vec2(b * 3.0, hS * 3.0)) - 0.5) * 0.35;
+    float hz = hS + jag;
+    vec3 forest = vec3(0.035, 0.05, 0.03);
+    vec3 heath = vec3(0.075, 0.075, 0.045);
+    vec3 desert = vec3(0.13, 0.11, 0.09);
+    vec3 scree = vec3(0.16, 0.15, 0.14);
+    vec3 alb = mix(forest, heath, smoothstep(2.6, 3.1, hz));
+    alb = mix(alb, desert, smoothstep(3.9, 4.3, hz));
+    alb = mix(alb, scree, smoothstep(5.0, 5.4, hz));
+    alb *= 0.85 + 0.3 * rib;
+    // snow: a cap down to the snow line, its edge ragged, reaching a little
+    // further down the gullies and bare on the steepest rock; the
+    // glaciers above ~5.6 km in broken fields
+    float snowL = uMarkSnow + (noise(vec2(b * 4.0, 1.7)) - 0.5) * 0.3
+                + (noise(vec2(b * 14.0, hS * 9.0)) - 0.5) * 0.12;
+    float snow = smoothstep(snowL - 0.04, snowL + 0.1, hz + gully * 0.18);
+    snow *= 1.0 - 0.45 * smoothstep(0.62, 0.8, rib) * (1.0 - smoothstep(snowL + 0.15, snowL + 0.5, hz));
+    float ice = smoothstep(5.55, 5.7, hz) * smoothstep(0.3, 0.55, noise(vec2(b * 6.0, hS * 5.0)) + 0.2);
+    float snowAmt = clamp(max(snow, ice), 0.0, 1.0);
+    alb = mix(alb, vec3(0.82, 0.84, 0.88), snowAmt);
+    // ---- the light
+    vec3 L = uSunDir.y > -0.06 ? uSunDir : uMoonDir;
+    vec3 E = lutTransmittance(tTransmittance, VIEW_POS + vec3(0.0, max(hK - EYE_KM, 0.0), 0.0), L)
+           * (uSunDir.y > -0.06 ? uSunLight : uMoonLight);
+    // (the clouds' shadows: up from here to the clouds' middle, if the
+    // mountain is under them; over the deck, in the open sun)
+    float baseK = 1.2 - 0.45 * smoothstep(0.75, 1.0, uFlat);
+    float deck = uFlat * smoothstep(0.6, 0.95, uCover);
+    float up2 = max(baseK + 0.5 - hK, 0.0);
+    vec2 toCloud = L.xz / max(L.y, 0.06) * up2;
+    toCloud *= min(1.0, 40.0 / max(length(toCloud), 1e-3));
+    float overhead = weatherAt(gp + toCloud).x;
+    float cloudy = (max(smoothstep(0.38, 0.78, overhead), deck) + uAs * 0.45 + uCs * 0.15)
+                 * (1.0 - smoothstep(baseK + 0.6, baseK + 1.6, hK));
+    float cs = clamp(cloudy, 0.0, 1.0);
+    float nl = dot(n, L);
+    float lambert = max(nl * 0.85 + 0.15 * smoothstep(-0.1, 0.25, nl), 0.0);
+    float sun = lambert * shadow * (1.0 - cs * 0.88);
+    vec3 sky = mix(skyRadiance(up) * 0.75 + hazeCol * 0.35, gLandDeck * 1.1,
+                   smoothstep(0.25, 0.9, uCover) * (1.0 - smoothstep(baseK + 0.6, baseK + 1.6, hK)));
+    vec3 amb = sky * (0.55 + 0.45 * n.y) * (1.0 - 0.35 * gully);
+    float moonlit = 1.0 - smoothstep(-0.12, -0.04, uSunDir.y);
+    amb *= mix(vec3(1.0), vec3(0.82, 0.93, 1.2), snowAmt * (1.0 - moonlit));
+    vec3 col = alb * (E * sun / PI + amb);
+    // (sunlit snow catches a soft sheen toward the light)
+    col += E * snowAmt * pow(max(dot(reflect(dir, n), L), 0.0), 6.0) * 0.05 * shadow * (1.0 - cs);
+    // a low sun behind it: a bright rim along the skyline
+    float toward = max(dot(dir, L), 0.0);
+    float underSky = (m.x - tanEl) / max(pix, 1e-5);
+    col += E * exp(-underSky / mix(1.2, 3.0, pow(toward, 40.0))) * (0.003 + 0.04 * pow(toward, 24.0))
+         * shadow * (1.0 - cs * 0.9) * smoothstep(-0.02, 0.02, L.y);
+    // lights on its lower slopes at night: farms and villages in the forest
+    // belt's clearings, none higher up
+    if (night > 0.05) {
+      float cell = pix * 2.5;
+      vec2 c = vec2(radians(b), tanEl) / cell;
+      vec2 id = floor(c);
+      float h = landHash(id.x * 1.37 + id.y * 91.3 + 5.1);
+      float low = 1.0 - smoothstep(1.8, 2.4, hS);
+      float lit = step(1.0 - 0.12 * low, h) * smoothstep(0.3, 0.08, length(fract(c) - 0.5));
+      col += CITY_GLOW * vec3(1.15, 0.85, 0.6) * lit * night * 0.04 * toHdr;
+    }
+    // ---- the air between: thick near the ground, thinner with height (a
+    // scale height of ~1.5 km), so the foot goes pale and blue and the top
+    // stands clear
+    vec3 airBlue = skyRadiance(normalize(vec3(dir.x, 0.06, dir.z)));
+    vec3 inAir = mix(hazeCol, mix(hazeCol, airBlue, 0.55), 1.0 - grey01());
+    float thin = mix(1.0, 0.22, smoothstep(0.0, 4.0, hK));
+    vec3 T = exp(-t * 0.06 * uHaze * thin * mix(vec3(0.7, 0.9, 1.25), vec3(1.0), grey01()));
+    return col * T + inAir * (1.0 - T);
   }
   `;

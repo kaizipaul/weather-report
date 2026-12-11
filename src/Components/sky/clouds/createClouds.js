@@ -50,7 +50,7 @@ const target = () => new WebGLRenderTarget(1, 1, {
  * setSize, render(blend), reset, dispose }.
  */
 export default function createClouds(renderer, {
-  view, light, transmittance, sunDir, moonDir, tier = 'mid',
+  view, light, transmittance, sunDir, moonDir, tier = 'mid', landmark = {},
 }) {
   const tierSet = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const { steps, scale, mask: maskSize } = tierSet;
@@ -119,6 +119,8 @@ export default function createClouds(renderer, {
       uMed: { value: 0 },
       uSavanna: { value: 0 },
       uWet: { value: 0.5 },
+      // (the landmark's: shared with the sky's, the same objects)
+      ...landmark,
     },
   });
   // the sun close-up: a small, sharp window of cloud round the sun, for

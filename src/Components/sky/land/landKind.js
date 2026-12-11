@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { openMeteoElevationApi } from '../../../api/api';
+import { landmarkFor } from './landmarks';
 
 // What lies around a city, for the land under its sky: 'sea' on a coast,
 // 'hills' where the ground rises and falls, else 'plain'. Read from the
@@ -98,8 +99,10 @@ export const lookupLand = (lat, lon) => {
  * The land around a place: { kind, seed }, or null until it is known (or
  * for no place). Pass null coordinates to look nothing up.
  */
+// (a landmark's town: its land as the landmark sets it, and the landmark)
 export const useLand = (lat, lon) => {
-  const ok = Number.isFinite(lat) && Number.isFinite(lon);
+  const mark = landmarkFor(lat, lon);
+  const ok = Number.isFinite(lat) && Number.isFinite(lon) && !mark;
   const k = ok ? key(lat, lon) : '';
   const [found, setFound] = useState(() => (ok ? { k, kind: load()[k] } : null));
   useEffect(() => {
@@ -108,6 +111,7 @@ export const useLand = (lat, lon) => {
     lookupLand(lat, lon).then((kind) => { if (alive) setFound({ k, kind }); });
     return () => { alive = false; };
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (mark) return { kind: mark.land, seed: landSeed(lat, lon), landmark: mark.id };
   if (!ok || !found || found.k !== k || !LAND_KINDS.includes(found.kind)) return null;
   return { kind: found.kind, seed: landSeed(lat, lon) };
 };

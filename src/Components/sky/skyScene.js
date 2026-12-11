@@ -9,11 +9,13 @@
 // numbers toward the next city's weather, so changing city fades the sky
 // across rather than cutting.
 import {
-  Color, DataUtils, HalfFloatType, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
+  Color, DataTexture, DataUtils, FloatType, HalfFloatType, Mesh, OrthographicCamera,
+  PerspectiveCamera, PlaneGeometry,
   Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
-  SRGBColorSpace, TextureLoader,
+  RGBAFormat, SRGBColorSpace, TextureLoader,
 } from 'three';
+import { landmarkById, skylineData } from './land/landmarks';
 import { EMPTY_SKY } from './skyParams';
 import { illumination, moonBrightness } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
@@ -34,7 +36,9 @@ import createSkyLenses from './skyLenses';
 import {
   lensLook, readLenses, setLensEngine, setLensRequest,
 } from './lenses';
-import { skyOrientation } from './celestial/skyOrientation';
+import {
+  skyOrientation, horizontal, sunEquatorial,
+} from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 import { LAND_COMMON, LAND_SHADE } from './land/shaders';
 import WEATHER_MAP from './clouds/weatherMap';
@@ -374,7 +378,17 @@ const SKY_FRAGMENT = /* glsl */`
         // (measured square to the outline, not straight down: a tree's
         // steep sides are edges too, which straight down they never were)
         float cover = 1.0;
-        if (lh.x < 3.5) {
+        if (lh.x > 4.5) {
+          // (the landmark's skyline: against the sky only)
+          float b = bearingOf(dir);
+          float under = (markAt(b).x - dir.y / max(length(dir.xz), 1e-4)) / pix;
+          if (under < 1.0) {
+            float db = degrees(pix) * 2.0;
+            float slope = (markAt(b + db).x - markAt(b - db).x) / (2.0 * radians(db));
+            under /= sqrt(1.0 + slope * slope);
+            if (landHit(normalize(dir + uCamUp * pix)).x < 0.0) cover = smoothstep(0.0, 1.0, under);
+          }
+        } else if (lh.x < 3.5) {
           int ri = int(lh.x);
           float under = lh.z / landLayer(ri).x / pix;
           if (under < 3.0) {
@@ -394,7 +408,8 @@ const SKY_FRAGMENT = /* glsl */`
         landA = uLand * cover;
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
         gSkyBehind = radiance;
-        gLandCol = landColor(dir, lh, hz, shade, pix, night);
+        gLandCol = lh.x > 4.5 ? markColor(dir, lh, hz, shade, pix, night)
+                              : landColor(dir, lh, hz, shade, pix, night);
         // lightning lights the land: the glowing cloud base over it all,
         // and the channel itself, the ground near the strike most (falling
         // off with the distance from it). A close strike throws the
@@ -1097,6 +1112,23 @@ export default function createSky(canvas, {
     ? createPost(renderer, { exposure: atmosphere.textures.exposure, gradeMode })
     : null;
   const view = createView();
+  // a landmark's skyline (land/landmarks.js), shared by the sky and the
+  // clouds (which stop at it): an empty one till a city has one
+  const markUniforms = {
+    tMark: { value: null },
+    uMark: { value: 0 },
+    uMarkB0: { value: 0 },
+    uMarkStep: { value: 1 },
+    uMarkN: { value: 1 },
+    uMarkEye: { value: 0 },
+    uSunAz: { value: 0 },
+  };
+  const markEmpty = new DataTexture(new Float32Array([-1, 0, 0, 1]), 1, 1, RGBAFormat, FloatType);
+  markEmpty.needsUpdate = true;
+  markUniforms.tMark.value = markEmpty;
+  let markTexture = null;
+  // (the landmark shown, or sinking away)
+  let landmark = null;
   const sunDir = new Vector3(0, 1, 0);
   const moonDir = new Vector3(0, 1, 0);
   // volumetric clouds on the physical path
@@ -1108,6 +1140,7 @@ export default function createSky(canvas, {
       sunDir,
       moonDir,
       tier: SKY_TIER[tier] ? tier : 'mid',
+      landmark: markUniforms,
     })
     : null;
   const stars = physical ? createStarField(renderer, {
@@ -1236,6 +1269,8 @@ export default function createSky(canvas, {
       uLand: { value: 0 },
       uHills: { value: 0 },
       uLandSeed: { value: 0 },
+      ...markUniforms,
+      uMarkSnow: { value: 5.0 },
     },
   });
   const back = new Scene();
@@ -1328,8 +1363,8 @@ export default function createSky(canvas, {
   let frostAt = -1;
   // the land under the sky (land/landKind.js): the sea (land 0), or land
   // (1), hilly (hills 1) or flat (0); eased like the weather
-  const land = { land: 0, hills: 0 };
-  const landTo = { land: 0, hills: 0 };
+  const land = { land: 0, hills: 0, mark: 0 };
+  const landTo = { land: 0, hills: 0, mark: 0 };
 
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
@@ -1376,6 +1411,9 @@ export default function createSky(canvas, {
   const placeStars = ({
     hour, day, lat, aurora,
   }) => {
+    // the sun's true bearing: the world is turned to it, so a landmark's
+    // skyline is laid out from it (land/shaders.js, bearingOf)
+    markUniforms.uSunAz.value = horizontal(hour, sunEquatorial(day).dec, (lat * Math.PI) / 180).az;
     if (!stars) return;
     const m = skyOrientation({ hour, day, lat });
     stars.setOrientation(m);
@@ -1434,6 +1472,20 @@ export default function createSky(canvas, {
   let grassAt = 0;
 
   const apply = () => {
+    // a landmark: risen into view as the land eases, and the camera turned
+    // to face it (its focus a little left of the middle), the sun wherever
+    // it truly is; back to facing the sun as it goes
+    {
+      const shown = 'LAND' in sky.defines ? land.mark : 0;
+      markUniforms.uMark.value = shown;
+      let turnTo = 0;
+      if (landmark && shown > 0) {
+        const rel = (landmark.focus * Math.PI) / 180 - markUniforms.uSunAz.value;
+        turnTo = view.turnToFace(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.15);
+        turnTo = Math.atan2(Math.sin(turnTo), Math.cos(turnTo)) * Math.min(1, shown * 1.5);
+      }
+      view.setTurn(turnTo);
+    }
     if (moonNow) {
       sky.uniforms.uMoonPhase.value = moonNow.phase;
       sky.uniforms.uMoonFlip.value = moonNow.flip;
@@ -1992,6 +2044,7 @@ export default function createSky(canvas, {
     const landEase = 1 - Math.exp(-dt * EASE_GENTLE);
     land.land += (landTo.land - land.land) * landEase;
     land.hills += (landTo.hills - land.hills) * landEase;
+    land.mark += (landTo.mark - land.mark) * landEase;
     strike();
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
@@ -2172,12 +2225,36 @@ export default function createSky(canvas, {
       apply();
       if (frame) render();
     },
-    setLand({ kind, seed = 0 }, instant = false) {
+    setLand({ kind, seed = 0, landmark: markId = null }, instant = false) {
       landTo.land = kind === 'sea' ? 0 : 1;
       landTo.hills = kind === 'hills' ? 1 : 0;
+      // a landmark's skyline: loaded when a city with one comes in, kept
+      // while it sinks away for one without
+      const next = markId ? landmarkById(markId) : null;
+      landTo.mark = next ? 1 : 0;
+      if (next && next !== landmark) {
+        const sk = skylineData(next);
+        markTexture?.dispose();
+        markTexture = new DataTexture(sk.data, sk.n, 1, RGBAFormat, FloatType);
+        markTexture.minFilter = LinearFilter;
+        markTexture.magFilter = LinearFilter;
+        markTexture.needsUpdate = true;
+        markUniforms.tMark.value = markTexture;
+        markUniforms.uMarkB0.value = sk.first;
+        markUniforms.uMarkStep.value = sk.step;
+        markUniforms.uMarkN.value = sk.n;
+        markUniforms.uMarkEye.value = sk.eye / 1000;
+        landmark = next;
+      }
+      if (!next && land.mark < 0.001) landmark = null;
       sky.uniforms.uLandSeed.value = seed;
       if (instant || still || !frame) Object.assign(land, landTo);
       requestRender(true);
+    },
+    // the snow line on a landmark (m above the sea: landmarks.js snowLine)
+    setMarkSnow(metres) {
+      sky.uniforms.uMarkSnow.value = Number.isFinite(metres) ? metres / 1000 : 5;
+      requestRender();
     },
     // where the page's text sits, for the drops on the glass to keep
     // clear: [{ x, y, w, h }] CSS pixels in a vw × vh viewport
@@ -2276,6 +2353,8 @@ export default function createSky(canvas, {
       cancelAnimationFrame(pendingDraw);
       frame = 0;
       lightning.dispose();
+      markEmpty.dispose();
+      markTexture?.dispose();
       [sky, blit].forEach((m) => m.dispose());
       rain.dispose();
       snow.dispose();

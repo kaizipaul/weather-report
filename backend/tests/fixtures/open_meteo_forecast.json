@@ -1,0 +1,70 @@
+{
+ "latitude": 51.5,
+ "longitude": -0.12,
+ "timezone": "GMT",
+ "hourly_units": {
+  "visibility": "m"
+ },
+ "hourly": {
+  "time": [
+   "2026-12-11T14:00",
+   "2026-12-11T15:00"
+  ],
+  "temperature_2m": [
+   5.8,
+   5.0
+  ],
+  "apparent_temperature": [
+   2.9,
+   2.1
+  ],
+  "dew_point_2m": [
+   -0.9,
+   -0.6
+  ],
+  "relative_humidity_2m": [
+   62,
+   67
+  ],
+  "pressure_msl": [
+   1020.4,
+   1020.9
+  ],
+  "wind_speed_10m": [
+   11.2,
+   9.7
+  ],
+  "wind_gusts_10m": [
+   24.5,
+   20.2
+  ],
+  "wind_direction_10m": [
+   320,
+   330
+  ],
+  "precipitation": [
+   0.0,
+   0.0
+  ],
+  "precipitation_probability": [
+   3,
+   5
+  ],
+  "cloud_cover": [
+   40,
+   61
+  ],
+  "visibility": [
+   24140.0,
+   22300.0
+  ],
+  "uv_index": [
+   0.4,
+   0.05
+  ],
+  "weather_code": [
+   2,
+   3
+  ]
+ }
+}

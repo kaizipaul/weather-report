@@ -1,0 +1,107 @@
+{
+ "@context": [
+  "https://geojson.org/geojson-ld/geojson-context.jsonld",
+  {
+   "@version": "1.1",
+   "wx": "https://api.weather.gov/ontology#",
+   "geo": "http://www.opengis.net/ont/geosparql#",
+   "unit": "http://codes.wmo.int/common/unit/",
+   "@vocab": "https://api.weather.gov/ontology#"
+  }
+ ],
+ "type": "Feature",
+ "properties": {
+  "units": "us",
+  "forecastGenerator": "HourlyForecastGenerator",
+  "generatedAt": "2026-12-11T14:11:04+00:00",
+  "updateTime": "2026-12-11T06:11:15+00:00",
+  "validTimes": "2026-12-11T00:00:00+00:00/P8DT1H",
+  "elevation": {
+   "unitCode": "wmoUnit:m",
+   "value": 2.1336
+  },
+  "periods": [
+   {
+    "number": 1,
+    "name": "",
+    "startTime": "2026-12-11T09:00:00-05:00",
+    "endTime": "2026-12-11T10:00:00-05:00",
+    "isDaytime": true,
+    "temperature": 44,
+    "temperatureUnit": "F",
+    "temperatureTrend": null,
+    "probabilityOfPrecipitation": {
+     "unitCode": "wmoUnit:percent",
+     "value": 9
+    },
+    "dewpoint": {
+     "unitCode": "wmoUnit:degC",
+     "value": 1.6666666666666667
+    },
+    "relativeHumidity": {
+     "unitCode": "wmoUnit:percent",
+     "value": 70
+    },
+    "windSpeed": "6 mph",
+    "windDirection": "NW",
+    "icon": "https://api.weather.gov/icons/land/day/bkn?size=small",
+    "shortForecast": "Mostly Cloudy",
+    "detailedForecast": ""
+   },
+   {
+    "number": 2,
+    "name": "",
+    "startTime": "2026-12-11T10:00:00-05:00",
+    "endTime": "2026-12-11T11:00:00-05:00",
+    "isDaytime": true,
+    "temperature": 46,
+    "temperatureUnit": "F",
+    "temperatureTrend": null,
+    "probabilityOfPrecipitation": {
+     "unitCode": "wmoUnit:percent",
+     "value": 9
+    },
+    "dewpoint": {
+     "unitCode": "wmoUnit:degC",
+     "value": 1.6666666666666667
+    },
+    "relativeHumidity": {
+     "unitCode": "wmoUnit:percent",
+     "value": 65
+    },
+    "windSpeed": "7 mph",
+    "windDirection": "NW",
+    "icon": "https://api.weather.gov/icons/land/day/bkn?size=small",
+    "shortForecast": "Mostly Cloudy",
+    "detailedForecast": ""
+   },
+   {
+    "number": 3,
+    "name": "",
+    "startTime": "2026-12-11T11:00:00-05:00",
+    "endTime": "2026-12-11T12:00:00-05:00",
+    "isDaytime": true,
+    "temperature": 46,
+    "temperatureUnit": "F",
+    "temperatureTrend": null,
+    "probabilityOfPrecipitation": {
+     "unitCode": "wmoUnit:percent",
+     "value": 9
+    },
+    "dewpoint": {
+     "unitCode": "wmoUnit:degC",
+     "value": 1.6666666666666667
+    },
+    "relativeHumidity": {
+     "unitCode": "wmoUnit:percent",
+     "value": 65
+    },
+    "windSpeed": "7 mph",
+    "windDirection": "NW",
+    "icon": "https://api.weather.gov/icons/land/day/bkn?size=small",
+    "shortForecast": "Mostly Cloudy",
+    "detailedForecast": ""
+   }
+  ]
+ }
+}

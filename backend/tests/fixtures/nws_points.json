@@ -1,0 +1,5 @@
+{
+ "properties": {
+  "forecastHourly": "https://api.weather.gov/gridpoints/OKX/33,42/forecast/hourly"
+ }
+}

@@ -1,0 +1,38 @@
+# The data backend, locally: `docker compose up`, then http://localhost:8000/docs
+# Load data: docker compose run --rm ingest ingest forecast
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_USER: weather
+      POSTGRES_PASSWORD: weather
+      POSTGRES_DB: weather
+    ports: ["5432:5432"]
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U weather"]
+      interval: 2s
+      retries: 30
+
+  api:
+    build: ./backend
+    env_file: [{ path: ./backend/.env, required: false }]
+    environment:
+      DATABASE_URL: postgresql://weather:weather@db:5432/weather
+    ports: ["8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  # one-off jobs: docker compose run --rm ingest <command>
+  ingest:
+    build: ./backend
+    entrypoint: ["weather-backend"]
+    env_file: [{ path: ./backend/.env, required: false }]
+    environment:
+      DATABASE_URL: postgresql://weather:weather@db:5432/weather
+    depends_on:
+      db: { condition: service_healthy }
+    profiles: [jobs]
+
+volumes:
+  db-data:

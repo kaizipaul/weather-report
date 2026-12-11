@@ -24,6 +24,10 @@ The full list of what's new is in the [changelog](CHANGELOG.md), which the app's
 - [WeatherAPI.com](https://www.weatherapi.com/): current conditions, hourly and 3-day forecasts, sunrise and sunset, and place search.
 - [Open-Meteo](https://open-meteo.com/): days 4 to 7 of the forecast, and the land's height for the sky. Data under CC BY 4.0.
 
+## Data backend
+
+A Python backend in [`backend/`](backend/README.md) is the start of Weather Report as a data product. It collects forecasts, history and climate projections from Open-Meteo, MET Norway, the US National Weather Service and WeatherAPI.com, stores them in Postgres with TimescaleDB, and serves a blended forecast over an HTTP API. The app doesn't use it yet.
+
 ## Built with
 
 React, Redux Toolkit and React Router; [three.js](https://threejs.org/) for the sky; [UI SDK](https://www.npmjs.com/package/@ui-sdk/react) for accessible components; [glisse](https://www.npmjs.com/package/glisse) for Liquid Glass; [astronomy-engine](https://www.npmjs.com/package/astronomy-engine) for the sun, moon and eclipses; [Lucide](https://lucide.dev/) icons; Geist Sans and Geist Mono. Built with [Vite](https://vite.dev/), tested with [Vitest](https://vitest.dev/), hosted on Netlify.

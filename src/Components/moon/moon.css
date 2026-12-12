@@ -1,0 +1,427 @@
+/* ---------- Moon tile ----------
+   Two tiles wide (a phone's whole row), so the moon gets room: the disc
+   beside the reading, rise and set under it, what's coming in the note. */
+.moon-card {
+  grid-column: span 2;
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: scale 200ms var(--ease-out);
+}
+
+.moon-card:active {
+  scale: 0.985;
+}
+
+.moon-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.moon-card-more {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-left: auto;
+}
+
+.moon-card-body {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.moon-card-disc {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 28px rgb(200 205 225 / 12%);
+}
+
+.moon-card-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.moon-card-name {
+  display: block;
+}
+
+.moon-card-times {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Moon drawer (ui-sdk Drawer) ---------- */
+.moon-sheet {
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--pop-shadow);
+  color: var(--text);
+}
+
+.moon-sheet[data-side='right'] {
+  width: 400px;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: var(--pop-shadow), -1px 0 0 var(--hairline);
+}
+
+.moon-sheet[data-side='bottom'] {
+  width: 100%;
+  max-width: var(--content-width);
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+}
+
+.moon-sheet:focus-visible {
+  outline: none;
+}
+
+.moon-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem var(--gutter) 0.5rem;
+}
+
+.moon-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 1.15rem;
+  font-weight: 650;
+}
+
+.moon-sub {
+  margin: 0.15rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.moon-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem var(--gutter) calc(1.25rem + env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+
+.moon-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0;
+
+  /* (room above for the glow: the body scrolls, and clips) */
+  padding: 2.25rem 0 0.25rem;
+  isolation: isolate;
+}
+
+/* nearer is larger: the disc breathes with the moon's distance */
+.moon-hero-disc {
+  position: relative;
+  display: block;
+  transition: scale 380ms var(--ease-out);
+}
+
+/* moonglow: brighter the more of it is lit */
+.moon-hero-disc::before {
+  position: absolute;
+  z-index: -1;
+  inset: -18%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(200 205 225 / var(--glow, 0.1)) 62%, transparent);
+  content: '';
+  transition: opacity 380ms ease;
+}
+
+.moon-hero-disc .moon-disc {
+  display: block;
+}
+
+.moon-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.moon-hero-name {
+  color: var(--text-strong);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.moon-hero-sub {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.moon-chip {
+  margin-top: 0.3rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.moon-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.moon-fact {
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.moon-fact-wide {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.moon-fact p {
+  margin: 0;
+}
+
+.moon-fact-label {
+  color: var(--glyph);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.moon-fact-value {
+  margin-top: 0.15rem;
+  color: var(--text-strong);
+  font-size: 1.125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.moon-fact-sub {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.moon-days {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: auto;
+}
+
+.moon-days-row {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.moon-days-label {
+  color: var(--text-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.moon-today svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- the day ruler (the full-screen ruler's look) ---------- */
+.moon-ruler {
+  --needle: #ff5a1f;
+  --moon-thread: light-dark(#6b7186, #dfe3f0);
+
+  position: relative;
+  height: 3.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.moon-ruler[data-dragging] {
+  cursor: grabbing;
+}
+
+.moon-ruler:has(:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.moon-ruler-keys {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.moon-ruler-tape {
+  position: absolute;
+  inset: 0;
+  mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+
+.moon-ruler-strip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  translate: calc(var(--at) * -1px) 0;
+  transition: translate 380ms var(--ease-out);
+}
+
+.moon-ruler[data-dragging] .moon-ruler-strip {
+  transition: none;
+}
+
+/* moonlight: a silver thread, brighter on nights with more moon */
+.moon-ruler-thread {
+  position: absolute;
+  bottom: 0;
+  width: 28px;
+  height: 3px;
+  background: var(--moon-thread);
+  translate: -50% 0;
+}
+
+.moon-ruler-tick {
+  position: absolute;
+  bottom: 0.5rem;
+  width: 1.5px;
+  height: 0.4375rem;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  translate: -50% 0;
+}
+
+.moon-ruler-tick[data-major] {
+  height: 0.75rem;
+  opacity: 0.85;
+}
+
+.moon-ruler-label {
+  position: absolute;
+  top: 0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  opacity: 0.85;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+.moon-ruler-label[data-bold] {
+  font-weight: 700;
+  opacity: 1;
+}
+
+/* new, quarters, full: a little moon, lit as it is */
+.moon-ruler-phase {
+  position: absolute;
+  top: 0.4rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #1b1d22;
+  box-shadow: 0 0 0 1px #c9cde0;
+  translate: -50% 0;
+}
+
+.moon-ruler-phase::after {
+  position: absolute;
+  inset: 0;
+  background: #e9ecf6;
+  content: '';
+}
+
+.moon-ruler-phase[data-quarter='0']::after {
+  display: none;
+}
+
+.moon-ruler-phase[data-quarter='1']::after {
+  left: 50%;
+}
+
+.moon-ruler-phase[data-quarter='3']::after {
+  right: 50%;
+}
+
+.moon-ruler-needle {
+  position: absolute;
+  top: 0.45rem;
+  bottom: 0.45rem;
+  left: 50%;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 90%), 0 2px 8px rgb(0 0 0 / 30%);
+  translate: -50% 0;
+}
+
+.moon-ruler-needle::before {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-radius: 50%;
+  background: var(--needle);
+  box-shadow: 0 0 0 1.5px #fff;
+  content: '';
+  translate: -50% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon-ruler-strip,
+  .moon-hero-disc {
+    transition-duration: 1ms;
+  }
+}

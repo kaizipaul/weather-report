@@ -9,6 +9,7 @@ import PrecipCard from './datacards/precipCard';
 import VisibilityCard from './datacards/visibilityCard';
 import HumidityCard from './datacards/humidityCard';
 import UvCard from './datacards/uvCard';
+import MoonCard from '../moon/moonCard';
 import Odometer from '../odometer/odometer';
 import HourlyStrip from './hourlyStrip';
 import TimeScrubber from './timeScrubber';
@@ -101,6 +102,14 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
           fetchedAt={updatedAt}
           sunUp={sunUp}
         />
+        {Number.isFinite(current.lat) && Number.isFinite(current.lon) && (
+          <MoonCard
+            place={current.name}
+            lat={current.lat}
+            lon={current.lon}
+            utcOffset={current.utcOffset ?? 0}
+          />
+        )}
         <PrecipCard
           lastHour={current.precipitation}
           soFar={current.precipToday ?? current.precipitation}

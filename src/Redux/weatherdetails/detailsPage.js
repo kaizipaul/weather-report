@@ -39,6 +39,16 @@ const clockMinutes = (text) => {
 const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
 // "07:41 AM" → "07:41"; null when there's no such event that day
+// how many minutes the city's clock runs ahead of UTC, from its local time
+// ("2026-12-12 21:30") and the same instant as a Unix time (to 15 minutes:
+// the local time has no seconds)
+export const utcOffsetOf = (localtime, epoch) => {
+  const m = /(\d{4})-(\d{2})-(\d{2}) (\d{1,2}):(\d{2})/.exec(localtime || '');
+  if (!m || !Number.isFinite(epoch)) return 0;
+  const asUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  return Math.round((asUtc - epoch * 1000) / 60000 / 15) * 15;
+};
+
 export const clock24 = (text) => {
   const minutes = clockMinutes(text);
   return Number.isNaN(minutes) ? null : hhmm(minutes);
@@ -170,6 +180,7 @@ export const getWeatherDetails = createAsyncThunk('weatherDetails/getWeatherDeta
       is_sun_up: today.astro.is_sun_up,
       moonPhase: today.astro.moon_phase ?? null,
       localTime: data.location.localtime,
+      utcOffset: utcOffsetOf(data.location.localtime, data.location.localtime_epoch),
       sunrise: today.astro.sunrise,
       sunset: today.astro.sunset,
       temp_high: today.day.maxtemp_c,

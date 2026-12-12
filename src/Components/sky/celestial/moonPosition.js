@@ -14,8 +14,9 @@ const wrap = (deg) => ((deg % 360) + 360) % 360;
 
 /**
  * The moon at an instant (ms): its ecliptic latitude `beta` (radians, +
- * north of the sun's path) and its `phase` (0 new, 0.5 full: its
- * elongation from the sun, a share of a turn, as moonPhase.js gives it).
+ * north of the sun's path), its `phase` (0 new, 0.5 full: its
+ * elongation from the sun, a share of a turn, as moonPhase.js gives it)
+ * and its ecliptic longitude `lambda` (radians).
  */
 export const moonEphemeris = (ms = Date.now()) => {
   const d = (ms - J2000) / 86400000;
@@ -30,7 +31,7 @@ export const moonEphemeris = (ms = Date.now()) => {
   // (the sun's, as the same almanac gives it)
   const g = 357.529 + 0.98560028 * d;
   const sunLon = 280.459 + 0.98564736 * d + 1.915 * s(g) + 0.02 * s(2 * g);
-  return { beta: lat * RAD, phase: wrap(lon - sunLon) / 360 };
+  return { beta: lat * RAD, phase: wrap(lon - sunLon) / 360, lambda: wrap(lon) * RAD };
 };
 
 /**

@@ -16,6 +16,7 @@ import {
   RGBAFormat, SRGBColorSpace, TextureLoader,
 } from 'three';
 import { landmarkById, skylineData } from './land/landmarks';
+import { nightCamera } from './celestial/nightCamera';
 import { EMPTY_SKY } from './skyParams';
 import { illumination, moonBrightness } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
@@ -630,11 +631,12 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 moonSurface = ground;
   #endif
     vec3 earthshine = ground * vec3(0.05, 0.06, 0.09) * (1.0 - twilight);
-    float moonCover = disk * moonUp * veiled;
+    // (behind the hills, as it rises or sets, the land hides it)
+    float moonCover = disk * moonUp * veiled * (1.0 - landA);
     // (a crescent can hang in the twilight too, as in the harbour photo)
     col *= 1.0 - 0.2 * moonCover * (1.0 - sunlit) * (1.0 - twilight);
     col += mix(earthshine, moonSurface, sunlit) * moonTint * moonCover;
-    gStarVis *= 1.0 - disk * moonUp;
+    gStarVis *= 1.0 - disk * moonUp * (1.0 - landA);
     }
 
   #ifdef PHYSICAL
@@ -930,7 +932,7 @@ const SKY_FRAGMENT = /* glsl */`
       float seen = through * through;
       float adapted = (1.0 - 0.7 * clamp(glow + uDay, 0.0, 1.0)) * moonUp;
       vec3 moonlight = moonTint * moonFlux * toHdr * adapted;
-      col += moonlight * psf * seen;
+      col += moonlight * psf * seen * (1.0 - landA);
 
       // ---- what the air and the clouds do to its light. Drawn to the
       // moon's own (enlarged) size, as a painter would, except the halo,
@@ -1391,6 +1393,8 @@ export default function createSky(canvas, {
     )
     : view.dirAtP(...view.moonP(), out));
   let starsTo = null;
+  // (the clock, kept even with no stars drawn: for the night camera)
+  let clockTo = null;
   let starsNow = null;
   // how far frost has grown on it (glassFrost.js), eased; and its target
   let frostOnGlass = 0;
@@ -1516,6 +1520,10 @@ export default function createSky(canvas, {
     onFlash(v);
   };
   let grassRun = 0;
+  // the camera's turn and tilt, eased toward where it should look
+  let camTurn = 0;
+  let camTilt = 0;
+  let camEase = 1;
   let grassAt = 0;
 
   const apply = () => {
@@ -1528,12 +1536,33 @@ export default function createSky(canvas, {
       sky.uniforms.uCoast.value = land.coast * landOn;
       const shown = land.view * landOn;
       let turnTo = 0;
+      let tiltTo = 0;
+      // at night, the moments the camera turns to the moon (or frames it
+      // with the twilight): celestial/nightCamera.js, from the clock
+      if (physical && moonTo?.alt !== null && moonTo?.alt !== undefined && clockTo) {
+        const cam = nightCamera({
+          ...clockTo,
+          moon: moonTo,
+          phase: moonTo.phase,
+        });
+        const t = view.turnToFace(cam.look.az, cam.look.x);
+        turnTo = Math.atan2(Math.sin(t), Math.cos(t)) * cam.look.w;
+        tiltTo = view.tiltFor(moonTo.alt) * cam.lift.w;
+      }
+      // (a landmark's view over all: the camera stays on it)
       if (landmark && shown > 0) {
         const rel = (landmark.focus * Math.PI) / 180 - markUniforms.uSunAz.value;
-        turnTo = view.turnToFace(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.15);
-        turnTo = Math.atan2(Math.sin(turnTo), Math.cos(turnTo)) * Math.min(1, shown * 1.5);
+        const t = view.turnToFace(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.15);
+        const k = Math.min(1, shown * 1.5);
+        turnTo = turnTo * (1 - k) + Math.atan2(Math.sin(t), Math.cos(t)) * k;
+        tiltTo *= 1 - k;
       }
-      view.setTurn(turnTo);
+      // (eased: a slow pan, as a person turns; at once on a still frame)
+      const dTurn = Math.atan2(Math.sin(turnTo - camTurn), Math.cos(turnTo - camTurn));
+      camTurn += dTurn * camEase;
+      camTilt += (tiltTo - camTilt) * camEase;
+      view.setTurn(camTurn);
+      view.setTilt(camTilt);
     }
     if (moonNow) {
       sky.uniforms.uMoonPhase.value = moonNow.phase;
@@ -2098,6 +2127,8 @@ export default function createSky(canvas, {
     land.mark += (landTo.mark - land.mark) * landEase;
     land.coast += (landTo.coast - land.coast) * landEase;
     land.view += (landTo.view - land.view) * landEase;
+    // (the camera pans over some 3 seconds)
+    camEase = still ? 1 : 1 - Math.exp(-dt / 3);
     strike();
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
@@ -2360,6 +2391,9 @@ export default function createSky(canvas, {
         lit: Math.atan2(o.lit[0], o.lit[1]),
         alt: at?.alt ?? null,
         rel: at?.rel ?? null,
+        // (for the night camera: where it is in its round of the sky)
+        ha: at?.ha ?? null,
+        dec: at?.dec ?? null,
       };
       // (a moon newly placed in the sky starts there, not swept in)
       if (moonNow && (moonNow.alt === null) !== (moonTo.alt === null)) moonNow = { ...moonTo };
@@ -2371,6 +2405,7 @@ export default function createSky(canvas, {
     setStars({
       hour, day, lat, aurora = null,
     }) {
+      clockTo = { hour, day, lat };
       if (!stars) return;
       starsTo = {
         hour, day, lat, aurora,

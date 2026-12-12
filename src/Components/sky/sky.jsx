@@ -328,9 +328,14 @@ const Sky = () => {
 
       const resize = new ResizeObserver(() => sky.resize());
       resize.observe(canvas);
-      // the theme is set on <html>, or follows the system
+      // the theme is set on <html>, or follows the system. (Only that
+      // attribute: the sky itself writes its light onto <html>'s style
+      // every frame, and reading the page's colour back each time forces
+      // a style pass, milliseconds a frame on a phone)
       const scheme = new MutationObserver(theme);
-      scheme.observe(document.documentElement, { attributes: true });
+      scheme.observe(document.documentElement, {
+        attributes: true, attributeFilter: ['data-color-scheme'],
+      });
       const media = window.matchMedia?.('(prefers-color-scheme: dark)');
       media?.addEventListener?.('change', theme);
       document.addEventListener('visibilitychange', play);

@@ -12,9 +12,31 @@ const smooth = (a, b, v) => {
   return t * t * (3 - 2 * t);
 };
 
-// sRGB to linear and back, by a gamma of 2.2: near enough for a texture
+// sRGB to linear and back, by a gamma of 2.2: near enough for a texture.
+// Both by table: a pow() per channel per pixel is most of the cost on a
+// phone
 const LIN = new Float32Array(256).map((_, i) => (i / 255) ** 2.2);
-const toByte = (v) => Math.round(255 * Math.min(1, Math.max(0, v)) ** (1 / 2.2));
+const OUT_N = 4095;
+const OUT = new Uint8ClampedArray(OUT_N + 1)
+  .map((_, i) => Math.round(255 * (i / OUT_N) ** (1 / 2.2)));
+const toByte = (v) => {
+  if (v >= 1) return OUT[OUT_N];
+  return v > 0 ? OUT[Math.floor(v * OUT_N)] : 0;
+};
+
+// atan2 by a polynomial (within 1e-5 radians: far finer than a texel),
+// some times quicker than Math.atan2 per pixel
+const atan2 = (y, x) => {
+  const ax = x < 0 ? -x : x;
+  const ay = y < 0 ? -y : y;
+  const hi = ax > ay ? ax : ay;
+  const a = (ax > ay ? ay : ax) / (hi || 1);
+  const q = a * a;
+  let r = (((-0.0464964749 * q + 0.15931422) * q - 0.327622764) * q) * a + a;
+  if (ay > ax) r = 1.5707963 - r;
+  if (x < 0) r = 3.1415927 - r;
+  return y < 0 ? -r : r;
+};
 
 // (without the map: a plain grey highland)
 const FLAT = [0.36, 0.35, 0.33];
@@ -66,14 +88,19 @@ export const drawMoon = (out, size, {
         const z1 = mz * cb - my * sb;
         const bx = mx * cl + z1 * sl;
         const bz = z1 * cl - mx * sl;
-        let c = FLAT;
+        let c0 = FLAT[0];
+        let c1 = FLAT[1];
+        let c2 = FLAT[2];
         if (tex) {
-          const u = (0.5 + Math.atan2(bx, bz) / (2 * Math.PI)) * tex.width;
-          const v = (0.5 - Math.asin(Math.max(-1, Math.min(1, by))) / Math.PI) * tex.height;
+          const u = (0.5 + atan2(bx, bz) / (2 * Math.PI)) * tex.width;
+          const cy = Math.max(-1, Math.min(1, by));
+          const v = (0.5 - atan2(cy, Math.sqrt(1 - cy * cy)) / Math.PI) * tex.height;
           const tx = ((Math.floor(u) % tex.width) + tex.width) % tex.width;
           const ty = Math.min(tex.height - 1, Math.max(0, Math.floor(v)));
           const t = (ty * tex.width + tx) * 4;
-          c = [LIN[tex.data[t]], LIN[tex.data[t + 1]], LIN[tex.data[t + 2]]];
+          c0 = LIN[tex.data[t]];
+          c1 = LIN[tex.data[t + 1]];
+          c2 = LIN[tex.data[t + 2]];
         }
         const ci = mx * L[0] + my * L[1] + mz * L[2];
         const sunlit = smooth(-0.03, 0.08, ci);
@@ -81,9 +108,10 @@ export const drawMoon = (out, size, {
         const day = 1.35 * ls;
         // earthshine: a faint blue-grey that still shows the maria
         const k = (1 - sunlit) * earthshine;
-        px[i] = toByte(c[0] * (day * sunlit + k * 0.85));
-        px[i + 1] = toByte(c[1] * (day * sunlit + k * 0.95));
-        px[i + 2] = toByte(c[2] * (day * sunlit + k * 1.25));
+        const d = day * sunlit;
+        px[i] = toByte(c0 * (d + k * 0.85));
+        px[i + 1] = toByte(c1 * (d + k * 0.95));
+        px[i + 2] = toByte(c2 * (d + k * 1.25));
         px[i + 3] = Math.round(255 * edge);
       }
     }

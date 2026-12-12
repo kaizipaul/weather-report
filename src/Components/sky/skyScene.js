@@ -35,7 +35,7 @@ import createGlass from './precipitation/glass';
 import createLightning, { flashAt, flashNow } from './precipitation/lightning';
 import createSkyLenses from './skyLenses';
 import {
-  lensLook, readLenses, setLensEngine, setLensRequest,
+  hasLenses, lensLook, readLenses, setLensEngine, setLensRequest,
 } from './lenses';
 import {
   skyOrientation, horizontal, sunEquatorial,
@@ -1344,7 +1344,9 @@ export default function createSky(canvas, {
   let lensKey = '';
   let lensList = [];
   const readLensState = () => {
-    lensList = readLenses(canvas.getBoundingClientRect());
+    // (reading a box forces the page's layout: on a phone, milliseconds
+    // every frame, so only when there are panels to find)
+    lensList = hasLenses() ? readLenses(canvas.getBoundingClientRect()) : [];
     const look = lensLook();
     const key = lensList.length
       ? JSON.stringify([lensList.map((l) => [l.x, l.y, l.w, l.h, l.r].map(Math.round)), look])
@@ -1353,7 +1355,10 @@ export default function createSky(canvas, {
     lensKey = key;
     return moved;
   };
-  const drawLenses = () => lenses.draw(lensList, lensLook(), canvas.clientHeight);
+  // (its height is a layout read too: only with lenses to draw)
+  const drawLenses = () => {
+    if (lensList.length) lenses.draw(lensList, lensLook(), canvas.clientHeight);
+  };
 
   // snow: lit flakes, swirling in the wind (precipitation/snow.js)
   const snow = createSnow();

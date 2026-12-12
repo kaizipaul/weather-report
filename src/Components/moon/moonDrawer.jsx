@@ -86,6 +86,8 @@ const MoonDrawer = ({
   // (the day the drawer opened on: the ruler counts from it)
   const [base, setBase] = useState(() => Date.now());
   const [pos, setPos] = useState(0);
+  // (while the tape is held, the disc draws quick and soft)
+  const [dragging, setDragging] = useState(false);
   const [side, setSide] = useState('right');
   useEffect(() => {
     if (!open) return;
@@ -129,7 +131,6 @@ const MoonDrawer = ({
       open={open}
       onOpenChange={onOpenChange}
       side={side}
-      snapPoints={side === 'bottom' ? [0.92] : undefined}
     >
       <DrawerContent className="moon-sheet" data-side={side}>
         {side === 'bottom' && <div className="sheet-grip" aria-hidden="true" />}
@@ -157,6 +158,7 @@ const MoonDrawer = ({
                   lit={look.lit}
                   libration={look.libration}
                   label={`${facts.name}, ${pct}% lit`}
+                  quick={dragging || pos !== sel}
                 />
               </span>
               <figcaption className="moon-hero-text">
@@ -180,25 +182,28 @@ const MoonDrawer = ({
                 <p className="moon-fact-value">{`${Math.round(facts.km).toLocaleString()} km`}</p>
               </div>
             </div>
-
-            <div className="moon-days">
-              <div className="moon-days-row">
-                <label className="moon-days-label" htmlFor="moon-ruler-day">{dayText}</label>
-                {sel !== 0 && (
-                  <Button className="pill-button moon-today" onClick={() => setPos(0)}>
-                    <RotateCcw aria-hidden="true" />
-                    Today
-                  </Button>
-                )}
-              </div>
-              <MoonRuler
-                value={pos}
-                onChange={setPos}
-                days={ruler.days}
-                marks={ruler.marks}
-                valueText={dayText}
-              />
+          </div>
+        )}
+        {/* (pinned under the scrolling facts: always in reach) */}
+        {facts && (
+          <div className="moon-days">
+            <div className="moon-days-row">
+              <p className="moon-days-label">{dayText}</p>
+              {sel !== 0 && (
+                <Button className="pill-button moon-today" onClick={() => setPos(0)}>
+                  <RotateCcw aria-hidden="true" />
+                  Today
+                </Button>
+              )}
             </div>
+            <MoonRuler
+              value={pos}
+              onChange={setPos}
+              days={ruler.days}
+              marks={ruler.marks}
+              valueText={dayText}
+              onDragChange={setDragging}
+            />
           </div>
         )}
       </DrawerContent>

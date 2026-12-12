@@ -11,7 +11,7 @@ export const SPAN = 14;
 const clamp = (v) => Math.max(-SPAN, Math.min(SPAN, v));
 
 const MoonRuler = ({
-  value, onChange, days, marks, valueText,
+  value, onChange, days, marks, valueText, onDragChange = null,
 }) => {
   const drag = useRef(null);
   const [dragging, setDragging] = useState(false);
@@ -21,6 +21,7 @@ const MoonRuler = ({
     e.currentTarget.setPointerCapture?.(e.pointerId);
     drag.current = { x: e.clientX, from: value, moved: 0 };
     setDragging(true);
+    onDragChange?.(true);
   };
   const move = (e) => {
     const d = drag.current;
@@ -34,6 +35,7 @@ const MoonRuler = ({
     if (!d) return;
     drag.current = null;
     setDragging(false);
+    onDragChange?.(false);
     if (d.moved < 4 && e.type === 'pointerup') {
       const box = e.currentTarget.getBoundingClientRect();
       onChange(clamp(Math.round(d.from + (e.clientX - box.left - box.width / 2) / PX_DAY)));
@@ -113,6 +115,8 @@ MoonRuler.propTypes = {
     quarter: PropTypes.number,
   })).isRequired,
   valueText: PropTypes.string.isRequired,
+  // told when a drag starts and ends
+  onDragChange: PropTypes.func,
 };
 
 export default MoonRuler;

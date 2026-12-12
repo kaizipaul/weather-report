@@ -37,13 +37,17 @@ const loadMap = () => {
   return mapPromise;
 };
 
+// (the least time between quick draws, ms)
+const QUICK_MS = 33;
+
 // (jsdom has no 2D canvas, and says so loudly)
 const canDraw = typeof navigator === 'undefined' || !/jsdom/i.test(navigator.userAgent);
 
 const MoonDisc = ({
-  size, phase, north = 0, lit = null, libration = null, label, className = '',
+  size, phase, north = 0, lit = null, libration = null, label, className = '', quick = false,
 }) => {
   const ref = useRef(null);
+  const drawnAt = useRef(0);
   const [map, setMap] = useState(null);
   useEffect(() => {
     if (!canDraw) return undefined;
@@ -57,23 +61,35 @@ const MoonDisc = ({
   useEffect(() => {
     const canvas = ref.current;
     if (!canDraw || !canvas) return undefined;
-    // (once a frame at most, however fast a drag changes the day)
-    const frame = requestAnimationFrame(() => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const px = Math.round(size * Math.min(2, window.devicePixelRatio || 1));
-      if (canvas.width !== px) {
-        canvas.width = px;
-        canvas.height = px;
-      }
-      const img = ctx.createImageData(px, px);
-      drawMoon(img.data, px, {
-        tex: map, phase, north, lit, l, b,
+    // Once a frame at most, however fast a drag changes the day; and while
+    // it is on the move (quick), at three quarters of a pixel per CSS pixel
+    // and 30 times a second at most: a phone then keeps the tape at 60
+    // frames a second. Sharp again the moment it stops.
+    let frame = 0;
+    const draw = () => {
+      frame = requestAnimationFrame(() => {
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const px = Math.round(size * (quick ? 0.75 : Math.min(2, window.devicePixelRatio || 1)));
+        if (canvas.width !== px) {
+          canvas.width = px;
+          canvas.height = px;
+        }
+        const img = ctx.createImageData(px, px);
+        drawMoon(img.data, px, {
+          tex: map, phase, north, lit, l, b,
+        });
+        ctx.putImageData(img, 0, 0);
+        drawnAt.current = performance.now();
       });
-      ctx.putImageData(img, 0, 0);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [size, map, phase, north, lit, l, b]);
+    };
+    const wait = quick ? Math.max(0, QUICK_MS - (performance.now() - drawnAt.current)) : 0;
+    const timer = setTimeout(draw, wait);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
+  }, [size, map, phase, north, lit, l, b, quick]);
 
   return (
     <canvas
@@ -96,6 +112,7 @@ MoonDisc.propTypes = {
   libration: PropTypes.shape({ l: PropTypes.number, b: PropTypes.number }),
   label: PropTypes.string.isRequired,
   className: PropTypes.string,
+  quick: PropTypes.bool,
 };
 
 export default MoonDisc;

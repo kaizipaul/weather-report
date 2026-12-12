@@ -11,10 +11,15 @@ export const timeOf = (ms, utcOffset = 0) => {
   return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
 };
 
-// "Sat 12 Dec"
-export const dateOf = (ms, utcOffset = 0) => local(ms, utcOffset).toLocaleDateString(undefined, {
-  weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
-});
+// "Sat 12 Dec" (one formatter, made once: making one is slow, and a drag
+// asks on every move)
+let dateFormat = null;
+export const dateOf = (ms, utcOffset = 0) => {
+  dateFormat ??= new Intl.DateTimeFormat(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+  });
+  return dateFormat.format(local(ms, utcOffset));
+};
 
 // whole days from the city's day at `from` to its day at `ms`
 export const daysBetween = (from, ms, utcOffset = 0) => {

@@ -86,8 +86,8 @@
 .moon-sheet[data-side='bottom'] {
   width: 100%;
   max-width: var(--content-width);
-  height: 100dvh;
-  max-height: none;
+  height: auto;
+  max-height: 94%;
   margin: 0 auto;
   padding: 0;
   border: 0;
@@ -125,8 +125,9 @@
   flex: 1;
   flex-direction: column;
   gap: 1rem;
-  padding: 0.25rem var(--gutter) calc(1.25rem + env(safe-area-inset-bottom));
+  padding: 0.25rem var(--gutter) 1rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .moon-hero {
@@ -243,9 +244,11 @@
 
 .moon-days {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 0.35rem;
-  margin-top: auto;
+  padding: 0.5rem var(--gutter) calc(1rem + env(safe-area-inset-bottom));
+  box-shadow: 0 -1px 0 var(--hairline);
 }
 
 .moon-days-row {

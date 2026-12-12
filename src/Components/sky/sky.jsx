@@ -3,6 +3,7 @@ import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
 import { moonPhase, moonUp } from './celestial/moonPhase';
 import { moonOrientation } from './celestial/moonTilt';
+import { moonEphemeris, moonSky } from './celestial/moonPosition';
 import { minutes, sunCycle } from './sunCycle';
 import { dayOfYear, declination, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
@@ -633,9 +634,11 @@ const Sky = () => {
     });
   }, [ready, starKey]);
 
-  // tonight's moon, hung the way the city sees it (its face and lit edge
-  // turned by the latitude and the hour: celestial/moonTilt.js), and only
-  // while it is above the city's horizon; checked again each hour
+  // tonight's moon, where it truly is in the city's sky (its place from
+  // the date: celestial/moonPosition.js), hung the way the city sees it
+  // (its face and lit edge turned by the latitude and the hour:
+  // celestial/moonTilt.js); moved as the sky's hour moves, and every few
+  // minutes as the moon itself goes round
   const clock = minutes(weather?.localTime);
   const labMoon = lab.set.moon ?? null;
   // (?moon= too: a scene swapped in by popstate may change only the moon)
@@ -643,16 +646,26 @@ const Sky = () => {
   useEffect(() => {
     if (!ready) return undefined;
     const update = () => {
-      const phase = debugMoon ?? labMoon ?? moonPhase();
+      // (a phase set by hand sits on the sun's path; else the moon's true
+      // phase and its swing off the path, for now)
+      const set = debugMoon ?? labMoon;
+      const eph = moonEphemeris();
+      const phase = set ?? eph.phase;
+      const beta = set === null || set === undefined ? eph.beta : 0;
       const [hour, day, lat] = starKey ? starKey.split(',').map(Number) : [];
-      const orient = moonOrientation({
-        phase, hour, day, lat,
-      });
-      skyRef.current?.setMoon(phase, moonUp(phase, clock), orient);
+      const where = {
+        phase, beta, hour, day, lat,
+      };
+      const at = moonSky(where);
+      // (up as its disk clears the horizon; with no city yet, the old
+      // reckoning by its phase and the clock)
+      const up = at
+        ? Math.min(1, Math.max(0, (at.alt + 0.03) / 0.05)) : moonUp(phase, clock);
+      skyRef.current?.setMoon(phase, up, moonOrientation(where), at);
     };
     update();
-    const hourly = setInterval(update, 3600000);
-    return () => clearInterval(hourly);
+    const every = setInterval(update, 300000);
+    return () => clearInterval(every);
   }, [ready, starKey, clock, labMoon, debugMoon]);
 
   return (

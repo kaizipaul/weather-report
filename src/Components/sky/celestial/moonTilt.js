@@ -1,4 +1,5 @@
 import { sunEquatorial } from './skyOrientation';
+import { moonSky } from './moonPosition';
 
 // Which way up the moon hangs, seen from a city: its face turned as the
 // sky turns it, its lit edge toward the sun. Near the equator an evening
@@ -7,16 +8,15 @@ import { sunEquatorial } from './skyOrientation';
 // equator the whole face is upside down. And through the night the face
 // turns with the sky, as every star round the pole does.
 //
-// The moon is put on the ecliptic `phase` of a turn east of the sun (the
-// phase is its age, the elongation near enough; its 5° off the ecliptic
-// left out), at its hour angle from the sun's (`hour`, radians from solar
-// noon), and both are seen against the zenith from latitude `lat`
-// (degrees). Returns, on the screen (x right, y up, the zenith up):
+// The moon is where moonPosition.js puts it: `phase` of a turn east of
+// the sun, `beta` above or below its path (radians), at its hour angle
+// from the sun's (`hour`, radians from solar noon); both are seen against
+// the zenith from latitude `lat` (degrees). Returns, on the screen (x
+// right, y up, the zenith up):
 //   north  the direction of the moon's north (the celestial pole's way)
 //   lit    the direction of its lit edge, in the moon's own frame (x its
 //          east limb, toward the sky's west; y its north)
 const RAD = Math.PI / 180;
-const OBLIQUITY = 23.44 * RAD;
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [
@@ -37,17 +37,17 @@ const enu = (h, dec, phi) => [
 ];
 
 export const moonOrientation = ({
-  phase, hour, day, lat,
+  phase, beta = 0, hour, day, lat,
 }) => {
   const fallback = { north: [0, lat < 0 ? -1 : 1], lit: [phase % 1 < 0.5 ? 1 : -1, 0] };
   if (![phase, hour, day, lat].every(Number.isFinite)) return fallback;
   const phi = lat * RAD;
   const sun = sunEquatorial(day);
-  const lambdaSun = ((2 * Math.PI) / 365.2422) * (day - 80);
-  const lambda = lambdaSun + phase * 2 * Math.PI;
-  const ra = Math.atan2(Math.cos(OBLIQUITY) * Math.sin(lambda), Math.cos(lambda));
-  const dec = Math.asin(Math.sin(OBLIQUITY) * Math.sin(lambda));
-  const m = enu(hour + sun.ra - ra, dec, phi);
+  const moon = moonSky({
+    phase, beta, hour, day, lat,
+  });
+  if (!moon) return fallback;
+  const m = enu(moon.ha, moon.dec, phi);
   const s = enu(hour, sun.dec, phi);
   const pole = [0, Math.cos(phi), Math.sin(phi)];
   // the screen at the moon: the zenith's way up, right as seen facing it

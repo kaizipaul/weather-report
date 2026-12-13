@@ -944,12 +944,28 @@ export const RESOLVE_FRAGMENT = /* glsl */`
   uniform vec2 uTexel;
   uniform float uBlend, uStride;
   uniform vec2 uOffset;
+  // the view now and the view the history was drawn from: the clouds are
+  // seen from a fixed eye, so as the camera turns each one only moves
+  // across the screen, and where it was is exact
+  uniform vec3 uCamFwd, uCamRight, uCamUp, uPrevFwd, uPrevRight, uPrevUp;
+  uniform vec2 uTan;
   varying vec2 vUv;
 
   void main() {
     vec2 p = floor(gl_FragCoord.xy);
     vec2 c = (floor(p / uStride) + 0.5) * uTexel;
     vec4 cur = texture2D(tCurrent, c);
+    // where this pixel's sky was in the history
+    vec2 ndc = vUv * 2.0 - 1.0;
+    vec3 d = uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp;
+    float f = dot(d, uPrevFwd);
+    vec2 h = vec2(dot(d, uPrevRight) / (f * uTan.x), dot(d, uPrevUp) / (f * uTan.y)) * 0.5 + 0.5;
+    // (just turned into view: no history; this frame's march, smoothly
+    // scaled up, until its own pixels come round)
+    if (f <= 0.0 || any(lessThan(h, vec2(0.0))) || any(greaterThan(h, vec2(1.0)))) {
+      gl_FragColor = texture2D(tCurrent, vUv);
+      return;
+    }
     vec4 lo = cur, hi = cur;
     for (int y = -1; y <= 1; y++)
     for (int x = -1; x <= 1; x++) {
@@ -957,7 +973,7 @@ export const RESOLVE_FRAGMENT = /* glsl */`
       lo = min(lo, n);
       hi = max(hi, n);
     }
-    vec4 hist = clamp(texture2D(tHistory, vUv), lo, hi);
+    vec4 hist = clamp(texture2D(tHistory, h), lo, hi);
     bool mine = all(equal(mod(p, uStride), uOffset));
     gl_FragColor = mine ? mix(hist, cur, uBlend) : hist;
   }

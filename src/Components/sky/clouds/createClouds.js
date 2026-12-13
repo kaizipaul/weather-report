@@ -232,6 +232,13 @@ export default function createClouds(renderer, {
       uBlend: { value: 1 },
       uStride: { value: 1 },
       uOffset: { value: new Vector2() },
+      uCamFwd: march.uniforms.uCamFwd,
+      uCamRight: march.uniforms.uCamRight,
+      uCamUp: march.uniforms.uCamUp,
+      uTan: march.uniforms.uTan,
+      uPrevFwd: { value: new Vector3() },
+      uPrevRight: { value: new Vector3() },
+      uPrevUp: { value: new Vector3() },
     },
   });
   march.uniforms.uStride = resolve.uniforms.uStride;
@@ -274,7 +281,6 @@ export default function createClouds(renderer, {
   const drawMap = sunMap && banded(sunMap, mapPass, SUN_MAP.n, SUN_MAP.n,
     bands, () => march.uniforms.uLightDir.value);
 
-  const lastFwd = new Vector3();
   const api = {
     // the latest result (it swaps between two targets every frame)
     get texture() { return history.texture; },
@@ -300,11 +306,8 @@ export default function createClouds(renderer, {
       if (blend >= 1) fresh = true;
       if (drawColumns) drawColumns();
       if (drawMap) drawMap();
-      // (and whole while the view turns: the history would trail it)
-      const fwd = march.uniforms.uCamFwd.value;
-      const turning = lastFwd.angleTo(fwd) > 1e-4;
-      lastFwd.copy(fwd);
-      const whole = !interleave || full || fresh || turning || blend > 0.5;
+      // (as the view turns the history is moved with it: RESOLVE_FRAGMENT)
+      const whole = !interleave || full || fresh || blend > 0.5;
       const into = whole ? current : sparse;
       const r = resolve.uniforms;
       r.uStride.value = whole ? 1 : 2;
@@ -316,6 +319,11 @@ export default function createClouds(renderer, {
       resolve.uniforms.tHistory.value = history.texture;
       resolve.uniforms.uBlend.value = fresh ? 1 : blend;
       draw(resolve, resolved);
+      // (the view this history is drawn from)
+      const ru = resolve.uniforms;
+      ru.uPrevFwd.value.copy(ru.uCamFwd.value);
+      ru.uPrevRight.value.copy(ru.uCamRight.value);
+      ru.uPrevUp.value.copy(ru.uCamUp.value);
       // the result is next frame's history
       [history, resolved] = [resolved, history];
       fresh = false;

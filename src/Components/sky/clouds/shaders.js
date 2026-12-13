@@ -103,8 +103,21 @@ const CLOUD_COMMON = /* glsl */`
     cSc = uFlat * (1.0 - cSheet);
   }
   // worked out from the weather there (weatherAt) and the noise
+  // (and whether there is no cloud in it at any height: no cover, no
+  // stratus sheet to close over it, no anvil spreading above it)
+  bool cEmpty = true;
   void columnFrom(vec2 xz, vec4 wx) {
     columnKind();
+    cEmpty = wx.x <= 0.0 && cSheet * uCover <= 0.0 && (uStorm <= 0.0 || wx.z <= 0.45);
+    if (cEmpty) {
+      // (nothing to read the lumps and rolls for)
+      cWx = wx;
+      cCoverage = 0.0;
+      cBase0 = BASE;
+      cTop = BASE + 1.0;
+      gLump = 0.5;
+      return;
+    }
     float coverage = wx.x;
     // the deck's thickness grows with how heavy the weather is; towers
     // climb from it, to 9 km in a storm
@@ -227,6 +240,7 @@ const CLOUD_COMMON = /* glsl */`
     gBase = 0.0;
     if (h < BASE - 0.5 || h > TOP) return 0.0;
     column(pos.xz);
+    if (cEmpty) return 0.0;
     float base = shapeAt(pos, h);
     gBase = base;
     if (base <= 0.0 || cheap) return base;

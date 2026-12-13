@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLOUD_TIERS, COLUMN_MAP, SUN_MAP, SUN_MAP_BANDS, cloudDefines,
+  CLOUD_TIERS, COLUMN_MAP, INTERLEAVE, SUN_MAP, SUN_MAP_BANDS, cloudDefines,
 } from './createClouds';
 
 describe('cloud tiers', () => {
@@ -41,5 +41,12 @@ describe('the weather map', () => {
 
   it('splits into whole bands of rows', () => {
     expect(Number.isInteger(COLUMN_MAP.n / COLUMN_MAP.bands)).toBe(true);
+  });
+});
+
+describe('the interleaved march', () => {
+  it('visits each pixel of a 2 × 2 block once in four frames', () => {
+    const seen = new Set(INTERLEAVE.map(([x, y]) => `${x},${y}`));
+    expect(seen).toEqual(new Set(['0,0', '0,1', '1,0', '1,1']));
   });
 });

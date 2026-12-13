@@ -1111,13 +1111,15 @@ export const gustAt = (t) => {
  * scene: 'sky' (the default) or 'land', the scene it starts on (setScene).
  * sunMap: false to work the light shafts' cloud shadows out per pixel
  * (no shadow map: clouds/createClouds.js), for comparing; columnMap:
- * false to work the clouds' weather out at every step (no column map).
+ * false to work the clouds' weather out at every step (no column map);
+ * interleave: false to march every cloud pixel every frame.
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  sunMap = true, columnMap = true, onSlow = null, onLight = null, onFlash = null, onStrike = null, scene = 'sky',
+  sunMap = true, columnMap = true, interleave = true, onSlow = null, onLight = null,
+  onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
@@ -1171,6 +1173,7 @@ export default function createSky(canvas, {
       landmark: markUniforms,
       sunMap,
       columnMap,
+      interleave,
     })
     : null;
   const stars = physical ? createStarField(renderer, {
@@ -2095,7 +2098,7 @@ export default function createSky(canvas, {
     if (clouds) {
       updateAtmosphere();
       clouds.reset();
-      for (let i = 0; i < (still ? 32 : 4); i += 1) clouds.render(1 / (i + 1));
+      for (let i = 0; i < (still ? 32 : 4); i += 1) clouds.render(1 / (i + 1), true);
     }
     drawSky();
     present();
@@ -2286,7 +2289,7 @@ export default function createSky(canvas, {
       if (clouds) {
         updateAtmosphere();
         clouds.reset();
-        for (let i = 0; i < passes; i += 1) clouds.render(1 / (i + 1));
+        for (let i = 0; i < passes; i += 1) clouds.render(1 / (i + 1), true);
       }
       drawSky();
       present();

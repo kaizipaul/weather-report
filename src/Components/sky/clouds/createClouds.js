@@ -23,6 +23,10 @@ export const CLOUD_TIERS = {
   high: { steps: 96, scale: 0.75, mask: 384 },
 };
 
+// the order the four pixels of each 2 × 2 block are marched in (across
+// the diagonal first, so each frame's pixels are spread evenly)
+export const INTERLEAVE = [[0, 0], [1, 1], [1, 0], [0, 1]];
+
 // the clouds' shadow map (sunVisible in shaders.js): its texels across,
 // the half-width of ground it covers (km), and how many bands of rows it
 // is redrawn in, one a frame (the clouds drift a few metres meanwhile)
@@ -70,7 +74,7 @@ const target = () => new WebGLRenderTarget(1, 1, {
  */
 export default function createClouds(renderer, {
   view, light, transmittance, sunDir, moonDir, tier = 'mid', landmark = {}, sunMap: useMap = true,
-  columnMap: useColumns = true,
+  columnMap: useColumns = true, interleave = true,
 }) {
   const tierSet = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const { steps, scale, mask: maskSize } = tierSet;
@@ -93,6 +97,8 @@ export default function createClouds(renderer, {
   scene.add(quad);
 
   const current = target();
+  // (the interleaved march: one pixel in each 2 × 2 block a frame)
+  const sparse = target();
   let history = target();
   let resolved = target();
 
@@ -224,8 +230,12 @@ export default function createClouds(renderer, {
       tHistory: { value: history.texture },
       uTexel: { value: new Vector2(1, 1) },
       uBlend: { value: 1 },
+      uStride: { value: 1 },
+      uOffset: { value: new Vector2() },
     },
   });
+  march.uniforms.uStride = resolve.uniforms.uStride;
+  march.uniforms.uOffset = resolve.uniforms.uOffset;
 
   let fresh = true;
   let frame = 0;
@@ -264,6 +274,7 @@ export default function createClouds(renderer, {
   const drawMap = sunMap && banded(sunMap, mapPass, SUN_MAP.n, SUN_MAP.n,
     bands, () => march.uniforms.uLightDir.value);
 
+  const lastFwd = new Vector3();
   const api = {
     // the latest result (it swaps between two targets every frame)
     get texture() { return history.texture; },
@@ -272,21 +283,36 @@ export default function createClouds(renderer, {
       const cw = Math.max(1, Math.round(w * scale));
       const ch = Math.max(1, Math.round(h * scale));
       [current, history, resolved].forEach((t) => t.setSize(cw, ch));
+      sparse.setSize(Math.ceil(cw / 2), Math.ceil(ch / 2));
       march.uniforms.uRes.value.set(cw, ch);
       march.uniforms.uTan.value.set(view.tan.x, view.tan.y);
-      resolve.uniforms.uTexel.value.set(1 / cw, 1 / ch);
       fresh = true;
     },
     // one jittered march, blended into the history (`blend` is how much of
-    // this frame to take: ~0.2 for a steady sky, 1 to start over)
-    render(blend = 0.2) {
+    // this frame to take: ~0.2 for a steady sky, 1 to start over). It
+    // marches one pixel in four, in turn (INTERLEAVE), unless `full`: a
+    // still, or starting over, or a lightning flash (blend over 0.5),
+    // which can't wait four frames
+    render(blend = 0.2, full = false) {
       const prev = renderer.getRenderTarget();
       march.uniforms.uFrame.value = frame;
       frame = (frame + 1) % 1024;
       if (blend >= 1) fresh = true;
       if (drawColumns) drawColumns();
       if (drawMap) drawMap();
-      draw(march, current);
+      // (and whole while the view turns: the history would trail it)
+      const fwd = march.uniforms.uCamFwd.value;
+      const turning = lastFwd.angleTo(fwd) > 1e-4;
+      lastFwd.copy(fwd);
+      const whole = !interleave || full || fresh || turning || blend > 0.5;
+      const into = whole ? current : sparse;
+      const r = resolve.uniforms;
+      r.uStride.value = whole ? 1 : 2;
+      if (whole) r.uOffset.value.set(0, 0);
+      else r.uOffset.value.set(...INTERLEAVE[frame % 4]);
+      r.uTexel.value.set(1 / into.width, 1 / into.height);
+      r.tCurrent.value = into.texture;
+      draw(march, into);
       resolve.uniforms.tHistory.value = history.texture;
       resolve.uniforms.uBlend.value = fresh ? 1 : blend;
       draw(resolve, resolved);
@@ -308,7 +334,7 @@ export default function createClouds(renderer, {
     },
     reset() { fresh = true; },
     dispose() {
-      [current, history, resolved, maskTarget, noise.shape, noise.detail, sunMap, columns]
+      [current, sparse, history, resolved, maskTarget, noise.shape, noise.detail, sunMap, columns]
         .forEach((t) => t && t.dispose());
       [march, resolve, sunMask, mapPass, columnPass].forEach((m) => m && m.dispose());
       quad.geometry.dispose();

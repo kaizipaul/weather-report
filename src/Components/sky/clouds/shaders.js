@@ -649,9 +649,14 @@ const CLOUD_COMMON = /* glsl */`
 export const CLOUD_FRAGMENT = /* glsl */`
   ${CLOUD_COMMON}
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  // (marched one pixel in each uStride × uStride block a frame, the one at
+  // uOffset in it: each texel here stands for that pixel; see RESOLVE)
+  uniform vec2 uOffset;
+  uniform float uStride;
 
   void main() {
-    vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+    vec2 px = floor(gl_FragCoord.xy) * uStride + uOffset + 0.5;
+    vec2 ndc = px / uRes * 2.0 - 1.0;
     vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
     // (greyed under a heavy deck: see overcastLight)
     float oc = smoothstep(0.6, 0.95, uCover);
@@ -661,7 +666,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // the ground lit by the sun and sky, but in the clouds' own shadow: a
     // heavy deck lets only a few percent through
     float shadow = mix(1.0, 0.06, uCover * uDark * uDark);
-    float jitter = ign(gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0));
+    float jitter = ign(px + 5.588238 * mod(uFrame, 64.0));
 
     // ---- the air in front: fog and the shafts of light ----
     // (as far as the cloud base, or the ground below the horizon, the sea
@@ -913,25 +918,33 @@ export const COLUMN_FRAGMENT = /* glsl */`
 `;
 
 // Temporal accumulation: each frame's march (jittered) is blended into the
-// running average, after clamping that average to what this frame's 3×3
+// running average, after clamping that average to what this frame's
 // neighbourhood allows, so drifting clouds and lightning don't smear.
+// (Interleaved, the march has one pixel in each uStride × uStride block,
+// the one at uOffset: that pixel takes it, the rest keep their history,
+// clamped by the marched pixels round them, until their turn comes; after
+// Schneider's Nubis, which marches 1 in 16)
 export const RESOLVE_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tCurrent, tHistory;
   uniform vec2 uTexel;
-  uniform float uBlend;
+  uniform float uBlend, uStride;
+  uniform vec2 uOffset;
   varying vec2 vUv;
 
   void main() {
-    vec4 cur = texture2D(tCurrent, vUv);
+    vec2 p = floor(gl_FragCoord.xy);
+    vec2 c = (floor(p / uStride) + 0.5) * uTexel;
+    vec4 cur = texture2D(tCurrent, c);
     vec4 lo = cur, hi = cur;
     for (int y = -1; y <= 1; y++)
     for (int x = -1; x <= 1; x++) {
-      vec4 n = texture2D(tCurrent, vUv + vec2(x, y) * uTexel);
+      vec4 n = texture2D(tCurrent, c + vec2(x, y) * uTexel);
       lo = min(lo, n);
       hi = max(hi, n);
     }
     vec4 hist = clamp(texture2D(tHistory, vUv), lo, hi);
-    gl_FragColor = mix(hist, cur, uBlend);
+    bool mine = all(equal(mod(p, uStride), uOffset));
+    gl_FragColor = mine ? mix(hist, cur, uBlend) : hist;
   }
 `;

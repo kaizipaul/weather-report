@@ -89,6 +89,8 @@ const readDebug = () => {
     sunMap: q.get('sunmap') !== '0',
     // ?columnmap=0: the clouds' weather worked out at every step
     columnMap: q.get('columnmap') !== '0',
+    // ?interleave=0: every cloud pixel marched every frame
+    interleave: q.get('interleave') !== '0',
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
@@ -295,6 +297,7 @@ const Sky = () => {
           flash: debug.flash,
           sunMap: debug.sunMap,
           columnMap: debug.columnMap,
+          interleave: debug.interleave,
           onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);

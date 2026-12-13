@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_TIERS, cloudDefines } from './createClouds';
+import {
+  CLOUD_TIERS, SUN_MAP, SUN_MAP_BANDS, cloudDefines,
+} from './createClouds';
 
 describe('cloud tiers', () => {
   it('gives lite lighter inner loops, and mid and high the shader\'s own', () => {
@@ -16,5 +18,18 @@ describe('cloud tiers', () => {
     const reach = (first * (grow ** n - 1)) / (grow - 1);
     expect(reach).toBeGreaterThan(3.6);
     expect(reach).toBeLessThan(4.4);
+  });
+});
+
+describe('the clouds\' shadow map', () => {
+  it('splits into whole bands of rows on every tier', () => {
+    [SUN_MAP.bands, ...Object.values(SUN_MAP_BANDS)].forEach((bands) => {
+      expect(Number.isInteger(SUN_MAP.n / bands)).toBe(true);
+    });
+  });
+
+  it('covers the fog march (40 km) in texels under 100 m', () => {
+    expect(SUN_MAP.r).toBeGreaterThanOrEqual(40);
+    expect((2 * SUN_MAP.r * 1000) / SUN_MAP.n).toBeLessThan(100);
   });
 });

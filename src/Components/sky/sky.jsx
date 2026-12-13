@@ -85,6 +85,8 @@ const readDebug = () => {
     tier: q.get('sky') || 'auto',
     grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
     flash: q.get('flash') === '1',
+    // ?sunmap=0: no shadow map for the light shafts (clouds/createClouds.js)
+    sunMap: q.get('sunmap') !== '0',
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
@@ -289,6 +291,7 @@ const Sky = () => {
           scene: sceneRef.current,
           gradeMode: debug.grade,
           flash: debug.flash,
+          sunMap: debug.sunMap,
           onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);

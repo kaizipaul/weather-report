@@ -222,25 +222,46 @@ const CLOUD_COMMON = /* glsl */`
   }
 
   // how much sunlight reaches a point in the air below the clouds: follow
-  // the light up through the cloud layer at a few heights (cheap density,
-  // no detail) and take what gets through. Clouds are near opaque, so this
-  // is mostly 0 or 1: the shafts and the shadows between them.
-  float sunVisible(vec3 pos, float h) {
-    if (uCover < 0.01) return 1.0;
-    float ly = max(uLightDir.y, 0.02);
+  // the light up through the cloud layer at a few heights and take what
+  // gets through. Clouds are near opaque, so this is mostly 0 or 1: the
+  // shafts and the shadows between them.
+  // It depends only on where the point's line to the light meets the
+  // ground (p0): the clouds' shadow on the ground plane, cast along the
+  // light. So it is a map (SUNMAP_FRAGMENT), filled a band at a time,
+  // and the fog march reads it, instead of the cloud three times a step
+  // (the idea from Cloud Lab's light cache, lovisdotio/cloud-lab).
+  // (the light's slope: no lower than 2°, so a shadow is cast from no more
+  // than ~90 km away)
+  float shadowSlope() { return max(uLightDir.y, 0.036); }
+  float shadowAt(vec2 p0) {
+    float ly = shadowSlope();
     float od = 0.0;
     // (a stratus deck hangs lower and is thinner: look for it there)
     float lo = BASE - 0.45 * smoothstep(0.75, 1.0, uFlat) + mix(0.3, 0.2, uFlat);
     for (int k = 0; k < 3; k++) {
       float hs = lo + float(k) * mix(1.0, 0.3, uFlat);
-      float s = min((hs - h) / ly, 90.0);
-      vec3 q = pos + uLightDir * s;
+      vec2 q = p0 + uLightDir.xz * (hs / ly);
       // (the full shape: the cheap one, without the detail that erodes it,
       // leaves a thin film everywhere, which would shadow all the air)
-      od += smoothstep(0.05, 0.12, density(vec3(q.x, 0.0, q.z), hs, false));
+      od += smoothstep(0.05, 0.12, density(vec3(q.x, 0.0, q.y), hs, false));
     }
     // (steep: crisp shadow edges, so the shafts have hard sides)
     return exp(-od * 6.0);
+  }
+  #ifdef SUN_MAP
+  uniform sampler2D tSunMap;
+  #endif
+  float sunVisible(vec3 pos, float h) {
+    if (uCover < 0.01) return 1.0;
+    vec2 p0 = pos.xz - uLightDir.xz * (h / shadowSlope());
+    #ifdef SUN_MAP
+    vec2 uv = p0 / (2.0 * SUN_MAP_R) + 0.5;
+    // (beyond the map's edge, a texel in: work it out here)
+    if (max(abs(uv.x - 0.5), abs(uv.y - 0.5)) < 0.5 - 1.0 / float(SUN_MAP_N)) {
+      return texture2D(tSunMap, uv).r;
+    }
+    #endif
+    return shadowAt(p0);
   }
 
   // rain falling from the cloud base: curtains where the showers are
@@ -801,6 +822,18 @@ export const SUNMASK_FRAGMENT = /* glsl */`
     }
     float T = exp(-od * SIGMA * mix(1.0, 2.2, uDark));
     gl_FragColor = vec4(T, T, T, 1.0);
+  }
+`;
+
+// The clouds' shadow map (see sunVisible): a square of ground round the
+// viewer, each texel what of the light gets through the clouds above it,
+// along the light. Drawn a band of rows per frame.
+export const SUNMAP_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
+  void main() {
+    vec2 p0 = (gl_FragCoord.xy / float(SUN_MAP_N) - 0.5) * 2.0 * SUN_MAP_R;
+    float v = uCover < 0.01 ? 1.0 : shadowAt(p0);
+    gl_FragColor = vec4(v, v, v, 1.0);
   }
 `;
 

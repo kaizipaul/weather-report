@@ -1109,12 +1109,14 @@ export const gustAt = (t) => {
  * edges: { top, bottom } as [r, g, b] 0-255, the sky's colour along the
  * screen's top and bottom rows, for what the browser paints beyond it).
  * scene: 'sky' (the default) or 'land', the scene it starts on (setScene).
+ * sunMap: false to work the light shafts' cloud shadows out per pixel
+ * (no shadow map: clouds/createClouds.js), for comparing.
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  onSlow = null, onLight = null, onFlash = null, onStrike = null, scene = 'sky',
+  sunMap = true, onSlow = null, onLight = null, onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
@@ -1166,6 +1168,7 @@ export default function createSky(canvas, {
       moonDir,
       tier: SKY_TIER[tier] ? tier : 'mid',
       landmark: markUniforms,
+      sunMap,
     })
     : null;
   const stars = physical ? createStarField(renderer, {

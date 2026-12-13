@@ -810,20 +810,6 @@ const SKY_FRAGMENT = /* glsl */`
     if (uRays > 0.5 && uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
       vec2 toSunUv = sunUv - uv;
       float len = length(toSunUv * vec2(aspect, 1.0));
-      // (all the way to the sun, from every pixel: a march cut short past
-      // some reach changed what each pixel saw at that radius, and drew a
-      // hard arc across the sky round the sun)
-      vec2 stepUv = toSunUv / float(RAY_TAPS);
-      vec2 at = uv;
-      float lit = 0.0, open = 0.0;
-      for (int i = 0; i < RAY_TAPS; i++) {
-        at += stepUv;
-        float r = length((at - sunUv) * vec2(aspect, 1.0));
-        float src = exp(-r * 4.0);
-        lit += sunOcc(at, sunUv, aspect) * src;
-        open += src;
-      }
-      float ratio = lit / max(open, 1e-4);
       // only broken cloud round the sun makes stripes: a clear sun has its
       // glow in the sky already, a hidden one throws none. How mixed the
       // cloud is over a ring round the sun, 0 (all clear or all cloud) to 1
@@ -834,7 +820,6 @@ const SKY_FRAGMENT = /* glsl */`
       }
       m /= 8.0;
       float broken = smoothstep(0.0, 0.4, 4.0 * m * (1.0 - m));
-      float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken
                      // (beams are a low sun's: its light crosses many km of
@@ -844,14 +829,34 @@ const SKY_FRAGMENT = /* glsl */`
       // (strongest near the sun and gone smoothly a screen or so out: a
       // beam far from its source is too faint to see against the sky)
       float glowAt = (0.3 + 0.7 * exp(-len * 1.8)) * smoothstep(1.5, 0.6, len);
-      // contrast only, round the average light: beams lighter, the shadows
-      // between them darker, the sky's overall brightness kept (an added
-      // glow greys the whole fan)
-      float stripe = clamp((ratio - m) * 6.0, -0.85, 1.8);
       // (in the open air only: a cloud near the sun would count itself
       // as the shadow and go muddy)
       float self = smoothstep(0.3, 0.8, cl.a);
-      col *= 1.0 + max(stripe, -0.6) * reach * glowAt * strength * self;
+      // (the march toward the sun only where a stripe can show: not on
+      // cloud, not far from the sun, not round a clear or hidden one)
+      float weight = glowAt * strength * self;
+      if (weight > 0.0) {
+        // (all the way to the sun, from every pixel: a march cut short past
+        // some reach changed what each pixel saw at that radius, and drew a
+        // hard arc across the sky round the sun)
+        vec2 stepUv = toSunUv / float(RAY_TAPS);
+        vec2 at = uv;
+        float lit = 0.0, open = 0.0;
+        for (int i = 0; i < RAY_TAPS; i++) {
+          at += stepUv;
+          float r = length((at - sunUv) * vec2(aspect, 1.0));
+          float src = exp(-r * 4.0);
+          lit += sunOcc(at, sunUv, aspect) * src;
+          open += src;
+        }
+        float ratio = lit / max(open, 1e-4);
+        float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
+        // contrast only, round the average light: beams lighter, the shadows
+        // between them darker, the sky's overall brightness kept (an added
+        // glow greys the whole fan)
+        float stripe = clamp((ratio - m) * 6.0, -0.85, 1.8);
+        col *= 1.0 + max(stripe, -0.6) * reach * weight;
+      }
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----

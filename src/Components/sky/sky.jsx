@@ -87,6 +87,8 @@ const readDebug = () => {
     flash: q.get('flash') === '1',
     // ?sunmap=0: no shadow map for the light shafts (clouds/createClouds.js)
     sunMap: q.get('sunmap') !== '0',
+    // ?columnmap=0: the clouds' weather worked out at every step
+    columnMap: q.get('columnmap') !== '0',
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
@@ -292,6 +294,7 @@ const Sky = () => {
           gradeMode: debug.grade,
           flash: debug.flash,
           sunMap: debug.sunMap,
+          columnMap: debug.columnMap,
           onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);

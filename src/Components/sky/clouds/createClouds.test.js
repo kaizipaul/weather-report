@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLOUD_TIERS, SUN_MAP, SUN_MAP_BANDS, cloudDefines,
+  CLOUD_TIERS, COLUMN_MAP, SUN_MAP, SUN_MAP_BANDS, cloudDefines,
 } from './createClouds';
 
 describe('cloud tiers', () => {
@@ -31,5 +31,15 @@ describe('the clouds\' shadow map', () => {
   it('covers the fog march (40 km) in texels under 100 m', () => {
     expect(SUN_MAP.r).toBeGreaterThanOrEqual(40);
     expect((2 * SUN_MAP.r * 1000) / SUN_MAP.n).toBeLessThan(100);
+  });
+});
+
+describe('the weather map', () => {
+  it('reaches as far as the march goes (150 km to the layer, 70 more through it)', () => {
+    expect(COLUMN_MAP.r).toBeGreaterThanOrEqual(220);
+  });
+
+  it('splits into whole bands of rows', () => {
+    expect(Number.isInteger(COLUMN_MAP.n / COLUMN_MAP.bands)).toBe(true);
   });
 });

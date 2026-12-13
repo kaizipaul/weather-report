@@ -92,11 +92,19 @@ const CLOUD_COMMON = /* glsl */`
   // (and the lumps of a deck's or storm's base there, 0 to 1)
   float gLump = 0.5;
 
-  // cloud density at a point (h: km above ground); 'cheap' skips detail
-  float density(vec3 pos, float h, bool cheap) {
-    gBase = 0.0;
-    if (h < BASE - 0.5 || h > TOP) return 0.0;
-    vec4 wx = weatherAt(pos.xz);
+  // the column of sky over a spot: what of the cloud's shape depends only
+  // on where, not how high (set by column(); shapeAt() reads it)
+  vec4 cWx;
+  float cCoverage, cFair, cBase0, cTop, cSc, cSheet;
+  // (the kind of cloud: the same everywhere)
+  void columnKind() {
+    cFair = (1.0 - uFlat) * (1.0 - uDark);
+    cSheet = smoothstep(0.7, 1.0, uFlat);
+    cSc = uFlat * (1.0 - cSheet);
+  }
+  // worked out from the weather there (weatherAt) and the noise
+  void columnFrom(vec2 xz, vec4 wx) {
+    columnKind();
     float coverage = wx.x;
     // the deck's thickness grows with how heavy the weather is; towers
     // climb from it, to 9 km in a storm
@@ -105,7 +113,7 @@ const CLOUD_COMMON = /* glsl */`
     // (fair weather: heaps a kilometre or so tall, the strongest cells
     // building into congestus towers three or four km high, as on a hot
     // afternoon)
-    float fair = (1.0 - uFlat) * (1.0 - uDark);
+    float fair = cFair;
     float deck = mix(0.5 + 0.7 * fair * (0.6 + 0.8 * wx.w), 2.6, uDark * uDark)
                * mix(1.0, 0.15 + 1.7 * smoothstep(0.35, 0.95, wx.w), uDark);
     float tower = mix(mix(1.6, 3.8, fair), 8.2, uStorm);
@@ -116,7 +124,7 @@ const CLOUD_COMMON = /* glsl */`
     // a deck seen from below is never a flat ceiling: its base hangs in
     // shallow lumps a kilometre or two across (what draws a grey sky's
     // relief), and under rain in ragged, lower shreds (scud)
-    vec2 bq = pos.xz + windOffset().xz;
+    vec2 bq = xz + windOffset().xz;
     float lump = texture(tShape, vec3(bq / 2.4, 0.18)).g;
     gLump = lump;
     // (a storm's base too: lowered in lumps and rolls under the updraught,
@@ -126,16 +134,12 @@ const CLOUD_COMMON = /* glsl */`
     // laid flat: a sheet a few hundred metres to a kilometre or so thick
     float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat)
               * mix(1.0, 0.3 + 1.4 * lump, uFlat * 0.9 * (1.0 - 0.75 * smoothstep(0.7, 1.0, uFlat)));
-    float hf = (h - base0) / (top - base0);
-    // rounded bottoms are flat (the condensation level), tops domed (or
-    // flat too, under an inversion)
-    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, mix(0.7, 0.85, uFlat), hf);
     // a deck closes up into a sheet, rolls (stratocumulus) or none (stratus)
     // (stratocumulus keeps its gaps, in rolls lined up across the wind,
     // a few km apart: only stratus closes them)
-    float sheet = smoothstep(0.7, 1.0, uFlat);
-    float sc = uFlat * (1.0 - sheet);
-    vec2 wq = pos.xz + windOffset().xz;
+    float sheet = cSheet;
+    float sc = cSc;
+    vec2 wq = xz + windOffset().xz;
     float across = dot(wq, normalize(vec2(0.35, -1.0)));
     float roll = 0.5 + 0.5 * sin(across * 2.2 + wx.w * 5.0);
     // (and broken into cells along each roll: dark, thick hearts with thin
@@ -146,13 +150,62 @@ const CLOUD_COMMON = /* glsl */`
     roll = roll * 0.6 + cellN * 0.55;
     coverage *= mix(1.0, smoothstep(0.3, 0.75, roll), sc);
     coverage = mix(coverage, sat(coverage * 1.5 + 0.25), sheet * uCover);
+    cWx = wx;
+    cCoverage = coverage;
+    cBase0 = base0;
+    cTop = top;
+  }
+
+  // the weather map, drawn into a texture (COLUMN_FRAGMENT): weatherAt()
+  // for a square of sky round the viewer, finer near it than far away (a
+  // texel ~60 m overhead, ~220 m 10 km out, ~550 m 30 km out; its cells are
+  // 13 to 90 km). The base's lumps and the rolls, a few km across, are
+  // still read here.
+  #ifdef COLUMN_MAP
+  uniform sampler2D tColumn;
+  #endif
+  // (km to the map's -1..1, and back: logarithmic, both ways from the viewer)
+  const float COL_K = 4.0;
+  vec2 colWarp(vec2 xz) {
+    return sign(xz) * log(1.0 + abs(xz) / COL_K) / log(1.0 + COL_R / COL_K);
+  }
+  vec2 colUnwarp(vec2 s) {
+    return sign(s) * COL_K * (exp(abs(s) * log(1.0 + COL_R / COL_K)) - 1.0);
+  }
+  void column(vec2 xz) {
+    #ifdef COLUMN_MAP
+    vec2 s = colWarp(xz);
+    // (a texel in from its edge; beyond that, worked out here)
+    if (max(abs(s.x), abs(s.y)) < 1.0 - 2.0 / float(COL_N)) {
+      columnFrom(xz, texture2D(tColumn, s * 0.5 + 0.5));
+      return;
+    }
+    #endif
+    columnFrom(xz, weatherAt(xz));
+  }
+
+  // (where in the column the last shapeAt() was: its height through the
+  // cloud, 0 base to 1 top, and its point in the shape noise)
+  float gHf = 0.0;
+  vec3 gSp = vec3(0.0);
+  // the cloud's shape at height h of the current column, before its edges
+  // are carved (the 'cheap' density)
+  float shapeAt(vec3 pos, float h) {
+    if (h < BASE - 0.5 || h > TOP) return 0.0;
+    vec4 wx = cWx;
+    float fair = cFair, sc = cSc, sheet = cSheet;
+    float hf = (h - cBase0) / (cTop - cBase0);
+    gHf = hf;
+    // rounded bottoms are flat (the condensation level), tops domed (or
+    // flat too, under an inversion)
+    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, mix(0.7, 0.85, uFlat), hf);
     // the anvil: a thin, wide sheet the storm spreads out at the tropopause
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
                 * smoothstep(ANVIL_HI, ANVIL_HI - 0.8, h);
     // towers narrow as they climb (more of the column is eroded away)
     // (and a heap is a dome: its sides draw in toward the top)
     float taper = mix(1.0, 0.55, hf * wx.y) * mix(1.0, 1.0 - 0.55 * hf * hf, fair);
-    float shapeAmt = max(profile * coverage * taper, anvil * 0.8);
+    float shapeAmt = max(profile * cCoverage * taper, anvil * 0.8);
     if (shapeAmt <= 0.001) return 0.0;
 
     vec3 wind = windOffset();
@@ -160,13 +213,26 @@ const CLOUD_COMMON = /* glsl */`
     // foot, so it leans downwind and its shape shears as it drifts)
     vec3 sp = vec3(pos.x, h, pos.z) + wind * (1.0 + 0.12 * (h - BASE))
             + vec3(0.0, uTime * 0.004, 0.0);
+    gSp = sp;
     vec4 s = texture(tShape, sp / 7.5);
     float lowFbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
     float base = remap(s.r, lowFbm - 1.0, 1.0, 0.0, 1.0);
     // (never fully solid: even a closed deck keeps its lumps and rolls)
     base = sat(remap(base, 1.0 - shapeAmt * mix(mix(0.8, 0.65, sc), 0.95, sheet), 1.0, 0.0, 1.0)) * shapeAmt;
+    return base;
+  }
+
+  // cloud density at a point (h: km above ground); 'cheap' skips detail
+  float density(vec3 pos, float h, bool cheap) {
+    gBase = 0.0;
+    if (h < BASE - 0.5 || h > TOP) return 0.0;
+    column(pos.xz);
+    float base = shapeAt(pos, h);
     gBase = base;
     if (base <= 0.0 || cheap) return base;
+    float hf = gHf, sc = cSc, sheet = cSheet;
+    vec3 sp = gSp;
+    vec3 wind = windOffset();
     // erode the edges: wispy near the base, billowing (inverted) higher up
     // (a fair-weather cumulus is carved deepest: its cauliflower; a
     // stratus barely, it is a smooth sheet)
@@ -834,6 +900,15 @@ export const SUNMAP_FRAGMENT = /* glsl */`
     vec2 p0 = (gl_FragCoord.xy / float(SUN_MAP_N) - 0.5) * 2.0 * SUN_MAP_R;
     float v = uCover < 0.01 ? 1.0 : shadowAt(p0);
     gl_FragColor = vec4(v, v, v, 1.0);
+  }
+`;
+
+// The weather map (see column()): weatherAt() for each texel's spot.
+export const COLUMN_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
+  void main() {
+    vec2 st = gl_FragCoord.xy / float(COL_N);
+    gl_FragColor = weatherAt(colUnwarp(st * 2.0 - 1.0));
   }
 `;
 

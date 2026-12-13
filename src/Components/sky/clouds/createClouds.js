@@ -4,7 +4,8 @@ import {
 } from 'three';
 import createCloudNoise from './noise';
 import {
-  CLOUD_FRAGMENT, CLOUD_VERTEX, RESOLVE_FRAGMENT, SUNMAP_FRAGMENT, SUNMASK_FRAGMENT,
+  CLOUD_FRAGMENT, CLOUD_VERTEX, COLUMN_FRAGMENT, RESOLVE_FRAGMENT, SUNMAP_FRAGMENT,
+  SUNMASK_FRAGMENT,
 } from './shaders';
 
 // how finely the clouds are marched, per quality tier (and the share of the
@@ -29,9 +30,14 @@ export const CLOUD_TIERS = {
 // its smaller march)
 export const SUN_MAP = { n: 1024, r: 48, bands: 8 };
 export const SUN_MAP_BANDS = { lite: 16 };
-// (redrawn whole when the light turns further than this, in radians, or
-// the clock jumps more than this, in seconds: the sun handing over to the
-// moon, a scrub across the day, a new place)
+// the weather map (column() in shaders.js): its texels across, the
+// half-width of sky it covers (km: as far as the march goes), and its bands
+export const COLUMN_MAP = { n: 512, r: 230, bands: 8 };
+// (each map is redrawn whole when what it is drawn for turns further than
+// this, in radians: the light for the shadow map, the view for the column
+// map (a storm clears ahead of it); or when the clock jumps more than
+// this, in seconds: the sun handing over to the moon, a scrub across the
+// day, a new place)
 const REDRAW_TURN = 0.005;
 const REDRAW_JUMP = 0.5;
 
@@ -64,13 +70,21 @@ const target = () => new WebGLRenderTarget(1, 1, {
  */
 export default function createClouds(renderer, {
   view, light, transmittance, sunDir, moonDir, tier = 'mid', landmark = {}, sunMap: useMap = true,
+  columnMap: useColumns = true,
 }) {
   const tierSet = CLOUD_TIERS[tier] || CLOUD_TIERS.mid;
   const { steps, scale, mask: maskSize } = tierSet;
   const bands = SUN_MAP_BANDS[tier] || SUN_MAP.bands;
-  const mapDefines = {
-    ...cloudDefines(tierSet), SUN_MAP_N: SUN_MAP.n, SUN_MAP_R: SUN_MAP.r.toFixed(1),
+  // (each pass reads the maps drawn before it: the column map first, from
+  // the weather itself; the shadow map from it; the march from both)
+  const columnDefines = {
+    ...cloudDefines(tierSet),
+    SUN_MAP_N: SUN_MAP.n,
+    SUN_MAP_R: SUN_MAP.r.toFixed(1),
+    COL_N: COLUMN_MAP.n,
+    COL_R: COLUMN_MAP.r.toFixed(1),
   };
+  const mapDefines = useColumns ? { ...columnDefines, COLUMN_MAP: 1 } : columnDefines;
   const defines = useMap ? { ...mapDefines, SUN_MAP: 1 } : mapDefines;
   const noise = createCloudNoise(renderer);
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -177,6 +191,28 @@ export default function createClouds(renderer, {
     uniforms: march.uniforms,
   }) : null;
   if (sunMap) march.uniforms.tSunMap = { value: sunMap.texture };
+  // the weather map
+  const columns = useColumns ? new WebGLRenderTarget(COLUMN_MAP.n, COLUMN_MAP.n, {
+    type: HalfFloatType,
+    format: RGBAFormat,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  }) : null;
+  const columnPass = columns ? new ShaderMaterial({
+    vertexShader: CLOUD_VERTEX,
+    fragmentShader: COLUMN_FRAGMENT,
+    defines: columnDefines,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: march.uniforms,
+  }) : null;
+  if (columns) {
+    march.uniforms.tColumn = { value: columns.texture };
+    sunMask.uniforms.tColumn = march.uniforms.tColumn;
+  }
   const resolve = new ShaderMaterial({
     vertexShader: CLOUD_VERTEX,
     fragmentShader: RESOLVE_FRAGMENT,
@@ -198,28 +234,35 @@ export default function createClouds(renderer, {
     renderer.setRenderTarget(into);
     renderer.render(scene, camera);
   };
-  // the next band of the shadow map to redraw, and the light and clock it
-  // was last drawn whole for
-  let band = 0;
-  const drawnFor = new Vector3(0, -1, 0);
-  let drawnAt = -1e9;
-  const drawMap = () => {
-    const u = march.uniforms;
-    const whole = fresh || drawnFor.angleTo(u.uLightDir.value) > REDRAW_TURN
-      || Math.abs(u.uTime.value - drawnAt) > REDRAW_JUMP * bands;
-    const rows = SUN_MAP.n / bands;
-    if (whole) {
-      sunMap.viewport.set(0, 0, SUN_MAP.n, SUN_MAP.n);
-      drawnFor.copy(u.uLightDir.value);
-      drawnAt = u.uTime.value;
-    } else {
-      sunMap.viewport.set(0, band * rows, SUN_MAP.n, rows);
-      band = (band + 1) % bands;
-      // (the clock it is current for: the oldest band's)
-      if (band === 0) drawnAt = u.uTime.value;
-    }
-    draw(mapPass, sunMap);
+  // a map redrawn a band of rows a frame, or whole when `watch()` (a
+  // direction) has turned or the clock jumped since it last was
+  const banded = (target, pass, width, height, nBands, watch) => {
+    let band = 0;
+    const drawnFor = new Vector3(0, -1, 0);
+    let drawnAt = -1e9;
+    const rows = height / nBands;
+    return () => {
+      const t = march.uniforms.uTime.value;
+      const dir = watch();
+      const whole = fresh || drawnFor.angleTo(dir) > REDRAW_TURN
+        || Math.abs(t - drawnAt) > REDRAW_JUMP * nBands;
+      if (whole) {
+        target.viewport.set(0, 0, width, height);
+        drawnFor.copy(dir);
+        drawnAt = t;
+      } else {
+        target.viewport.set(0, band * rows, width, rows);
+        band = (band + 1) % nBands;
+        // (the clock it is current for: the oldest band's)
+        if (band === 0) drawnAt = t;
+      }
+      draw(pass, target);
+    };
   };
+  const drawColumns = columns && banded(columns, columnPass, COLUMN_MAP.n, COLUMN_MAP.n,
+    COLUMN_MAP.bands, () => march.uniforms.uCamFwd.value);
+  const drawMap = sunMap && banded(sunMap, mapPass, SUN_MAP.n, SUN_MAP.n,
+    bands, () => march.uniforms.uLightDir.value);
 
   const api = {
     // the latest result (it swaps between two targets every frame)
@@ -240,10 +283,9 @@ export default function createClouds(renderer, {
       const prev = renderer.getRenderTarget();
       march.uniforms.uFrame.value = frame;
       frame = (frame + 1) % 1024;
-      if (sunMap) {
-        if (blend >= 1) fresh = true;
-        drawMap();
-      }
+      if (blend >= 1) fresh = true;
+      if (drawColumns) drawColumns();
+      if (drawMap) drawMap();
       draw(march, current);
       resolve.uniforms.tHistory.value = history.texture;
       resolve.uniforms.uBlend.value = fresh ? 1 : blend;
@@ -266,9 +308,9 @@ export default function createClouds(renderer, {
     },
     reset() { fresh = true; },
     dispose() {
-      [current, history, resolved, maskTarget, noise.shape, noise.detail, sunMap]
+      [current, history, resolved, maskTarget, noise.shape, noise.detail, sunMap, columns]
         .forEach((t) => t && t.dispose());
-      [march, resolve, sunMask, mapPass].forEach((m) => m && m.dispose());
+      [march, resolve, sunMask, mapPass, columnPass].forEach((m) => m && m.dispose());
       quad.geometry.dispose();
     },
   };

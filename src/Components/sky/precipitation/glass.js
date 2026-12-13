@@ -521,15 +521,25 @@ const FRAGMENT = /* glsl */`
     float cyc = uTime * rate + r.z * 9.0;
     float life = fract(cyc);
     vec3 rc = hash32(id + seed + floor(cyc) * 3.17);
-    // (in patches: where the spray happened to land, wetter; between,
-    // drier glass. Never an even grid of dots)
-    float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
-    if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
+    // (not there this time round, however wet the patch: below)
+    if (rc.x > density * 1.5) return o;
     // seconds since it landed
     float age = life / rate;
     vec2 c = (rc.yz - 0.5) * 0.5;
     // (sizes spread wide: a few big for many small)
     float rad0 = mix(0.07, 0.3, pow(r2.x, 2.5));
+    // (most of the glass is far from any bead: a pixel beyond the furthest
+    // this one reaches (landing wide, lobed, fuller below, with its soft
+    // edge and the neck by which it merges with another) or its splash
+    // can't touch, so the rest is skipped. The same picture, for a
+    // fraction of the work)
+    float most = rad0 * 1.8 + 2.0 / (REF_PX * cell);
+    if (splash > 0.0 && age < 0.4) most = max(most, rad0 * 3.6 + 2.0 / (REF_PX * cell));
+    if (length(f - c) > most) return o;
+    // (in patches: where the spray happened to land, wetter; between,
+    // drier glass. Never an even grid of dots)
+    float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
+    if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
     // it lands flattened and wide, and pulls itself round within a fifth
     // of a second, wobbling as it settles
     float settle = smoothstep(0.0, 0.2, age);

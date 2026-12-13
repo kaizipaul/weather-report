@@ -30,11 +30,16 @@ const RAIN_VERTEX = /* glsl */`
   // how far it has carried the air sideways so far (m)
   uniform float uWindX, uWindZ, uDrift;
   uniform vec2 uRes;
+  uniform float uOpacity;
+  // the sky the drops are seen against
+  uniform sampler2D tSky;
   varying vec2 vUv;
   varying float vAlpha;
   varying float vDepth;
   // how fast the drop wobbles along its streak, and where it is in it
   varying vec2 vWobble;
+  // the brighter sky overhead that a drop shows much of
+  varying vec3 vTop;
 
   void main() {
     // depth: the three layers (near 0.4-3 m, mid 3-12, far 12-45)
@@ -102,6 +107,16 @@ const RAIN_VERTEX = /* glsl */`
     float sheets = smoothstep(0.45, 0.9, uAmount) * smoothstep(2.0, 10.0, z);
     vAlpha *= mix(1.0, 0.25 + 1.5 * sheet * sheet, sheets);
     vDepth = z;
+    // (too faint to show anywhere along it: not drawn at all, rather than
+    // every pixel of it thrown away; the same test the pixels make)
+    if (vAlpha * uOpacity < 0.002) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    // (the same for every drop: read here, four times a drop, not three
+    // times for each pixel of every streak)
+    vTop = (texture2D(tSky, vec2(0.2, 0.95)).rgb + texture2D(tSky, vec2(0.5, 0.97)).rgb
+          + texture2D(tSky, vec2(0.8, 0.95)).rgb) / 3.0;
     // (big drops wobble slower, ~ the lowest mode of a drop, and a longer
     // streak holds more of its cycles)
     vWobble = vec2(len / max(w, 1.0) * mix(0.9, 0.45, size), fract(aSeed.x * 91.7) * 6.2831853);
@@ -128,6 +143,7 @@ const RAIN_FRAGMENT = /* glsl */`
   varying float vAlpha;
   varying float vDepth;
   varying vec2 vWobble;
+  varying vec3 vTop;
 
   float hg(float c, float g) {
     float d = 1.0 + g * g - 2.0 * g * c;
@@ -144,9 +160,7 @@ const RAIN_FRAGMENT = /* glsl */`
     vec3 bg = texture2D(tSky, uv).rgb;
     // the drop shows a wide view of the sky, much of it the brighter sky
     // above: lighter and greyer than what is behind it
-    vec3 top = (texture2D(tSky, vec2(0.2, 0.95)).rgb + texture2D(tSky, vec2(0.5, 0.97)).rgb
-              + texture2D(tSky, vec2(0.8, 0.95)).rgb) / 3.0;
-    vec3 col = max(mix(bg, top, 0.6) * 1.6, bg + 0.08);
+    vec3 col = max(mix(bg, vTop, 0.6) * 1.6, bg + 0.08);
     // the light: bent through the drop when it is behind it (looking
     // toward it), a wide faint reflection off its front when it is behind
     // us. Brightest down the streak's core, beaded by the wobble

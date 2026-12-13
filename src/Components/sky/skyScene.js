@@ -1117,13 +1117,14 @@ export const gustAt = (t) => {
  * sunMap: false to work the light shafts' cloud shadows out per pixel
  * (no shadow map: clouds/createClouds.js), for comparing; columnMap:
  * false to work the clouds' weather out at every step (no column map);
- * interleave: false to march every cloud pixel every frame.
+ * interleave: false to march every cloud pixel every frame; farKeep:
+ * the share of the far rain's drops drawn (precipitation/rain.js).
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  sunMap = true, columnMap = true, interleave = true, onSlow = null, onLight = null,
+  sunMap = true, columnMap = true, interleave = true, farKeep = 1, onSlow = null, onLight = null,
   onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
@@ -1348,7 +1349,7 @@ export default function createSky(canvas, {
   const front = new Scene();
 
   // rain: lit streaks over the finished sky (precipitation/rain.js)
-  const rain = createRain();
+  const rain = createRain({ farKeep });
   front.add(rain.mesh);
   // and drops on the glass, over everything (precipitation/glass.js)
   const glass = createGlass();

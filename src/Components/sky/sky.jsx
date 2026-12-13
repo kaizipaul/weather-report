@@ -91,6 +91,9 @@ const readDebug = () => {
     columnMap: q.get('columnmap') !== '0',
     // ?interleave=0: every cloud pixel marched every frame
     interleave: q.get('interleave') !== '0',
+    // ?farkeep=0.4: keep only that share of the far rain's drops (each the
+    // denser for it), for comparing
+    farKeep: Math.min(1, Math.max(0.01, Number(q.get('farkeep')) || 1)),
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
@@ -298,6 +301,7 @@ const Sky = () => {
           sunMap: debug.sunMap,
           columnMap: debug.columnMap,
           interleave: debug.interleave,
+          farKeep: debug.farKeep,
           onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);

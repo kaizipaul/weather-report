@@ -30,7 +30,7 @@ const RAIN_VERTEX = /* glsl */`
   // how far it has carried the air sideways so far (m)
   uniform float uWindX, uWindZ, uDrift;
   uniform vec2 uRes;
-  uniform float uOpacity;
+  uniform float uOpacity, uFarBoost;
   // the sky the drops are seen against
   uniform sampler2D tSky;
   varying vec2 vUv;
@@ -106,6 +106,8 @@ const RAIN_VERTEX = /* glsl */`
     float sheet = 0.5 + 0.32 * sin(sx) + 0.18 * sin(sx * 2.3 + 1.7 + z * 0.05);
     float sheets = smoothstep(0.45, 0.9, uAmount) * smoothstep(2.0, 10.0, z);
     vAlpha *= mix(1.0, 0.25 + 1.5 * sheet * sheet, sheets);
+    // (fewer far drops, each the denser, the curtain as thick: see farKeep)
+    if (z >= 12.0) vAlpha = 1.0 - pow(1.0 - min(vAlpha, 0.999), uFarBoost);
     vDepth = z;
     // (too faint to show anywhere along it: not drawn at all, rather than
     // every pixel of it thrown away; the same test the pixels make)
@@ -192,7 +194,16 @@ const RAIN_FRAGMENT = /* glsl */`
 
 export const MAX_DROPS = 9000;
 
-export default function createRain() {
+// farKeep: the share of the far layer's drops drawn (0..1), the rest left
+// out and those kept made denser to match; the drops are seeded, so the
+// same on every load (and comparable between screenshots)
+export default function createRain({ farKeep = 1 } = {}) {
+  // (Park and Miller's minimal standard generator)
+  let st = 12345;
+  const rnd = () => {
+    st = (st * 16807) % 2147483647;
+    return (st - 1) / 2147483646;
+  };
   const geo = new InstancedBufferGeometry();
   geo.setAttribute('aCorner', new BufferAttribute(new Float32Array([
     -1, 0, 1, 0, -1, 1, 1, 1,
@@ -200,10 +211,15 @@ export default function createRain() {
   // (three.js wants a position to know how many vertices there are)
   geo.setAttribute('position', new BufferAttribute(new Float32Array(12), 3));
   geo.setIndex([0, 1, 2, 2, 1, 3]);
-  const seeds = new Float32Array(MAX_DROPS * 4);
+  const keep = [];
+  const drop = [];
   for (let i = 0; i < MAX_DROPS; i += 1) {
-    seeds.set([Math.random(), Math.random(), Math.random(), Math.random() ** 2], i * 4);
+    const sd = [rnd(), rnd(), rnd(), rnd() ** 2];
+    (sd[2] >= 0.3 && rnd() >= farKeep ? drop : keep).push(sd);
   }
+  const nMax = keep.length;
+  const seeds = new Float32Array(MAX_DROPS * 4);
+  [...keep, ...drop].forEach((sd, i) => seeds.set(sd, i * 4));
   geo.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 4));
   geo.instanceCount = 0;
 
@@ -229,6 +245,7 @@ export default function createRain() {
       uRes: { value: new Vector2(1, 1) },
       uSunUv: { value: new Vector2(-10, -10) },
       uOpacity: { value: 0 },
+      uFarBoost: { value: 1 / farKeep },
       uAmount: { value: 0 },
       uGlint: { value: 0 },
       uFlash: { value: 0 },
@@ -245,7 +262,7 @@ export default function createRain() {
     uniforms: mat.uniforms,
     // how hard it rains (0..1): how many drops, and how strongly they show
     setAmount(rain) {
-      geo.instanceCount = Math.round(MAX_DROPS * Math.min(1, rain) ** 1.3);
+      geo.instanceCount = Math.round(nMax * Math.min(1, rain) ** 1.3);
       mat.uniforms.uOpacity.value = Math.min(1, 0.35 + rain * 0.9);
       mat.uniforms.uAmount.value = Math.min(1, rain);
     },

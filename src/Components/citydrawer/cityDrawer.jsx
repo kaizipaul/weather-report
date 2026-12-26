@@ -41,6 +41,8 @@ const CityDrawer = ({ city = null, onClose }) => {
   const [snapPoint, setSnapPoint] = useState(SNAP_POINTS[0]);
   const scrollRef = useRef(null);
   const sheetRef = useRef(null);
+  // where the details' hero folds to, once the header is there
+  const [foldSlot, setFoldSlot] = useState(null);
   // opened from a card: the card grows into the sheet, which stays hidden
   // as it slides in beneath until the card has landed in its place
   const [growing, setGrowing] = useState(null);
@@ -182,14 +184,19 @@ const CityDrawer = ({ city = null, onClose }) => {
               </button>
             )}
           </div>
+          <div className="sheet-fold" ref={setFoldSlot} />
         </div>
-        {/* The scroll area marks when the details have scrolled up under
-            the header (it drops data-at-y-start), and the header turns to
-            glass from that in CSS, with no re-render per scroll. */}
+        {/* the details scroll away under the header (see cityDrawer.css) */}
         <ScrollArea className="sheet-scroll-area">
           <ScrollAreaViewport className="sheet-scroll" ref={scrollRef}>
             <ScrollAreaContent>
-              {city && <WeatherDetails id={city.id} deferReveal={revealedId !== cityId} />}
+              {city && (
+                <WeatherDetails
+                  id={city.id}
+                  deferReveal={revealedId !== cityId}
+                  foldInto={foldSlot}
+                />
+              )}
             </ScrollAreaContent>
           </ScrollAreaViewport>
         </ScrollArea>

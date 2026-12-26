@@ -19,6 +19,8 @@ import DailyForecast from './dailyForecast';
 import { clock24, getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import Loading from './detailsSkeleton';
 import useHeroFold from './useHeroFold';
+import useFoldSnap from './useFoldSnap';
+import usePinnedTitles from './usePinnedTitles';
 import './detailspage.css';
 
 // deferReveal: while true, keep showing the skeleton rather than swapping in
@@ -44,6 +46,8 @@ const WeatherDetails = ({ id, deferReveal = false, foldInto = null }) => {
   const heroRef = useRef(null);
   const foldRef = useRef(null);
   useHeroFold(heroRef, foldRef, waiting ? null : foldInto, current?.name);
+  useFoldSnap(heroRef, !waiting && Boolean(foldInto));
+  usePinnedTitles(heroRef, !waiting && Boolean(foldInto));
   if (waiting) {
     if (status === 'error' && loadedId === String(id)) {
       return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;

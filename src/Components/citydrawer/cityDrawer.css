@@ -176,26 +176,45 @@
   padding: 0;
 }
 
-/* The cards tuck in under the header with a card's own rounded corners.
-   The scroller clips inside its borders, so the side margins are clear
-   borders: the corners land on the cards' edges, and a finger in the
-   margin still scrolls. (Not a mask or a clip-path: either would stop the
-   cards' glass from seeing the sky.) */
+/* The cards slide away under the header, each rounded off where it meets
+   it (usePinnedTitles.js). The side margins are padding, not a border: a
+   finger on a scroller's border doesn't scroll it. */
 .sheet-scroll {
-  --edge: calc(var(--gutter) - 2px);
-  --corner: calc(var(--radius) + 2px);
-
   height: 100%;
-  border: solid transparent;
-  border-width: 0 var(--edge);
-  border-radius: calc(var(--edge) + var(--corner)) calc(var(--edge) + var(--corner)) 0 0 / var(--corner) var(--corner) 0 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: 0 2px 2rem;
+  padding: 0 var(--gutter) 2rem;
 
-  /* own layer, so the corners rounding off repaints only the sheet's
-     background, not every card */
-  will-change: transform;
+  /* what the keyboard moves to lands clear of a pinned title */
+  scroll-padding-top: 3.5rem;
+}
+
+/* A card's title stays at the header's edge while the card slides away
+   beneath it (usePinnedTitles.js cuts the content off below the title) */
+.sheet-scroll .card > :is(.stat-card-title, .scrubber-head) {
+  position: sticky;
+  z-index: 1;
+  top: 0.875rem;
+}
+
+/* in a grid tile sticky only reaches across the title's own rows, so it
+   takes them all; the first keeps its height */
+.sheet-scroll .has-aside {
+  grid-template-rows: 1.375rem auto auto 1fr auto;
+}
+
+.sheet-scroll .has-aside > .stat-card-title {
+  grid-row: 1 / -1;
+  align-self: start;
+}
+
+/* (placed by hand, as the title now fills every row) */
+.sheet-scroll .has-aside > .stat-value {
+  grid-area: 2 / 1;
+}
+
+.sheet-scroll .has-aside > .tile-sub {
+  grid-area: 3 / 1;
 }
 
 /* ---------- Desktop panel ---------- */

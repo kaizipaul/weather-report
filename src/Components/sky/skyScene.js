@@ -25,7 +25,7 @@ import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import { FILM_GLSL } from './post/shaders';
 import { inkFor } from './post/inkPalette';
-import { createFrameWatch } from './quality';
+import { createFrameWatch, isMobile } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import { auroraTonight } from './celestial/aurora';
@@ -1352,7 +1352,7 @@ export default function createSky(canvas, {
   const rain = createRain({ farKeep });
   front.add(rain.mesh);
   // and drops on the glass, over everything (precipitation/glass.js)
-  const glass = createGlass();
+  const glass = createGlass({ mobile: isMobile() });
   // and the full screen's glass panels, bent by the sky itself (lenses.js)
   const lenses = createSkyLenses(renderer);
   let lensKey = '';

@@ -1076,8 +1076,12 @@ const COPY_FRAGMENT = /* glsl */`
 // drops, lenses a few CSS pixels across, look the same. The frost is drawn
 // at the screen's own resolution: its crystals are hairlines.
 export const GLASS_PX = 1.25;
+// (on a phone or tablet, one: as sharp as a plain desktop screen has it,
+// for about a third less work)
+export const GLASS_PX_MOBILE = 1;
 
-export default function createGlass() {
+export default function createGlass({ mobile = false } = {}) {
+  const glassPx = mobile ? GLASS_PX_MOBILE : GLASS_PX;
   const blurTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     format: RGBAFormat,
@@ -1232,7 +1236,7 @@ export default function createGlass() {
         quad.material = mat;
       }
       // on a dense screen, without frost: drawn small, then scaled up
-      const scale = Math.min(1, GLASS_PX / renderer.getPixelRatio());
+      const scale = Math.min(1, glassPx / renderer.getPixelRatio());
       if (scale < 1 && u.uFrost.value < 0.005) {
         renderer.getDrawingBufferSize(size);
         const lw = Math.max(1, Math.round(size.x * scale));

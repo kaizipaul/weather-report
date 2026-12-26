@@ -1083,10 +1083,11 @@ const BLIT_FRAGMENT = /* glsl */`
 const SKY_SCALE = 0.75;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 // per tier: the sky texture's share of the screen, and the rays' taps
+// (farRain: the share of the far rain's drops: precipitation/rain.js)
 const SKY_TIER = {
-  lite: { scale: 0.6, rays: 24 },
-  mid: { scale: SKY_SCALE, rays: 32 },
-  high: { scale: SKY_SCALE, rays: 48 },
+  lite: { scale: 0.6, rays: 24, farRain: 0.4 },
+  mid: { scale: SKY_SCALE, rays: 32, farRain: 1 },
+  high: { scale: SKY_SCALE, rays: 48, farRain: 1 },
 };
 const SKY_MAX_PIXELS = 900000;
 // it changes slowly, so ~20 updates a second look continuous; rain, snow
@@ -1118,13 +1119,14 @@ export const gustAt = (t) => {
  * (no shadow map: clouds/createClouds.js), for comparing; columnMap:
  * false to work the clouds' weather out at every step (no column map);
  * interleave: false to march every cloud pixel every frame; farKeep:
- * the share of the far rain's drops drawn (precipitation/rain.js).
+ * the share of the far rain's drops drawn (precipitation/rain.js), if not
+ * the tier's own.
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  sunMap = true, columnMap = true, interleave = true, farKeep = 1, onSlow = null, onLight = null,
+  sunMap = true, columnMap = true, interleave = true, farKeep, onSlow = null, onLight = null,
   onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
@@ -1349,7 +1351,7 @@ export default function createSky(canvas, {
   const front = new Scene();
 
   // rain: lit streaks over the finished sky (precipitation/rain.js)
-  const rain = createRain({ farKeep });
+  const rain = createRain({ farKeep: farKeep ?? tierSet.farRain });
   front.add(rain.mesh);
   // and drops on the glass, over everything (precipitation/glass.js)
   const glass = createGlass({ mobile: isMobile() });

@@ -96,6 +96,8 @@ const MoonDisc = ({
       ref={ref}
       className={`moon-disc ${className}`}
       style={{ width: size, height: size }}
+      // (a picture, drawn: nothing in it to press)
+      // eslint-disable-next-line jsx-a11y/no-interactive-element-to-noninteractive-role
       role="img"
       aria-label={label}
     />

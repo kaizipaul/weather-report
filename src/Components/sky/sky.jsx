@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
-import { moonPhase, moonUp } from './celestial/moonPhase';
+import { moonUp } from './celestial/moonPhase';
 import { moonOrientation } from './celestial/moonTilt';
 import { moonEphemeris, moonSky } from './celestial/moonPosition';
 import { minutes, sunCycle } from './sunCycle';

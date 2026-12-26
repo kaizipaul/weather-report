@@ -8,12 +8,8 @@ import { rulerDays } from './moonDrawer';
 import { dayOf, timeOf } from './moonFormat';
 
 // (jsdom has none; the drawer watches its own size)
-globalThis.ResizeObserver ??= class {
-  observe() {}
-
-  unobserve() {}
-
-  disconnect() {}
+window.ResizeObserver ??= function ResizeObserver() {
+  return { observe() {}, unobserve() {}, disconnect() {} };
 };
 
 const DAR = { lat: -6.7745, lon: 39.284, utcOffset: 180 };
@@ -27,14 +23,14 @@ describe('MoonCard', () => {
   afterEach(() => vi.useRealTimers());
 
   it("shows tonight's moon and what is coming", () => {
-    render(<MoonCard place="Dar es Salaam" {...DAR} />);
+    render(<MoonCard place="Dar es Salaam" lat={DAR.lat} lon={DAR.lon} utcOffset={DAR.utcOffset} />);
     const card = screen.getByRole('button', { name: /Moon: Waxing crescent, \d+% lit/ });
     expect(card).toHaveTextContent(/Full in 12 days · a supermoon/);
     expect(card).toHaveTextContent(/Rise \d\d:\d\d/);
   });
 
   it('opens the drawer with the facts and the day ruler', () => {
-    render(<MoonCard place="Dar es Salaam" {...DAR} />);
+    render(<MoonCard place="Dar es Salaam" lat={DAR.lat} lon={DAR.lon} utcOffset={DAR.utcOffset} />);
     fireEvent.click(screen.getByRole('button', { name: /Show moon details/ }));
     expect(screen.getByText('Moonrise')).toBeInTheDocument();
     expect(screen.getByText(/Dar es Salaam · Tonight/)).toBeInTheDocument();

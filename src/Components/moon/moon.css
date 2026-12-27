@@ -210,6 +210,25 @@
   transition: opacity 380ms ease;
 }
 
+/* The moon on its way between its card and here (moonGrow.js), and the two
+   ends it is away from */
+.moon-flight {
+  position: fixed;
+  inset: 0 auto auto 0;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.moon-away {
+  visibility: hidden;
+}
+
 .moon-hero-disc .moon-disc {
   display: block;
 }

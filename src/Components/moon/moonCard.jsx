@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { ChevronRight, Moon } from 'lucide-react';
 import useNow from '../../hooks/useNow';
@@ -25,6 +25,7 @@ const MoonCard = ({
   place = '', lat, lon, utcOffset = 0,
 }) => {
   const [open, setOpen] = useState(false);
+  const cardRef = useRef(null);
   // (to the minute: rising and setting need no finer)
   const minute = Math.floor(useNow(60000) / 60000) * 60000;
   const facts = useMemo(() => moonFacts({
@@ -36,6 +37,7 @@ const MoonCard = ({
   return (
     <>
       <button
+        ref={cardRef}
         type="button"
         className="card stat-card moon-card"
         onClick={() => setOpen(true)}
@@ -75,6 +77,7 @@ const MoonCard = ({
         lat={lat}
         lon={lon}
         utcOffset={utcOffset}
+        cardDisc={() => cardRef.current?.querySelector('canvas') ?? null}
       />
     </>
   );

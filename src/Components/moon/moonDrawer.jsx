@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useEffect, useMemo, useRef, useState,
+} from 'react';
 import PropTypes from 'prop-types';
 import {
   Drawer, DrawerBackdrop, DrawerContent, DrawerDescription, DrawerTitle,
@@ -14,6 +16,7 @@ import { illumination } from '../sky/celestial/moonPhase';
 import MoonDisc from './moonDisc';
 import MoonRuler, { SPAN } from './moonRuler';
 import { dateOf, dayOf, timeOf } from './moonFormat';
+import { growMoon, shrinkMoon } from './moonGrow';
 
 const DAY = 86400000;
 const MEAN_KM = 384400;
@@ -87,9 +90,10 @@ Fact.propTypes = {
 
 // The Moon drawer: tonight's moon, large, and what it is doing; the ruler
 // takes it a fortnight either way. Only the drawer moves: the sky behind
-// stays on tonight.
+// stays on tonight. `cardDisc` finds the card's own moon, which this one grows
+// out of and goes back into.
 const MoonDrawer = ({
-  open, onOpenChange, place = '', lat, lon, utcOffset = 0,
+  open, onOpenChange, place = '', lat, lon, utcOffset = 0, cardDisc = () => null,
 }) => {
   // (the day the drawer opened on: the ruler counts from it)
   const [base, setBase] = useState(() => Date.now());
@@ -109,12 +113,35 @@ const MoonDrawer = ({
 
   const sel = Math.round(pos);
   const selMs = base + sel * DAY;
+  // (kept as it closes, so that it doesn't slide away empty)
+  const lastFacts = useRef(null);
   const facts = useMemo(
     () => (open ? moonFacts({
       ms: selMs, lat, lon, utcOffset,
-    }) : null),
+    }) : lastFacts.current),
     [open, selMs, lat, lon, utcOffset],
   );
+  lastFacts.current = facts;
+
+  const sheetRef = useRef(null);
+  const heroRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    // (the frame after it is laid out, sliding in)
+    const frame = requestAnimationFrame(() => {
+      const sheet = sheetRef.current;
+      const hero = heroRef.current;
+      if (sheet && hero) growMoon(cardDisc(), hero, sheet, sheet.dataset.side);
+    });
+    return () => cancelAnimationFrame(frame);
+    // (cardDisc only looks the card up: a new one is no reason to fly again)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const change = (next) => {
+    // (only tonight's moon is the card's)
+    if (!next && sel === 0) shrinkMoon(cardDisc(), heroRef.current);
+    onOpenChange(next);
+  };
   const ruler = useMemo(() => rulerDays(base, utcOffset), [base, utcOffset]);
   // the disc follows the drag smoothly, between days too: its phase, its
   // wobble, its size (nearer is larger) and how it hangs
@@ -140,20 +167,20 @@ const MoonDrawer = ({
   return (
     <Drawer
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={change}
       side={side}
       driver="pointer"
       physics={PHYSICS}
     >
       {side === 'bottom' && <DrawerBackdrop className="moon-backdrop" />}
-      <DrawerContent className="moon-sheet" data-side={side}>
+      <DrawerContent className="moon-sheet" data-side={side} ref={sheetRef}>
         {side === 'bottom' && <div className="moon-grip" aria-hidden="true" />}
         <header className="moon-header">
           <div>
             <DrawerTitle className="moon-title">Moon</DrawerTitle>
             <DrawerDescription className="moon-sub">{place ? `${place} · ${when}` : when}</DrawerDescription>
           </div>
-          <Button className="icon-button moon-close" aria-label="Close" onClick={() => onOpenChange(false)}>
+          <Button className="icon-button moon-close" aria-label="Close" onClick={() => change(false)}>
             <X aria-hidden="true" />
           </Button>
         </header>
@@ -162,6 +189,7 @@ const MoonDrawer = ({
           <div className="moon-body">
             <figure className="moon-hero">
               <span
+                ref={heroRef}
                 className="moon-hero-disc"
                 style={{ '--glow': (0.05 + 0.3 * illumination(look.phase)).toFixed(3), scale: look.scale.toFixed(3) }}
               >
@@ -232,6 +260,7 @@ MoonDrawer.propTypes = {
   lat: PropTypes.number.isRequired,
   lon: PropTypes.number.isRequired,
   utcOffset: PropTypes.number,
+  cardDisc: PropTypes.func,
 };
 
 export default MoonDrawer;

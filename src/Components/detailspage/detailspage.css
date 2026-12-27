@@ -520,6 +520,10 @@
   scrollbar-width: none;
   outline: none;
 
+  /* a swipe comes to rest on a whole hour, just clear of the faded edge */
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2rem;
+
   /* fade the edges only while there is more to scroll that way */
   --fade-start: min(2rem, var(--scroll-area-overflow-x-start, 0px));
   --fade-end: min(2rem, var(--scroll-area-overflow-x-end, 0px));
@@ -582,6 +586,7 @@
   align-items: center;
   width: var(--col);
   padding: var(--top) 0 0.5rem;
+  scroll-snap-align: start;
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }

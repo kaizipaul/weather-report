@@ -9,11 +9,14 @@
 // numbers toward the next city's weather, so changing city fades the sky
 // across rather than cutting.
 import {
-  Color, DataUtils, HalfFloatType, Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry,
+  Color, DataTexture, DataUtils, FloatType, HalfFloatType, Mesh, OrthographicCamera,
+  PerspectiveCamera, PlaneGeometry,
   Scene,
   ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer, LinearFilter,
-  SRGBColorSpace, TextureLoader,
+  RGBAFormat, SRGBColorSpace, TextureLoader,
 } from 'three';
+import { landmarkById, skylineData } from './land/landmarks';
+import { nightCamera } from './celestial/nightCamera';
 import { EMPTY_SKY } from './skyParams';
 import { illumination, moonBrightness } from './celestial/moonPhase';
 import createAtmosphere, { canRenderAtmosphere } from './atmosphere/createAtmosphere';
@@ -22,7 +25,7 @@ import { ATMOSPHERE_COMMON, SKYVIEW_LOOKUP } from './atmosphere/shaders';
 import createPost from './post/createPost';
 import { FILM_GLSL } from './post/shaders';
 import { inkFor } from './post/inkPalette';
-import { createFrameWatch } from './quality';
+import { createFrameWatch, isMobile } from './quality';
 import createClouds, { MASK_RADIUS } from './clouds/createClouds';
 import createStarField from './celestial/starField';
 import { auroraTonight } from './celestial/aurora';
@@ -32,11 +35,14 @@ import createGlass from './precipitation/glass';
 import createLightning, { flashAt, flashNow } from './precipitation/lightning';
 import createSkyLenses from './skyLenses';
 import {
-  lensLook, readLenses, setLensEngine, setLensRequest,
+  hasLenses, lensLook, readLenses, setLensEngine, setLensRequest,
 } from './lenses';
-import { skyOrientation } from './celestial/skyOrientation';
+import {
+  skyOrientation, horizontal, sunEquatorial,
+} from './celestial/skyOrientation';
 import { gradeWeights } from './post/gradeLuts';
 import { LAND_COMMON, LAND_SHADE } from './land/shaders';
+import COAST from './land/coast';
 import WEATHER_MAP from './clouds/weatherMap';
 import createGpuTimer from './perf/gpuTimer';
 import { lightFor, lightMoved } from './skyLight';
@@ -59,7 +65,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uTime, uCover, uDark, uFog, uDay, uWind, uFlash, uRain, uSnow;
   // where the lightning is (km round the viewer: over its strike)
   uniform vec3 uFlashAt;
-  uniform float uThemeDark, uMoonPhase, uMoonFlip, uMoonUp, uGlow, uHeight, uRising;
+  uniform float uThemeDark, uMoonPhase, uMoonNorth, uMoonLit, uMoonUp, uGlow, uHeight, uRising;
   // what the moon shines through (clouds/genus.js): ice (cirrostratus and
   // kin: the 22° halo) and water droplets (altocumulus, thin cloud edges:
   // the corona)
@@ -82,7 +88,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uRays;
   uniform sampler2D tStars, tMoon, tMoonHeight;
   uniform vec3 uSunDir, uMoonDir, uCamFwd, uCamRight, uCamUp;
-  uniform vec2 uTan, uSunP;
+  uniform vec2 uTan, uSunP, uMoonP;
   uniform float uSunLight, uMoonLight, uExpoMax, uGlowAmount;
   // the aurora: toward the nearer magnetic pole (taken as the geographic
   // one), how active it is tonight (0-1), how far off its oval lies (km,
@@ -252,6 +258,7 @@ const SKY_FRAGMENT = /* glsl */`
   uniform float uStorm, uFlat, uAs, uCs;
   ${WEATHER_MAP}
   ${LAND_SHADE}
+  ${COAST}
   // which row of land is at this point of the screen (-1 none)
   float rowAt(vec2 at) {
     vec2 n = at * 2.0 - 1.0;
@@ -365,6 +372,7 @@ const SKY_FRAGMENT = /* glsl */`
       if (dir.y < 0.0 && uLand < 0.999) {
         // (the sun on the water dims as cloud covers it)
         float seen = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
+        gSeaEyeM = mix(EYE_KM * 1000.0, COAST_EYE, uCoast);
         radiance = seaColor(dir, pix, hz, deck, grey, seen);
       }
       if (lh.x >= 0.0) {
@@ -374,7 +382,17 @@ const SKY_FRAGMENT = /* glsl */`
         // (measured square to the outline, not straight down: a tree's
         // steep sides are edges too, which straight down they never were)
         float cover = 1.0;
-        if (lh.x < 3.5) {
+        if (lh.x > 4.5) {
+          // (the landmark's skyline: against the sky only)
+          float b = bearingOf(dir);
+          float under = (markAt(b).x - dir.y / max(length(dir.xz), 1e-4)) / pix;
+          if (under < 1.0) {
+            float db = degrees(pix) * 2.0;
+            float slope = (markAt(b + db).x - markAt(b - db).x) / (2.0 * radians(db));
+            under /= sqrt(1.0 + slope * slope);
+            if (landHit(normalize(dir + uCamUp * pix)).x < 0.0) cover = smoothstep(0.0, 1.0, under);
+          }
+        } else if (lh.x < 3.5) {
           int ri = int(lh.x);
           float under = lh.z / landLayer(ri).x / pix;
           if (under < 3.0) {
@@ -394,7 +412,8 @@ const SKY_FRAGMENT = /* glsl */`
         landA = uLand * cover;
         float shade = mix(1.0, 0.06, uCover * uDark * uDark);
         gSkyBehind = radiance;
-        gLandCol = landColor(dir, lh, hz, shade, pix, night);
+        gLandCol = lh.x > 4.5 ? markColor(dir, lh, hz, shade, pix, night)
+                              : landColor(dir, lh, hz, shade, pix, night);
         // lightning lights the land: the glowing cloud base over it all,
         // and the channel itself, the ground near the strike most (falling
         // off with the distance from it). A close strike throws the
@@ -538,9 +557,12 @@ const SKY_FRAGMENT = /* glsl */`
     // The moon is a sphere lit by a sun that circles it once a month: at
     // new moon the light is behind it, at full moon behind us. Its edge
     // between day and night (the terminator) then falls where it should.
-    // South of the equator the same moon is seen upside down, so mirrored.
+    // And it hangs the way the city sees it (celestial/moonTilt.js): its
+    // face turned with the sky (upside down south of the equator), its lit
+    // edge toward the sun (an evening crescent a boat at the equator).
     float moonUp = clamp(night + glow * 0.7, 0.0, 1.0) * uMoonUp;
-    float d = length(p - sp) / body;
+    // (the moon where it truly is in the sky: off the screen, it is not drawn)
+    float d = length(p - uMoonP) / body;
     // How much light it gives: by the moon's magnitude law (Allen, from
     // the phase angle a: 0 full, 180° new), m = 0.026 a + 4e-9 a^4 fainter
     // than full. The rough surface's own shadows vanish near full (the
@@ -557,13 +579,15 @@ const SKY_FRAGMENT = /* glsl */`
   #endif
     if (moonUp > 0.01 && d < 1.4) {
     float mr = 0.058 * body;
-    vec2 m = (p - sp) / mr;
-    m.x *= uMoonFlip;
+    vec2 m = (p - uMoonP) / mr;
+    // (into the moon's own frame: y its north, x its east limb)
+    vec2 mN = vec2(sin(uMoonNorth), cos(uMoonNorth));
+    m = vec2(dot(m, vec2(mN.y, -mN.x)), dot(m, mN));
     float mlen = length(m);
     float disk = 1.0 - smoothstep(0.96, 1.0, mlen);
     vec3 normal = vec3(m, sqrt(max(0.0, 1.0 - mlen * mlen)));
     float ang = uMoonPhase * 6.2831853;
-    vec3 light = vec3(sin(ang), 0.0, -cos(ang));
+    vec3 light = vec3(vec2(sin(uMoonLit), cos(uMoonLit)) * abs(sin(ang)), -cos(ang));
     float sunlit = smoothstep(-0.03, 0.08, dot(normal, light));
   #ifdef PHYSICAL
     // the real Moon: NASA's LRO colour mosaic and elevation (the near side
@@ -582,7 +606,7 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 east = normalize(vec3(normal.z, 0.0, -normal.x) + 1e-5);
     vec3 north = cross(normal, east);
     vec3 bump = normalize(normal - (east * hx + north * hy) * 2.5);
-    float ci = max(dot(bump, normalize(vec3(sin(uMoonPhase * 6.2831853), 0.0, -cos(uMoonPhase * 6.2831853)))), 0.0);
+    float ci = max(dot(bump, normalize(light)), 0.0);
     float ce = max(normal.z, 0.05);
     float ls = 2.0 * ci / (ci + ce + 1e-4);
     vec3 albedo = texture2D(tMoon, muv).rgb;
@@ -607,11 +631,12 @@ const SKY_FRAGMENT = /* glsl */`
     vec3 moonSurface = ground;
   #endif
     vec3 earthshine = ground * vec3(0.05, 0.06, 0.09) * (1.0 - twilight);
-    float moonCover = disk * moonUp * veiled;
+    // (behind the hills, as it rises or sets, the land hides it)
+    float moonCover = disk * moonUp * veiled * (1.0 - landA);
     // (a crescent can hang in the twilight too, as in the harbour photo)
     col *= 1.0 - 0.2 * moonCover * (1.0 - sunlit) * (1.0 - twilight);
     col += mix(earthshine, moonSurface, sunlit) * moonTint * moonCover;
-    gStarVis *= 1.0 - disk * moonUp;
+    gStarVis *= 1.0 - disk * moonUp * (1.0 - landA);
     }
 
   #ifdef PHYSICAL
@@ -730,6 +755,19 @@ const SKY_FRAGMENT = /* glsl */`
       col = col * cl.a + cl.rgb;
     }
     gStarVis *= cl.a;
+  #ifdef LAND
+    // a coast (land/coast.js): the beach, its palms and the dhows out on
+    // the water, in front of the sky and the sea
+    if (uCoast > 0.001) {
+      vec3 hzC = mix(skyRadiance(normalize(vec3(dir.x, 0.004, dir.z))), deck, grey * 0.35)
+               * mix(1.0, 0.15, uCover * uDark);
+      float seenC = texture2D(tClouds, clamp(vec2(uSunP.x / aspect, uSunP.y), 0.0, 1.0)).a;
+      vec4 cst = coastColor(dir, col, pix, hzC, seenC, mix(1.0, 0.06, uCover * uDark * uDark), night);
+      col = cst.rgb;
+      landA = max(landA, cst.a);
+      gStarVis *= 1.0 - cst.a;
+    }
+  #endif
     // the sun's disk is ~15,000× the sky, so a cloud passing 1% of the
     // light still shows it as a dot, and the half-resolution cloud texture
     // smears gaps across it. So the disk takes the thickest cloud anywhere
@@ -772,20 +810,6 @@ const SKY_FRAGMENT = /* glsl */`
     if (uRays > 0.5 && uCover > 0.05 && uSunDir.y > -0.03 && sunUv.x > -0.6 && sunUv.x < 1.6 && sunUv.y < 1.8) {
       vec2 toSunUv = sunUv - uv;
       float len = length(toSunUv * vec2(aspect, 1.0));
-      // (all the way to the sun, from every pixel: a march cut short past
-      // some reach changed what each pixel saw at that radius, and drew a
-      // hard arc across the sky round the sun)
-      vec2 stepUv = toSunUv / float(RAY_TAPS);
-      vec2 at = uv;
-      float lit = 0.0, open = 0.0;
-      for (int i = 0; i < RAY_TAPS; i++) {
-        at += stepUv;
-        float r = length((at - sunUv) * vec2(aspect, 1.0));
-        float src = exp(-r * 4.0);
-        lit += sunOcc(at, sunUv, aspect) * src;
-        open += src;
-      }
-      float ratio = lit / max(open, 1e-4);
       // only broken cloud round the sun makes stripes: a clear sun has its
       // glow in the sky already, a hidden one throws none. How mixed the
       // cloud is over a ring round the sun, 0 (all clear or all cloud) to 1
@@ -796,7 +820,6 @@ const SKY_FRAGMENT = /* glsl */`
       }
       m /= 8.0;
       float broken = smoothstep(0.0, 0.4, 4.0 * m * (1.0 - m));
-      float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
       float strength = smoothstep(0.05, 0.35, uCover) * smoothstep(-0.03, 0.04, uSunDir.y)
                      * mix(1.0, 0.3, uDark) * (1.0 - smoothstep(0.1, 0.6, uFog)) * broken
                      // (beams are a low sun's: its light crosses many km of
@@ -806,14 +829,34 @@ const SKY_FRAGMENT = /* glsl */`
       // (strongest near the sun and gone smoothly a screen or so out: a
       // beam far from its source is too faint to see against the sky)
       float glowAt = (0.3 + 0.7 * exp(-len * 1.8)) * smoothstep(1.5, 0.6, len);
-      // contrast only, round the average light: beams lighter, the shadows
-      // between them darker, the sky's overall brightness kept (an added
-      // glow greys the whole fan)
-      float stripe = clamp((ratio - m) * 6.0, -0.85, 1.8);
       // (in the open air only: a cloud near the sun would count itself
       // as the shadow and go muddy)
       float self = smoothstep(0.3, 0.8, cl.a);
-      col *= 1.0 + max(stripe, -0.6) * reach * glowAt * strength * self;
+      // (the march toward the sun only where a stripe can show: not on
+      // cloud, not far from the sun, not round a clear or hidden one)
+      float weight = glowAt * strength * self;
+      if (weight > 0.0) {
+        // (all the way to the sun, from every pixel: a march cut short past
+        // some reach changed what each pixel saw at that radius, and drew a
+        // hard arc across the sky round the sun)
+        vec2 stepUv = toSunUv / float(RAY_TAPS);
+        vec2 at = uv;
+        float lit = 0.0, open = 0.0;
+        for (int i = 0; i < RAY_TAPS; i++) {
+          at += stepUv;
+          float r = length((at - sunUv) * vec2(aspect, 1.0));
+          float src = exp(-r * 4.0);
+          lit += sunOcc(at, sunUv, aspect) * src;
+          open += src;
+        }
+        float ratio = lit / max(open, 1e-4);
+        float reach = min(open / float(RAY_TAPS) * 6.0, 1.0);
+        // contrast only, round the average light: beams lighter, the shadows
+        // between them darker, the sky's overall brightness kept (an added
+        // glow greys the whole fan)
+        float stripe = clamp((ratio - m) * 6.0, -0.85, 1.8);
+        col *= 1.0 + max(stripe, -0.6) * reach * weight;
+      }
     }
   #else
     // ---- clouds: two layers drifting at different speeds, for depth ----
@@ -822,7 +865,7 @@ const SKY_FRAGMENT = /* glsl */`
     float far = clouds(cp * 1.6 + 11.0, drift * 0.6, uCover * 0.85);
     float near = clouds(cp, drift, uCover);
     // light from the sun's side: sample toward it to find the clouds' lit edges
-    vec2 lightAt = uDay > 0.5 ? sunAt : sp;
+    vec2 lightAt = uDay > 0.5 ? sunAt : uMoonP;
     // (the step fades out near the light itself, where its direction would
     // spin round and leave a dark wedge pointing at the centre)
     vec2 toLight = lightAt - p;
@@ -876,14 +919,14 @@ const SKY_FRAGMENT = /* glsl */`
     // it is in the eye, but only as much as the clouds let the moon through;
     // and weaker by day, when the eye isn't adapted to the dark.
     if (moonUp > 0.01) {
-      float rm = length(p - sp) / (0.058 * body);
+      float rm = length(p - uMoonP) / (0.058 * body);
       float r = max(rm, 1.0);
       float psf = 0.2 * exp(-(r - 1.0) * 1.5) + 0.07 / (r * r * r);
       // (over the disk itself: an even veil, a little weaker, so the maria
       // stay; the glare then falls away from the limb)
       psf *= mix(0.7, 1.0, smoothstep(0.97, 1.06, rm));
     #ifdef PHYSICAL
-      vec2 moonUv = vec2(sp.x / aspect, sp.y);
+      vec2 moonUv = vec2(uMoonP.x / aspect, uMoonP.y);
       // how much of the moon gets through the clouds in front of it
       float through = texture2D(tClouds, moonUv).a;
       float haze = clamp((uHaze - 1.0) / 3.0, 0.0, 1.0);
@@ -894,7 +937,7 @@ const SKY_FRAGMENT = /* glsl */`
       float seen = through * through;
       float adapted = (1.0 - 0.7 * clamp(glow + uDay, 0.0, 1.0)) * moonUp;
       vec3 moonlight = moonTint * moonFlux * toHdr * adapted;
-      col += moonlight * psf * seen;
+      col += moonlight * psf * seen * (1.0 - landA);
 
       // ---- what the air and the clouds do to its light. Drawn to the
       // moon's own (enlarged) size, as a painter would, except the halo,
@@ -1040,10 +1083,11 @@ const BLIT_FRAGMENT = /* glsl */`
 const SKY_SCALE = 0.75;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 // per tier: the sky texture's share of the screen, and the rays' taps
+// (farRain: the share of the far rain's drops: precipitation/rain.js)
 const SKY_TIER = {
-  lite: { scale: 0.6, rays: 24 },
-  mid: { scale: SKY_SCALE, rays: 32 },
-  high: { scale: SKY_SCALE, rays: 48 },
+  lite: { scale: 0.6, rays: 24, farRain: 0.4 },
+  mid: { scale: SKY_SCALE, rays: 32, farRain: 1 },
+  high: { scale: SKY_SCALE, rays: 48, farRain: 1 },
 };
 const SKY_MAX_PIXELS = 900000;
 // it changes slowly, so ~20 updates a second look continuous; rain, snow
@@ -1062,7 +1106,7 @@ export const gustAt = (t) => {
 
 /**
  * Starts a sky on `canvas`. Returns { set(target, instant), setMoon(phase,
- * south, up), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
+ * up, orient), setTheme(dark, bg), resize(), render(), start(), stop(), dispose() }.
  * Options: still (one frame, no motion), seed (fixed clock), tier ('low'
  * forces the painted sky), gradeMode ('lut', 'fn' or 'none'), onTone(lum):
  * called every ~1.5 s with the relative luminance of the sky behind the
@@ -1071,12 +1115,19 @@ export const gustAt = (t) => {
  * edges: { top, bottom } as [r, g, b] 0-255, the sky's colour along the
  * screen's top and bottom rows, for what the browser paints beyond it).
  * scene: 'sky' (the default) or 'land', the scene it starts on (setScene).
+ * sunMap: false to work the light shafts' cloud shadows out per pixel
+ * (no shadow map: clouds/createClouds.js), for comparing; columnMap:
+ * false to work the clouds' weather out at every step (no column map);
+ * interleave: false to march every cloud pixel every frame; farKeep:
+ * the share of the far rain's drops drawn (precipitation/rain.js), if not
+ * the tier's own.
  * onSlow(): called once if the frames come too slow for this tier
  * (quality.js).
  */
 export default function createSky(canvas, {
   still = false, seed = null, tier = 'auto', gradeMode = 'lut', onTone = null, flash = false,
-  onSlow = null, onLight = null, onFlash = null, onStrike = null, scene = 'sky',
+  sunMap = true, columnMap = true, interleave = true, farKeep, onSlow = null, onLight = null,
+  onFlash = null, onStrike = null, scene = 'sky',
 } = {}) {
   const tierSet = SKY_TIER[tier] || SKY_TIER.mid;
   const renderer = new WebGLRenderer({
@@ -1097,6 +1148,25 @@ export default function createSky(canvas, {
     ? createPost(renderer, { exposure: atmosphere.textures.exposure, gradeMode })
     : null;
   const view = createView();
+  // a landmark's skyline (land/landmarks.js), shared by the sky and the
+  // clouds (which stop at it): an empty one till a city has one
+  const markUniforms = {
+    tMark: { value: null },
+    uMark: { value: 0 },
+    uMarkB0: { value: 0 },
+    uMarkStep: { value: 1 },
+    uMarkN: { value: 1 },
+    uMarkEye: { value: 0 },
+    uSunAz: { value: 0 },
+  };
+  const markEmpty = new DataTexture(new Float32Array([-1, 0, 0, 1]), 1, 1, RGBAFormat, FloatType);
+  markEmpty.needsUpdate = true;
+  markUniforms.tMark.value = markEmpty;
+  let markTexture = null;
+  // (which landmark's skyline it holds)
+  let markLoaded = null;
+  // (the landmark shown, or sinking away)
+  let landmark = null;
   const sunDir = new Vector3(0, 1, 0);
   const moonDir = new Vector3(0, 1, 0);
   // volumetric clouds on the physical path
@@ -1108,6 +1178,10 @@ export default function createSky(canvas, {
       sunDir,
       moonDir,
       tier: SKY_TIER[tier] ? tier : 'mid',
+      landmark: markUniforms,
+      sunMap,
+      columnMap,
+      interleave,
     })
     : null;
   const stars = physical ? createStarField(renderer, {
@@ -1173,6 +1247,7 @@ export default function createSky(canvas, {
       uCamUp: { value: view.up },
       uTan: { value: new Vector2(1, 1) },
       uSunP: { value: new Vector2(-10, -10) },
+      uMoonP: { value: new Vector2(-10, -10) },
       uSunLight: { value: 1 },
       uMoonLight: { value: 0 },
       // light pollution: its colour and amount (celestial/skyGlow.js)
@@ -1224,7 +1299,8 @@ export default function createSky(canvas, {
       uSnow: { value: 0 },
       uThemeDark: { value: 0 },
       uMoonPhase: { value: 0.5 },
-      uMoonFlip: { value: 1 },
+      uMoonNorth: { value: 0 },
+      uMoonLit: { value: Math.PI / 2 },
       uMoonUp: { value: 1 },
       uNorth: { value: new Vector3(0, 0, -1) },
       uAurora: { value: 0 },
@@ -1236,6 +1312,10 @@ export default function createSky(canvas, {
       uLand: { value: 0 },
       uHills: { value: 0 },
       uLandSeed: { value: 0 },
+      ...markUniforms,
+      uMarkSnow: { value: 5.0 },
+      uCoast: { value: 0 },
+      uCoastOut: { value: 90 },
     },
   });
   const back = new Scene();
@@ -1271,16 +1351,18 @@ export default function createSky(canvas, {
   const front = new Scene();
 
   // rain: lit streaks over the finished sky (precipitation/rain.js)
-  const rain = createRain();
+  const rain = createRain({ farKeep: farKeep ?? tierSet.farRain });
   front.add(rain.mesh);
   // and drops on the glass, over everything (precipitation/glass.js)
-  const glass = createGlass();
+  const glass = createGlass({ mobile: isMobile() });
   // and the full screen's glass panels, bent by the sky itself (lenses.js)
   const lenses = createSkyLenses(renderer);
   let lensKey = '';
   let lensList = [];
   const readLensState = () => {
-    lensList = readLenses(canvas.getBoundingClientRect());
+    // (reading a box forces the page's layout: on a phone, milliseconds
+    // every frame, so only when there are panels to find)
+    lensList = hasLenses() ? readLenses(canvas.getBoundingClientRect()) : [];
     const look = lensLook();
     const key = lensList.length
       ? JSON.stringify([lensList.map((l) => [l.x, l.y, l.w, l.h, l.r].map(Math.round)), look])
@@ -1289,7 +1371,10 @@ export default function createSky(canvas, {
     lensKey = key;
     return moved;
   };
-  const drawLenses = () => lenses.draw(lensList, lensLook(), canvas.clientHeight);
+  // (its height is a layout read too: only with lenses to draw)
+  const drawLenses = () => {
+    if (lensList.length) lenses.draw(lensList, lensLook(), canvas.clientHeight);
+  };
 
   // snow: lit flakes, swirling in the wind (precipitation/snow.js)
   const snow = createSnow();
@@ -1319,7 +1404,18 @@ export default function createSky(canvas, {
   // stand, as set and as shown: eased too
   let moonTo = null;
   let moonNow = null;
+  // the moon's direction in the world (y up, the sun's azimuth -z): where
+  // it truly is, or, not yet placed, the screen's top corner
+  const moonAt = (out) => (moonNow && moonNow.alt !== null
+    ? out.set(
+      Math.sin(moonNow.rel) * Math.cos(moonNow.alt),
+      Math.sin(moonNow.alt),
+      -Math.cos(moonNow.rel) * Math.cos(moonNow.alt),
+    )
+    : view.dirAtP(...view.moonP(), out));
   let starsTo = null;
+  // (the clock, kept even with no stars drawn: for the night camera)
+  let clockTo = null;
   let starsNow = null;
   // how far frost has grown on it (glassFrost.js), eased; and its target
   let frostOnGlass = 0;
@@ -1328,8 +1424,12 @@ export default function createSky(canvas, {
   let frostAt = -1;
   // the land under the sky (land/landKind.js): the sea (land 0), or land
   // (1), hilly (hills 1) or flat (0); eased like the weather
-  const land = { land: 0, hills: 0 };
-  const landTo = { land: 0, hills: 0 };
+  // (mark: a landmark's skyline; coast: its beach; view: the camera
+  // turned to it)
+  const land = {
+    land: 0, hills: 0, mark: 0, coast: 0, view: 0,
+  };
+  const landTo = { ...land };
 
   // what the sky shows now, and what it is easing toward
   const now = { ...EMPTY_SKY };
@@ -1376,6 +1476,9 @@ export default function createSky(canvas, {
   const placeStars = ({
     hour, day, lat, aurora,
   }) => {
+    // the sun's true bearing: the world is turned to it, so a landmark's
+    // skyline is laid out from it (land/shaders.js, bearingOf)
+    markUniforms.uSunAz.value = horizontal(hour, sunEquatorial(day).dec, (lat * Math.PI) / 180).az;
     if (!stars) return;
     const m = skyOrientation({ hour, day, lat });
     stars.setOrientation(m);
@@ -1405,7 +1508,14 @@ export default function createSky(canvas, {
     if (moonTo && moonNow) {
       moonNow.phase = (moonNow.phase + around(moonNow.phase, moonTo.phase, 1) * k + 1) % 1;
       moonNow.up += (moonTo.up - moonNow.up) * k;
-      moonNow.flip += (moonTo.flip - moonNow.flip) * k;
+      // (turned the short way round)
+      const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      moonNow.north += turn(moonNow.north, moonTo.north) * k;
+      moonNow.lit += turn(moonNow.lit, moonTo.lit) * k;
+      if (moonTo.alt !== null && moonNow.alt !== null) {
+        moonNow.alt += (moonTo.alt - moonNow.alt) * k;
+        moonNow.rel += turn(moonNow.rel, moonTo.rel) * k;
+      }
     }
     if (starsTo && starsNow) {
       const dh = around(starsNow.hour, starsTo.hour, Math.PI * 2);
@@ -1431,12 +1541,54 @@ export default function createSky(canvas, {
     onFlash(v);
   };
   let grassRun = 0;
+  // the camera's turn and tilt, eased toward where it should look
+  let camTurn = 0;
+  let camTilt = 0;
+  let camEase = 1;
   let grassAt = 0;
 
   const apply = () => {
+    // a landmark: risen into view as the land eases, and the camera turned
+    // to face it (its focus a little left of the middle), the sun wherever
+    // it truly is; back to facing the sun as it goes
+    {
+      const landOn = 'LAND' in sky.defines ? 1 : 0;
+      markUniforms.uMark.value = land.mark * landOn;
+      sky.uniforms.uCoast.value = land.coast * landOn;
+      const shown = land.view * landOn;
+      let turnTo = 0;
+      let tiltTo = 0;
+      // at night, the moments the camera turns to the moon (or frames it
+      // with the twilight): celestial/nightCamera.js, from the clock
+      if (physical && moonTo?.alt !== null && moonTo?.alt !== undefined && clockTo) {
+        const cam = nightCamera({
+          ...clockTo,
+          moon: moonTo,
+          phase: moonTo.phase,
+        });
+        const t = view.turnToFace(cam.look.az, cam.look.x);
+        turnTo = Math.atan2(Math.sin(t), Math.cos(t)) * cam.look.w;
+        tiltTo = view.tiltFor(moonTo.alt) * cam.lift.w;
+      }
+      // (a landmark's view over all: the camera stays on it)
+      if (landmark && shown > 0) {
+        const rel = (landmark.focus * Math.PI) / 180 - markUniforms.uSunAz.value;
+        const t = view.turnToFace(Math.atan2(Math.sin(rel), Math.cos(rel)), -0.15);
+        const k = Math.min(1, shown * 1.5);
+        turnTo = turnTo * (1 - k) + Math.atan2(Math.sin(t), Math.cos(t)) * k;
+        tiltTo *= 1 - k;
+      }
+      // (eased: a slow pan, as a person turns; at once on a still frame)
+      const dTurn = Math.atan2(Math.sin(turnTo - camTurn), Math.cos(turnTo - camTurn));
+      camTurn += dTurn * camEase;
+      camTilt += (tiltTo - camTilt) * camEase;
+      view.setTurn(camTurn);
+      view.setTilt(camTilt);
+    }
     if (moonNow) {
       sky.uniforms.uMoonPhase.value = moonNow.phase;
-      sky.uniforms.uMoonFlip.value = moonNow.flip;
+      sky.uniforms.uMoonNorth.value = moonNow.north;
+      sky.uniforms.uMoonLit.value = moonNow.lit;
       sky.uniforms.uMoonUp.value = moonNow.up;
       moon = { phase: moonNow.phase, up: moonNow.up };
     }
@@ -1479,9 +1631,10 @@ export default function createSky(canvas, {
       fu.uInk.value.set(...ink);
       fu.uPaper.value.set(...paper);
     }
+    moonAt(moonDir);
+    u.uMoonP.value.set(...view.toP(moonDir));
     if (atmosphere) {
       view.sunDir(now.elev, sunDir);
-      view.dirAtP(...view.moonP(), moonDir);
       // moonlight, a few hundred-thousandths of sunlight at full, boosted
       // (as a long exposure would) so a moonlit night reads blue
       // (bright enough, at full, to outshine the airglow some 25-fold and
@@ -1686,7 +1839,7 @@ export default function createSky(canvas, {
     if (onLight) {
       const aspect = u.uRes.value.x / u.uRes.value.y;
       const sp = u.uSunP.value;
-      const [mx, my] = view.moonP();
+      const [mx, my] = view.toP(moonAt(new Vector3()));
       const light = lightFor({
         sunUv: atmosphere ? [sp.x / aspect, sp.y] : [0.8, 0.3 + now.height * 0.5],
         moonUv: [mx / aspect, my],
@@ -1953,7 +2106,7 @@ export default function createSky(canvas, {
     if (clouds) {
       updateAtmosphere();
       clouds.reset();
-      for (let i = 0; i < (still ? 32 : 4); i += 1) clouds.render(1 / (i + 1));
+      for (let i = 0; i < (still ? 32 : 4); i += 1) clouds.render(1 / (i + 1), true);
     }
     drawSky();
     present();
@@ -1992,6 +2145,11 @@ export default function createSky(canvas, {
     const landEase = 1 - Math.exp(-dt * EASE_GENTLE);
     land.land += (landTo.land - land.land) * landEase;
     land.hills += (landTo.hills - land.hills) * landEase;
+    land.mark += (landTo.mark - land.mark) * landEase;
+    land.coast += (landTo.coast - land.coast) * landEase;
+    land.view += (landTo.view - land.view) * landEase;
+    // (the camera pans over some 3 seconds)
+    camEase = still ? 1 : 1 - Math.exp(-dt / 3);
     strike();
     apply();
     // a lightning flash needs every frame; otherwise the sky texture is
@@ -2139,7 +2297,7 @@ export default function createSky(canvas, {
       if (clouds) {
         updateAtmosphere();
         clouds.reset();
-        for (let i = 0; i < passes; i += 1) clouds.render(1 / (i + 1));
+        for (let i = 0; i < passes; i += 1) clouds.render(1 / (i + 1), true);
       }
       drawSky();
       present();
@@ -2172,12 +2330,40 @@ export default function createSky(canvas, {
       apply();
       if (frame) render();
     },
-    setLand({ kind, seed = 0 }, instant = false) {
+    setLand({ kind, seed = 0, landmark: markId = null }, instant = false) {
       landTo.land = kind === 'sea' ? 0 : 1;
       landTo.hills = kind === 'hills' ? 1 : 0;
+      // a landmark's skyline: loaded when a city with one comes in, kept
+      // while it sinks away for one without
+      const next = markId ? landmarkById(markId) : null;
+      landTo.view = next ? 1 : 0;
+      landTo.mark = next?.skyline ? 1 : 0;
+      landTo.coast = next?.coast ? 1 : 0;
+      if (next?.skyline && next.id !== markLoaded) {
+        const sk = skylineData(next);
+        markTexture?.dispose();
+        markTexture = new DataTexture(sk.data, sk.n, 1, RGBAFormat, FloatType);
+        markTexture.minFilter = LinearFilter;
+        markTexture.magFilter = LinearFilter;
+        markTexture.needsUpdate = true;
+        markUniforms.tMark.value = markTexture;
+        markUniforms.uMarkB0.value = sk.first;
+        markUniforms.uMarkStep.value = sk.step;
+        markUniforms.uMarkN.value = sk.n;
+        markUniforms.uMarkEye.value = sk.eye / 1000;
+        markLoaded = next.id;
+      }
+      if (next?.coast) sky.uniforms.uCoastOut.value = next.coast.out;
+      if (next) landmark = next;
+      if (!next && land.view < 0.001) landmark = null;
       sky.uniforms.uLandSeed.value = seed;
       if (instant || still || !frame) Object.assign(land, landTo);
       requestRender(true);
+    },
+    // the snow line on a landmark (m above the sea: landmarks.js snowLine)
+    setMarkSnow(metres) {
+      sky.uniforms.uMarkSnow.value = Number.isFinite(metres) ? metres / 1000 : 5;
+      requestRender();
     },
     // where the page's text sits, for the drops on the glass to keep
     // clear: [{ x, y, w, h }] CSS pixels in a vw × vh viewport
@@ -2211,12 +2397,27 @@ export default function createSky(canvas, {
       if (!frame || still) fogNow = null;
       requestRender(true);
     },
-    // `phase` 0 new, 0.5 full; `south` mirrors it for the southern
-    // hemisphere; `up` 0 to 1, whether it is above the horizon
-    // (eased from the last: a city south of the equator turns the moon
-    // over, like a coin)
-    setMoon(phase, south = false, up = 1) {
-      moonTo = { phase, up, flip: south ? -1 : 1 };
+    // `phase` 0 new, 0.5 full; `up` 0 to 1, whether it is above the
+    // horizon; `orient` which way up it hangs (celestial/moonTilt.js:
+    // { north, lit }, screen directions); `at` where it is in the sky
+    // (celestial/moonPosition.js: { alt, rel }, radians; without it, the
+    // top corner of the screen). Eased from the last: a city across the
+    // world turns the moon round
+    setMoon(phase, up = 1, orient = null, at = null) {
+      const o = orient ?? { north: [0, 1], lit: [phase % 1 < 0.5 ? 1 : -1, 0] };
+      moonTo = {
+        phase,
+        up,
+        north: Math.atan2(o.north[0], o.north[1]),
+        lit: Math.atan2(o.lit[0], o.lit[1]),
+        alt: at?.alt ?? null,
+        rel: at?.rel ?? null,
+        // (for the night camera: where it is in its round of the sky)
+        ha: at?.ha ?? null,
+        dec: at?.dec ?? null,
+      };
+      // (a moon newly placed in the sky starts there, not swept in)
+      if (moonNow && (moonNow.alt === null) !== (moonTo.alt === null)) moonNow = { ...moonTo };
       if (!moonNow || !frame || still) moonNow = { ...moonTo };
       requestRender(true);
     },
@@ -2225,6 +2426,7 @@ export default function createSky(canvas, {
     setStars({
       hour, day, lat, aurora = null,
     }) {
+      clockTo = { hour, day, lat };
       if (!stars) return;
       starsTo = {
         hour, day, lat, aurora,
@@ -2276,6 +2478,8 @@ export default function createSky(canvas, {
       cancelAnimationFrame(pendingDraw);
       frame = 0;
       lightning.dispose();
+      markEmpty.dispose();
+      markTexture?.dispose();
       [sky, blit].forEach((m) => m.dispose());
       rain.dispose();
       snow.dispose();

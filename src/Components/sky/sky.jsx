@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import useSkyWeather from './useSkyWeather';
 import { skyFor } from './skyParams';
-import { moonPhase, moonUp } from './celestial/moonPhase';
+import { moonUp } from './celestial/moonPhase';
+import { moonOrientation } from './celestial/moonTilt';
+import { moonEphemeris, moonSky } from './celestial/moonPosition';
 import { minutes, sunCycle } from './sunCycle';
 import { dayOfYear, declination, sunPosition } from './celestial/sunPosition';
 import grassSeason from './land/season';
@@ -29,6 +31,7 @@ import './sky.css';
 import './skyRim.css';
 import './skyWeather.css';
 import { lakeIce } from './land/lakeIce';
+import { landmarkById, snowLine } from './land/landmarks';
 import { applyWeatherUi, clearWeatherUi, weatherUiFor } from './skyWeatherUi';
 import settings, { useSetting } from '../../lib/settings';
 import { GLOW_LAMPS, GLOW_LEVELS, skyGlow } from './celestial/skyGlow';
@@ -63,6 +66,9 @@ import { sharedThunder } from './sound/thunder';
 //                 ?wet=0.15 a dry climate (0 arid, 0.5 as drawn, 1 wet)
 //   ?aurora=0.8   tonight's aurora, 0 quiet to 1 a great storm
 //   ?clouds=ci    one kind of cloud (cu sc st ns cb ac as ci cc cs: clouds/genus.js)
+//   ?landmark=kilimanjaro  a landmark's view, wherever the city (or
+//                 dar-es-salaam: its beach)
+//                 (land/landmarks.js; with ?lat= for its sun)
 // Read again on popstate, so a script can step one loaded page through
 // many scenes (history.pushState, then a popstate event) without the
 // shaders compiling again; the tier, freeze, grade and flash stay as loaded
@@ -79,6 +85,16 @@ const readDebug = () => {
     tier: q.get('sky') || 'auto',
     grade: { 0: 'none', fn: 'fn' }[q.get('grade')] || 'lut',
     flash: q.get('flash') === '1',
+    // ?sunmap=0: no shadow map for the light shafts (clouds/createClouds.js)
+    sunMap: q.get('sunmap') !== '0',
+    // ?columnmap=0: the clouds' weather worked out at every step
+    columnMap: q.get('columnmap') !== '0',
+    // ?interleave=0: every cloud pixel marched every frame
+    interleave: q.get('interleave') !== '0',
+    // ?farkeep=1: that share of the far rain's drops (fewer, each the
+    // denser for it) rather than the tier's own, for comparing
+    farKeep: q.has('farkeep')
+      ? Math.min(1, Math.max(0.01, Number(q.get('farkeep')) || 1)) : undefined,
     wind: num('wind'),
     gust: num('gust'),
     windDir: num('winddir'),
@@ -102,6 +118,7 @@ const readDebug = () => {
     perf: q.get('perf') === '1',
     clouds: GENERA[q.get('clouds')] ? q.get('clouds') : null,
     style: SKY_STYLES.includes(q.get('style')) ? q.get('style') : null,
+    landmark: landmarkById(q.get('landmark'))?.id ?? null,
   };
 };
 let debug = readDebug();
@@ -282,6 +299,10 @@ const Sky = () => {
           scene: sceneRef.current,
           gradeMode: debug.grade,
           flash: debug.flash,
+          sunMap: debug.sunMap,
+          columnMap: debug.columnMap,
+          interleave: debug.interleave,
+          farKeep: debug.farKeep,
           onTone: (lum, rgb, edges) => {
             applyTone(lum);
             applyFrost(lum);
@@ -321,9 +342,14 @@ const Sky = () => {
 
       const resize = new ResizeObserver(() => sky.resize());
       resize.observe(canvas);
-      // the theme is set on <html>, or follows the system
+      // the theme is set on <html>, or follows the system. (Only that
+      // attribute: the sky itself writes its light onto <html>'s style
+      // every frame, and reading the page's colour back each time forces
+      // a style pass, milliseconds a frame on a phone)
       const scheme = new MutationObserver(theme);
-      scheme.observe(document.documentElement, { attributes: true });
+      scheme.observe(document.documentElement, {
+        attributes: true, attributeFilter: ['data-color-scheme'],
+      });
       const media = window.matchMedia?.('(prefers-color-scheme: dark)');
       media?.addEventListener?.('change', theme);
       document.addEventListener('visibilitychange', play);
@@ -501,12 +527,21 @@ const Sky = () => {
 
   // the land under the sky: the lab's, the URL's, or the city's own (the
   // sea until it is known)
-  const landKind = lab.set.land ?? debug.land ?? weather?.land?.kind ?? 'sea';
+  // (a landmark, Kilimanjaro over Moshi, with the land in front it stands on)
+  const landmark = debug.landmark ?? weather?.land?.landmark ?? null;
+  const landKind = lab.set.land ?? debug.land
+    ?? (debug.landmark ? landmarkById(debug.landmark).land : null) ?? weather?.land?.kind ?? 'sea';
   const landSeed = weather?.land?.seed ?? 0;
   useEffect(() => {
     if (!ready) return;
-    skyRef.current?.setLand({ kind: landKind, seed: landSeed });
-  }, [ready, landKind, landSeed]);
+    skyRef.current?.setLand({ kind: landKind, seed: landSeed, landmark });
+  }, [ready, landKind, landSeed, landmark]);
+  // (its snow, down to about where the air freezes today)
+  const skyline = landmark ? landmarkById(landmark)?.skyline : null;
+  const markSnow = skyline ? snowLine(weather?.temperature, skyline.eye) : null;
+  useEffect(() => {
+    if (ready && markSnow !== null) skyRef.current?.setMarkSnow?.(markSnow);
+  }, [ready, markSnow]);
 
   // the grass's season: from the city's latitude, its date and the air's
   // humidity (land/season.js)
@@ -618,9 +653,11 @@ const Sky = () => {
     });
   }, [ready, starKey]);
 
-  // tonight's moon, mirrored for cities south of the equator, and only
-  // while it is above the city's horizon; checked again each hour
-  const south = (weather?.lat ?? 0) < 0;
+  // tonight's moon, where it truly is in the city's sky (its place from
+  // the date: celestial/moonPosition.js), hung the way the city sees it
+  // (its face and lit edge turned by the latitude and the hour:
+  // celestial/moonTilt.js); moved as the sky's hour moves, and every few
+  // minutes as the moon itself goes round
   const clock = minutes(weather?.localTime);
   const labMoon = lab.set.moon ?? null;
   // (?moon= too: a scene swapped in by popstate may change only the moon)
@@ -628,13 +665,27 @@ const Sky = () => {
   useEffect(() => {
     if (!ready) return undefined;
     const update = () => {
-      const phase = debugMoon ?? labMoon ?? moonPhase();
-      skyRef.current?.setMoon(phase, south, moonUp(phase, clock));
+      // (a phase set by hand sits on the sun's path; else the moon's true
+      // phase and its swing off the path, for now)
+      const set = debugMoon ?? labMoon;
+      const eph = moonEphemeris();
+      const phase = set ?? eph.phase;
+      const beta = set === null || set === undefined ? eph.beta : 0;
+      const [hour, day, lat] = starKey ? starKey.split(',').map(Number) : [];
+      const where = {
+        phase, beta, hour, day, lat,
+      };
+      const at = moonSky(where);
+      // (up as its disk clears the horizon; with no city yet, the old
+      // reckoning by its phase and the clock)
+      const up = at
+        ? Math.min(1, Math.max(0, (at.alt + 0.03) / 0.05)) : moonUp(phase, clock);
+      skyRef.current?.setMoon(phase, up, moonOrientation(where), at);
     };
     update();
-    const hourly = setInterval(update, 3600000);
-    return () => clearInterval(hourly);
-  }, [ready, south, clock, labMoon, debugMoon]);
+    const every = setInterval(update, 300000);
+    return () => clearInterval(every);
+  }, [ready, starKey, clock, labMoon, debugMoon]);
 
   return (
     <>

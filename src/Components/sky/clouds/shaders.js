@@ -92,11 +92,32 @@ const CLOUD_COMMON = /* glsl */`
   // (and the lumps of a deck's or storm's base there, 0 to 1)
   float gLump = 0.5;
 
-  // cloud density at a point (h: km above ground); 'cheap' skips detail
-  float density(vec3 pos, float h, bool cheap) {
-    gBase = 0.0;
-    if (h < BASE - 0.5 || h > TOP) return 0.0;
-    vec4 wx = weatherAt(pos.xz);
+  // the column of sky over a spot: what of the cloud's shape depends only
+  // on where, not how high (set by column(); shapeAt() reads it)
+  vec4 cWx;
+  float cCoverage, cFair, cBase0, cTop, cSc, cSheet;
+  // (the kind of cloud: the same everywhere)
+  void columnKind() {
+    cFair = (1.0 - uFlat) * (1.0 - uDark);
+    cSheet = smoothstep(0.7, 1.0, uFlat);
+    cSc = uFlat * (1.0 - cSheet);
+  }
+  // worked out from the weather there (weatherAt) and the noise
+  // (and whether there is no cloud in it at any height: no cover, no
+  // stratus sheet to close over it, no anvil spreading above it)
+  bool cEmpty = true;
+  void columnFrom(vec2 xz, vec4 wx) {
+    columnKind();
+    cEmpty = wx.x <= 0.0 && cSheet * uCover <= 0.0 && (uStorm <= 0.0 || wx.z <= 0.45);
+    if (cEmpty) {
+      // (nothing to read the lumps and rolls for)
+      cWx = wx;
+      cCoverage = 0.0;
+      cBase0 = BASE;
+      cTop = BASE + 1.0;
+      gLump = 0.5;
+      return;
+    }
     float coverage = wx.x;
     // the deck's thickness grows with how heavy the weather is; towers
     // climb from it, to 9 km in a storm
@@ -105,7 +126,7 @@ const CLOUD_COMMON = /* glsl */`
     // (fair weather: heaps a kilometre or so tall, the strongest cells
     // building into congestus towers three or four km high, as on a hot
     // afternoon)
-    float fair = (1.0 - uFlat) * (1.0 - uDark);
+    float fair = cFair;
     float deck = mix(0.5 + 0.7 * fair * (0.6 + 0.8 * wx.w), 2.6, uDark * uDark)
                * mix(1.0, 0.15 + 1.7 * smoothstep(0.35, 0.95, wx.w), uDark);
     float tower = mix(mix(1.6, 3.8, fair), 8.2, uStorm);
@@ -116,7 +137,7 @@ const CLOUD_COMMON = /* glsl */`
     // a deck seen from below is never a flat ceiling: its base hangs in
     // shallow lumps a kilometre or two across (what draws a grey sky's
     // relief), and under rain in ragged, lower shreds (scud)
-    vec2 bq = pos.xz + windOffset().xz;
+    vec2 bq = xz + windOffset().xz;
     float lump = texture(tShape, vec3(bq / 2.4, 0.18)).g;
     gLump = lump;
     // (a storm's base too: lowered in lumps and rolls under the updraught,
@@ -126,16 +147,12 @@ const CLOUD_COMMON = /* glsl */`
     // laid flat: a sheet a few hundred metres to a kilometre or so thick
     float top = base0 + mix(mix(deck, tower, wx.y), mix(0.35, 1.4, uDark), uFlat)
               * mix(1.0, 0.3 + 1.4 * lump, uFlat * 0.9 * (1.0 - 0.75 * smoothstep(0.7, 1.0, uFlat)));
-    float hf = (h - base0) / (top - base0);
-    // rounded bottoms are flat (the condensation level), tops domed (or
-    // flat too, under an inversion)
-    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, mix(0.7, 0.85, uFlat), hf);
     // a deck closes up into a sheet, rolls (stratocumulus) or none (stratus)
     // (stratocumulus keeps its gaps, in rolls lined up across the wind,
     // a few km apart: only stratus closes them)
-    float sheet = smoothstep(0.7, 1.0, uFlat);
-    float sc = uFlat * (1.0 - sheet);
-    vec2 wq = pos.xz + windOffset().xz;
+    float sheet = cSheet;
+    float sc = cSc;
+    vec2 wq = xz + windOffset().xz;
     float across = dot(wq, normalize(vec2(0.35, -1.0)));
     float roll = 0.5 + 0.5 * sin(across * 2.2 + wx.w * 5.0);
     // (and broken into cells along each roll: dark, thick hearts with thin
@@ -146,13 +163,62 @@ const CLOUD_COMMON = /* glsl */`
     roll = roll * 0.6 + cellN * 0.55;
     coverage *= mix(1.0, smoothstep(0.3, 0.75, roll), sc);
     coverage = mix(coverage, sat(coverage * 1.5 + 0.25), sheet * uCover);
+    cWx = wx;
+    cCoverage = coverage;
+    cBase0 = base0;
+    cTop = top;
+  }
+
+  // the weather map, drawn into a texture (COLUMN_FRAGMENT): weatherAt()
+  // for a square of sky round the viewer, finer near it than far away (a
+  // texel ~60 m overhead, ~220 m 10 km out, ~550 m 30 km out; its cells are
+  // 13 to 90 km). The base's lumps and the rolls, a few km across, are
+  // still read here.
+  #ifdef COLUMN_MAP
+  uniform sampler2D tColumn;
+  #endif
+  // (km to the map's -1..1, and back: logarithmic, both ways from the viewer)
+  const float COL_K = 4.0;
+  vec2 colWarp(vec2 xz) {
+    return sign(xz) * log(1.0 + abs(xz) / COL_K) / log(1.0 + COL_R / COL_K);
+  }
+  vec2 colUnwarp(vec2 s) {
+    return sign(s) * COL_K * (exp(abs(s) * log(1.0 + COL_R / COL_K)) - 1.0);
+  }
+  void column(vec2 xz) {
+    #ifdef COLUMN_MAP
+    vec2 s = colWarp(xz);
+    // (a texel in from its edge; beyond that, worked out here)
+    if (max(abs(s.x), abs(s.y)) < 1.0 - 2.0 / float(COL_N)) {
+      columnFrom(xz, texture2D(tColumn, s * 0.5 + 0.5));
+      return;
+    }
+    #endif
+    columnFrom(xz, weatherAt(xz));
+  }
+
+  // (where in the column the last shapeAt() was: its height through the
+  // cloud, 0 base to 1 top, and its point in the shape noise)
+  float gHf = 0.0;
+  vec3 gSp = vec3(0.0);
+  // the cloud's shape at height h of the current column, before its edges
+  // are carved (the 'cheap' density)
+  float shapeAt(vec3 pos, float h) {
+    if (h < BASE - 0.5 || h > TOP) return 0.0;
+    vec4 wx = cWx;
+    float fair = cFair, sc = cSc, sheet = cSheet;
+    float hf = (h - cBase0) / (cTop - cBase0);
+    gHf = hf;
+    // rounded bottoms are flat (the condensation level), tops domed (or
+    // flat too, under an inversion)
+    float profile = smoothstep(0.0, 0.06, hf) * smoothstep(1.0, mix(0.7, 0.85, uFlat), hf);
     // the anvil: a thin, wide sheet the storm spreads out at the tropopause
     float anvil = uStorm * smoothstep(0.45, 0.7, wx.z) * smoothstep(ANVIL_LO, ANVIL_LO + 0.5, h)
                 * smoothstep(ANVIL_HI, ANVIL_HI - 0.8, h);
     // towers narrow as they climb (more of the column is eroded away)
     // (and a heap is a dome: its sides draw in toward the top)
     float taper = mix(1.0, 0.55, hf * wx.y) * mix(1.0, 1.0 - 0.55 * hf * hf, fair);
-    float shapeAmt = max(profile * coverage * taper, anvil * 0.8);
+    float shapeAmt = max(profile * cCoverage * taper, anvil * 0.8);
     if (shapeAmt <= 0.001) return 0.0;
 
     vec3 wind = windOffset();
@@ -160,13 +226,27 @@ const CLOUD_COMMON = /* glsl */`
     // foot, so it leans downwind and its shape shears as it drifts)
     vec3 sp = vec3(pos.x, h, pos.z) + wind * (1.0 + 0.12 * (h - BASE))
             + vec3(0.0, uTime * 0.004, 0.0);
+    gSp = sp;
     vec4 s = texture(tShape, sp / 7.5);
     float lowFbm = s.g * 0.625 + s.b * 0.25 + s.a * 0.125;
     float base = remap(s.r, lowFbm - 1.0, 1.0, 0.0, 1.0);
     // (never fully solid: even a closed deck keeps its lumps and rolls)
     base = sat(remap(base, 1.0 - shapeAmt * mix(mix(0.8, 0.65, sc), 0.95, sheet), 1.0, 0.0, 1.0)) * shapeAmt;
+    return base;
+  }
+
+  // cloud density at a point (h: km above ground); 'cheap' skips detail
+  float density(vec3 pos, float h, bool cheap) {
+    gBase = 0.0;
+    if (h < BASE - 0.5 || h > TOP) return 0.0;
+    column(pos.xz);
+    if (cEmpty) return 0.0;
+    float base = shapeAt(pos, h);
     gBase = base;
     if (base <= 0.0 || cheap) return base;
+    float hf = gHf, sc = cSc, sheet = cSheet;
+    vec3 sp = gSp;
+    vec3 wind = windOffset();
     // erode the edges: wispy near the base, billowing (inverted) higher up
     // (a fair-weather cumulus is carved deepest: its cauliflower; a
     // stratus barely, it is a smooth sheet)
@@ -222,25 +302,46 @@ const CLOUD_COMMON = /* glsl */`
   }
 
   // how much sunlight reaches a point in the air below the clouds: follow
-  // the light up through the cloud layer at a few heights (cheap density,
-  // no detail) and take what gets through. Clouds are near opaque, so this
-  // is mostly 0 or 1: the shafts and the shadows between them.
-  float sunVisible(vec3 pos, float h) {
-    if (uCover < 0.01) return 1.0;
-    float ly = max(uLightDir.y, 0.02);
+  // the light up through the cloud layer at a few heights and take what
+  // gets through. Clouds are near opaque, so this is mostly 0 or 1: the
+  // shafts and the shadows between them.
+  // It depends only on where the point's line to the light meets the
+  // ground (p0): the clouds' shadow on the ground plane, cast along the
+  // light. So it is a map (SUNMAP_FRAGMENT), filled a band at a time,
+  // and the fog march reads it, instead of the cloud three times a step
+  // (the idea from Cloud Lab's light cache, lovisdotio/cloud-lab).
+  // (the light's slope: no lower than 2°, so a shadow is cast from no more
+  // than ~90 km away)
+  float shadowSlope() { return max(uLightDir.y, 0.036); }
+  float shadowAt(vec2 p0) {
+    float ly = shadowSlope();
     float od = 0.0;
     // (a stratus deck hangs lower and is thinner: look for it there)
     float lo = BASE - 0.45 * smoothstep(0.75, 1.0, uFlat) + mix(0.3, 0.2, uFlat);
     for (int k = 0; k < 3; k++) {
       float hs = lo + float(k) * mix(1.0, 0.3, uFlat);
-      float s = min((hs - h) / ly, 90.0);
-      vec3 q = pos + uLightDir * s;
+      vec2 q = p0 + uLightDir.xz * (hs / ly);
       // (the full shape: the cheap one, without the detail that erodes it,
       // leaves a thin film everywhere, which would shadow all the air)
-      od += smoothstep(0.05, 0.12, density(vec3(q.x, 0.0, q.z), hs, false));
+      od += smoothstep(0.05, 0.12, density(vec3(q.x, 0.0, q.y), hs, false));
     }
     // (steep: crisp shadow edges, so the shafts have hard sides)
     return exp(-od * 6.0);
+  }
+  #ifdef SUN_MAP
+  uniform sampler2D tSunMap;
+  #endif
+  float sunVisible(vec3 pos, float h) {
+    if (uCover < 0.01) return 1.0;
+    vec2 p0 = pos.xz - uLightDir.xz * (h / shadowSlope());
+    #ifdef SUN_MAP
+    vec2 uv = p0 / (2.0 * SUN_MAP_R) + 0.5;
+    // (beyond the map's edge, a texel in: work it out here)
+    if (max(abs(uv.x - 0.5), abs(uv.y - 0.5)) < 0.5 - 1.0 / float(SUN_MAP_N)) {
+      return texture2D(tSunMap, uv).r;
+    }
+    #endif
+    return shadowAt(p0);
   }
 
   // rain falling from the cloud base: curtains where the showers are
@@ -562,9 +663,14 @@ const CLOUD_COMMON = /* glsl */`
 export const CLOUD_FRAGMENT = /* glsl */`
   ${CLOUD_COMMON}
   float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+  // (marched one pixel in each uStride × uStride block a frame, the one at
+  // uOffset in it: each texel here stands for that pixel; see RESOLVE)
+  uniform vec2 uOffset;
+  uniform float uStride;
 
   void main() {
-    vec2 ndc = gl_FragCoord.xy / uRes * 2.0 - 1.0;
+    vec2 px = floor(gl_FragCoord.xy) * uStride + uOffset + 0.5;
+    vec2 ndc = px / uRes * 2.0 - 1.0;
     vec3 dir = normalize(uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp);
     // (greyed under a heavy deck: see overcastLight)
     float oc = smoothstep(0.6, 0.95, uCover);
@@ -574,7 +680,7 @@ export const CLOUD_FRAGMENT = /* glsl */`
     // the ground lit by the sun and sky, but in the clouds' own shadow: a
     // heavy deck lets only a few percent through
     float shadow = mix(1.0, 0.06, uCover * uDark * uDark);
-    float jitter = ign(gl_FragCoord.xy + 5.588238 * mod(uFrame, 64.0));
+    float jitter = ign(px + 5.588238 * mod(uFrame, 64.0));
 
     // ---- the air in front: fog and the shafts of light ----
     // (as far as the cloud base, or the ground below the horizon, the sea
@@ -804,26 +910,71 @@ export const SUNMASK_FRAGMENT = /* glsl */`
   }
 `;
 
+// The clouds' shadow map (see sunVisible): a square of ground round the
+// viewer, each texel what of the light gets through the clouds above it,
+// along the light. Drawn a band of rows per frame.
+export const SUNMAP_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
+  void main() {
+    vec2 p0 = (gl_FragCoord.xy / float(SUN_MAP_N) - 0.5) * 2.0 * SUN_MAP_R;
+    float v = uCover < 0.01 ? 1.0 : shadowAt(p0);
+    gl_FragColor = vec4(v, v, v, 1.0);
+  }
+`;
+
+// The weather map (see column()): weatherAt() for each texel's spot.
+export const COLUMN_FRAGMENT = /* glsl */`
+  ${CLOUD_COMMON}
+  void main() {
+    vec2 st = gl_FragCoord.xy / float(COL_N);
+    gl_FragColor = weatherAt(colUnwarp(st * 2.0 - 1.0));
+  }
+`;
+
 // Temporal accumulation: each frame's march (jittered) is blended into the
-// running average, after clamping that average to what this frame's 3×3
+// running average, after clamping that average to what this frame's
 // neighbourhood allows, so drifting clouds and lightning don't smear.
+// (Interleaved, the march has one pixel in each uStride × uStride block,
+// the one at uOffset: that pixel takes it, the rest keep their history,
+// clamped by the marched pixels round them, until their turn comes; after
+// Schneider's Nubis, which marches 1 in 16)
 export const RESOLVE_FRAGMENT = /* glsl */`
   precision highp float;
   uniform sampler2D tCurrent, tHistory;
   uniform vec2 uTexel;
-  uniform float uBlend;
+  uniform float uBlend, uStride;
+  uniform vec2 uOffset;
+  // the view now and the view the history was drawn from: the clouds are
+  // seen from a fixed eye, so as the camera turns each one only moves
+  // across the screen, and where it was is exact
+  uniform vec3 uCamFwd, uCamRight, uCamUp, uPrevFwd, uPrevRight, uPrevUp;
+  uniform vec2 uTan;
   varying vec2 vUv;
 
   void main() {
-    vec4 cur = texture2D(tCurrent, vUv);
+    vec2 p = floor(gl_FragCoord.xy);
+    vec2 c = (floor(p / uStride) + 0.5) * uTexel;
+    vec4 cur = texture2D(tCurrent, c);
+    // where this pixel's sky was in the history
+    vec2 ndc = vUv * 2.0 - 1.0;
+    vec3 d = uCamFwd + ndc.x * uTan.x * uCamRight + ndc.y * uTan.y * uCamUp;
+    float f = dot(d, uPrevFwd);
+    vec2 h = vec2(dot(d, uPrevRight) / (f * uTan.x), dot(d, uPrevUp) / (f * uTan.y)) * 0.5 + 0.5;
+    // (just turned into view: no history; this frame's march, smoothly
+    // scaled up, until its own pixels come round)
+    if (f <= 0.0 || any(lessThan(h, vec2(0.0))) || any(greaterThan(h, vec2(1.0)))) {
+      gl_FragColor = texture2D(tCurrent, vUv);
+      return;
+    }
     vec4 lo = cur, hi = cur;
     for (int y = -1; y <= 1; y++)
     for (int x = -1; x <= 1; x++) {
-      vec4 n = texture2D(tCurrent, vUv + vec2(x, y) * uTexel);
+      vec4 n = texture2D(tCurrent, c + vec2(x, y) * uTexel);
       lo = min(lo, n);
       hi = max(hi, n);
     }
-    vec4 hist = clamp(texture2D(tHistory, vUv), lo, hi);
-    gl_FragColor = mix(hist, cur, uBlend);
+    vec4 hist = clamp(texture2D(tHistory, h), lo, hi);
+    bool mine = all(equal(mod(p, uStride), uOffset));
+    gl_FragColor = mine ? mix(hist, cur, uBlend) : hist;
   }
 `;

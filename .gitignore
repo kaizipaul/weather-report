@@ -25,3 +25,4 @@ yarn-error.log*
 
 # the sky screenshot matrix (scripts/sky/matrix.js)
 /sky-shots
+.cache

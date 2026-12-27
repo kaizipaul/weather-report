@@ -1,6 +1,6 @@
 import {
-  CanvasTexture, GLSL3, HalfFloatType, LinearFilter, Mesh, NearestFilter, NoBlending,
-  NormalBlending,
+  CanvasTexture, Color, CustomBlending, GLSL3, HalfFloatType, LinearFilter, Mesh, NearestFilter,
+  NoBlending, NormalBlending, OneFactor, OneMinusSrcAlphaFactor,
   OrthographicCamera, PlaneGeometry, RGBAFormat, Scene, ShaderMaterial, Vector2,
   WebGLRenderTarget,
 } from 'three';
@@ -459,6 +459,9 @@ const FRAGMENT = /* glsl */`
   // how hard it is thawing (0..1)
   uniform sampler2D tFrostA, tFrostB;
   uniform float uMelt;
+  // (drawn into a smaller image to be scaled up (see GLASS_PX): its colour
+  // premultiplied, so the drops' soft edges scale up without a fringe)
+  uniform float uPremul;
   // how it grows: 0 a lace of small stars (a mild frost), 1 starbursts
   uniform float uBurst;
   // the frost breathing in and out of the corners (about ±0.15)
@@ -518,15 +521,25 @@ const FRAGMENT = /* glsl */`
     float cyc = uTime * rate + r.z * 9.0;
     float life = fract(cyc);
     vec3 rc = hash32(id + seed + floor(cyc) * 3.17);
-    // (in patches: where the spray happened to land, wetter; between,
-    // drier glass. Never an even grid of dots)
-    float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
-    if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
+    // (not there this time round, however wet the patch: below)
+    if (rc.x > density * 1.5) return o;
     // seconds since it landed
     float age = life / rate;
     vec2 c = (rc.yz - 0.5) * 0.5;
     // (sizes spread wide: a few big for many small)
     float rad0 = mix(0.07, 0.3, pow(r2.x, 2.5));
+    // (most of the glass is far from any bead: a pixel beyond the furthest
+    // this one reaches (landing wide, lobed, fuller below, with its soft
+    // edge and the neck by which it merges with another) or its splash
+    // can't touch, so the rest is skipped. The same picture, for a
+    // fraction of the work)
+    float most = rad0 * 1.8 + 2.0 / (REF_PX * cell);
+    if (splash > 0.0 && age < 0.4) most = max(most, rad0 * 3.6 + 2.0 / (REF_PX * cell));
+    if (length(f - c) > most) return o;
+    // (in patches: where the spray happened to land, wetter; between,
+    // drier glass. Never an even grid of dots)
+    float patchy = noise(p * 2.3 + seed * 0.37) * 0.75 + noise(p * 9.0 + seed) * 0.5;
+    if (rc.x > density * mix(0.25, 1.5, clamp(patchy, 0.0, 1.0))) return o;
     // it lands flattened and wide, and pulls itself round within a fifth
     // of a second, wobbling as it settles
     float settle = smoothstep(0.0, 0.2, age);
@@ -1047,11 +1060,28 @@ const FRAGMENT = /* glsl */`
       }
     }
     if (alpha < 0.003) discard;
-    gl_FragColor = vec4(col / alpha, alpha);
+    gl_FragColor = uPremul > 0.5 ? vec4(col, alpha) : vec4(col / alpha, alpha);
   }
 `;
 
-export default function createGlass() {
+const COPY_FRAGMENT = /* glsl */`
+  uniform sampler2D tGlass;
+  varying vec2 vUv;
+  void main() { gl_FragColor = texture2D(tGlass, vUv); }
+`;
+
+// The glass's drops and mist are drawn at no more than this many pixels
+// per CSS pixel, then scaled up: on a phone's dense screen (2 device
+// pixels or more to each CSS pixel) that is under half the pixels, and the
+// drops, lenses a few CSS pixels across, look the same. The frost is drawn
+// at the screen's own resolution: its crystals are hairlines.
+export const GLASS_PX = 1.25;
+// (on a phone or tablet, one: as sharp as a plain desktop screen has it,
+// for about a third less work)
+export const GLASS_PX_MOBILE = 1;
+
+export default function createGlass({ mobile = false } = {}) {
+  const glassPx = mobile ? GLASS_PX_MOBILE : GLASS_PX;
   const blurTarget = new WebGLRenderTarget(1, 1, {
     type: HalfFloatType,
     format: RGBAFormat,
@@ -1099,7 +1129,27 @@ export default function createGlass() {
       uMelt: { value: 0 },
       tUi: { value: null },
       uUiOn: { value: 0 },
+      uPremul: { value: 0 },
     },
+  });
+  // the smaller image, and the pass that lays it on the screen
+  const lowTarget = new WebGLRenderTarget(1, 1, {
+    format: RGBAFormat,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+  });
+  const copy = new ShaderMaterial({
+    vertexShader: VERTEX,
+    fragmentShader: COPY_FRAGMENT,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: OneFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    uniforms: { tGlass: { value: lowTarget.texture } },
   });
   // the frost, baked at the screen's own resolution (its crystals are
   // hairlines), when the screen or the kind of frost changes: two 8-bit
@@ -1131,6 +1181,7 @@ export default function createGlass() {
   // (what the frost texture was last drawn for)
   const drawn = { burst: -1, w: 0, h: 0 };
   const size = new Vector2();
+  const clearColor = new Color();
   const quad = new Mesh(new PlaneGeometry(2, 2), mat);
   // the page's text areas, drawn small and soft into a canvas (setUi)
   const uiCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -1184,6 +1235,31 @@ export default function createGlass() {
         renderer.setRenderTarget(prev);
         quad.material = mat;
       }
+      // on a dense screen, without frost: drawn small, then scaled up
+      const scale = Math.min(1, glassPx / renderer.getPixelRatio());
+      if (scale < 1 && u.uFrost.value < 0.005) {
+        renderer.getDrawingBufferSize(size);
+        const lw = Math.max(1, Math.round(size.x * scale));
+        const lh = Math.max(1, Math.round(size.y * scale));
+        if (lowTarget.width !== lw || lowTarget.height !== lh) lowTarget.setSize(lw, lh);
+        const prev = renderer.getRenderTarget();
+        renderer.getClearColor(clearColor);
+        const clearAlpha = renderer.getClearAlpha();
+        renderer.setRenderTarget(lowTarget);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear(true, false, false);
+        mat.blending = NoBlending;
+        u.uPremul.value = 1;
+        renderer.render(scene, camera);
+        mat.blending = NormalBlending;
+        u.uPremul.value = 0;
+        renderer.setClearColor(clearColor, clearAlpha);
+        renderer.setRenderTarget(prev);
+        quad.material = copy;
+        renderer.render(scene, camera);
+        quad.material = mat;
+        return;
+      }
       renderer.render(scene, camera);
     },
     setSize(w, h) {
@@ -1217,8 +1293,9 @@ export default function createGlass() {
       mat.uniforms.uUiOn.value = rects.length ? 1 : 0;
     },
     dispose() {
-      [mat, blur, frostPass].forEach((m) => m.dispose());
+      [mat, blur, frostPass, copy].forEach((m) => m.dispose());
       frostTarget.dispose();
+      lowTarget.dispose();
       uiTexture?.dispose();
       blurTarget.dispose();
       quad.geometry.dispose();

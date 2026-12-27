@@ -49,6 +49,10 @@ export const pickTier = ({
   return 'mid';
 };
 
+// a phone or tablet: touch as the main pointer
+export const isMobile = () => Boolean(window.navigator?.userAgentData?.mobile
+  || window.matchMedia?.('(pointer: coarse)').matches);
+
 // what the browser exposes about this device
 export const probeDevice = () => {
   let gpu = '';
@@ -68,8 +72,7 @@ export const probeDevice = () => {
     gpu,
     memory: nav.deviceMemory,
     cores: nav.hardwareConcurrency,
-    mobile: Boolean(nav.userAgentData?.mobile
-      || window.matchMedia?.('(pointer: coarse)').matches),
+    mobile: isMobile(),
   };
 };
 

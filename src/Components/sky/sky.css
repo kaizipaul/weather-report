@@ -253,7 +253,7 @@ html.has-sky {
 :root.has-sky[data-sky-tone='dark'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='dark'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='dark'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='dark'] .sheet[data-snap-point='1'] .hero {
+:root.has-sky[data-sky-tone='dark'] .sheet[data-snap-point='1'] :is(.hero, .hero-fold) {
   --text: #ebebeb;
   --text-strong: #fff;
   --text-muted: rgb(255 255 255 / 72%);
@@ -266,7 +266,7 @@ html.has-sky {
 :root.has-sky[data-sky-tone='light'] .starter-row > .eyebrow,
 :root.has-sky[data-sky-tone='light'] .navigation:not([data-scrolled]) .brand,
 :root.has-sky[data-sky-tone='light'] .details:not(.city-panel .details, .sheet .details) > .hero,
-:root.has-sky[data-sky-tone='light'] .sheet[data-snap-point='1'] .hero {
+:root.has-sky[data-sky-tone='light'] .sheet[data-snap-point='1'] :is(.hero, .hero-fold) {
   --text: #2a2a2a;
   --text-strong: #0a0a0a;
   --text-muted: rgb(10 10 10 / 62%);

@@ -2,7 +2,8 @@ import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  addLens, lensEngine, parseTint, readLenses, resetLenses, setLensEngine, subscribeLensEngine,
+  addLens, hasLenses, lensEngine, parseTint, readLenses, resetLenses, setLensEngine,
+  subscribeLensEngine,
 } from './lenses';
 
 const box = (left, top, width, height) => {
@@ -24,6 +25,14 @@ afterEach(() => {
 });
 
 describe('lenses', () => {
+  it('says whether any panel wants a lens (the sky skips reading the page without)', () => {
+    expect(hasLenses()).toBe(false);
+    const remove = addLens(box(0, 0, 10, 10));
+    expect(hasLenses()).toBe(true);
+    remove();
+    expect(hasLenses()).toBe(false);
+  });
+
   it('reads each panel relative to the canvas, radius capped at half its size', () => {
     addLens(box(10, 20, 300, 60));
     const [lens] = readLenses({ ...frame, left: 5, top: 10 });

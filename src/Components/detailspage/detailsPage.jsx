@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'react-redux';
 import WindSpeedCard from './datacards/windSpeedCard';
@@ -9,6 +10,7 @@ import PrecipCard from './datacards/precipCard';
 import VisibilityCard from './datacards/visibilityCard';
 import HumidityCard from './datacards/humidityCard';
 import UvCard from './datacards/uvCard';
+import MoonCard from '../moon/moonCard';
 import Odometer from '../odometer/odometer';
 import HourlyStrip from './hourlyStrip';
 import TimeScrubber from './timeScrubber';
@@ -16,13 +18,17 @@ import conditionText from '../weathericon/conditionText';
 import DailyForecast from './dailyForecast';
 import { clock24, getWeatherDetails } from '../../Redux/weatherdetails/detailsPage';
 import Loading from './detailsSkeleton';
+import useHeroFold from './useHeroFold';
+import useFoldSnap from './useFoldSnap';
+import usePinnedTitles from './usePinnedTitles';
 import './detailspage.css';
 
 // deferReveal: while true, keep showing the skeleton rather than swapping in
 // the details. A sheet passes it while sliding in, because building every
 // card mid-slide makes the slide stutter on phones. Details already loaded
 // when the sheet opened show at once.
-const WeatherDetails = ({ id, deferReveal = false }) => {
+// foldInto: the sheet's header, where the hero folds as the page scrolls.
+const WeatherDetails = ({ id, deferReveal = false, foldInto = null }) => {
   const {
     id: loadedId, data: details, status, updatedAt,
   } = useSelector((state) => state.details);
@@ -36,7 +42,13 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
 
   const current = loadedId === String(id) ? details : null;
   const loadedAtMount = useRef(current !== null).current;
-  if (!current || (deferReveal && !loadedAtMount)) {
+  const waiting = !current || (deferReveal && !loadedAtMount);
+  const heroRef = useRef(null);
+  const foldRef = useRef(null);
+  useHeroFold(heroRef, foldRef, waiting ? null : foldInto, current?.name);
+  useFoldSnap(heroRef, !waiting && Boolean(foldInto));
+  usePinnedTitles(heroRef, !waiting && Boolean(foldInto));
+  if (waiting) {
     if (status === 'error' && loadedId === String(id)) {
       return <p className="card muted">Couldn’t load weather for this place. Try again later.</p>;
     }
@@ -51,12 +63,24 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
     const words = conditionText(moment.code, moment.isDay);
     momentText = words ? `${words} at ${moment.clock}` : `Forecast for ${moment.clock}`;
   }
+  const temperature = moment ? Math.round(moment.temp) : current.temperature;
   return (
     <div className="details details-surfacing">
-      <section className="hero">
+      {foldInto && createPortal(
+        <div className="hero-fold" ref={foldRef} aria-hidden="true">
+          <p className="city-heading hero-fold-name">{current.name}</p>
+          <p className="hero-fold-line">
+            {`${Math.round(temperature)}°`}
+            <span className="hero-fold-bar" />
+            <span className="hero-fold-words">{momentText || current.conditions}</span>
+          </p>
+        </div>,
+        foldInto,
+      )}
+      <section className={`hero${foldInto ? ' hero-folds' : ''}`} ref={heroRef}>
         <h2 className="city-heading">{current.name}</h2>
         <p className="temperature-main">
-          <Odometer value={moment ? Math.round(moment.temp) : current.temperature} suffix="°" arrive />
+          <Odometer value={temperature} suffix="°" arrive />
         </p>
         <p className="conditions">
           {momentText || current.conditions}
@@ -101,6 +125,14 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
           fetchedAt={updatedAt}
           sunUp={sunUp}
         />
+        {Number.isFinite(current.lat) && Number.isFinite(current.lon) && (
+          <MoonCard
+            place={current.name}
+            lat={current.lat}
+            lon={current.lon}
+            utcOffset={current.utcOffset ?? 0}
+          />
+        )}
         <PrecipCard
           lastHour={current.precipitation}
           soFar={current.precipToday ?? current.precipitation}
@@ -123,6 +155,7 @@ const WeatherDetails = ({ id, deferReveal = false }) => {
 WeatherDetails.propTypes = {
   id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
   deferReveal: PropTypes.bool,
+  foldInto: PropTypes.instanceOf(Element),
 };
 
 export default WeatherDetails;

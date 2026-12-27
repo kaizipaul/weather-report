@@ -96,25 +96,13 @@
   translate: 0 var(--lift);
 }
 
-/* Once the details scroll under it, the header turns to glass, reaching
-   up over the grip (and the status bar at full screen) to the sheet's top
-   edge, with the sheet's corners. It sits behind the header's contents. */
-.sheet-header::before {
-  content: '';
+/* the hero folds into the header as the details scroll (useHeroFold.js):
+   the city's name and a small "26° | Drizzle", centred between the edges.
+   It lies over the scroll area too, but takes no touches. */
+.sheet-fold {
   position: absolute;
-  inset: calc(-1 * (var(--expand) * var(--status-bar) + 0.6rem + 5px)) 0 0;
-  z-index: -1;
-  border-top-left-radius: calc((1 - var(--expand)) * 24px);
-  border-top-right-radius: calc((1 - var(--expand)) * 24px);
-  background: var(--header-glass);
-  backdrop-filter: var(--header-frost);
-  opacity: 0;
-  transition: opacity 0.25s var(--ease-out);
+  inset: 0 var(--gutter) auto;
   pointer-events: none;
-}
-
-.sheet:has(.sheet-scroll-area:not([data-at-y-start])) .sheet-header::before {
-  opacity: 1;
 }
 
 .sheet-title {
@@ -167,12 +155,9 @@
   rotate: calc((1 - var(--expand)) * -90deg);
 }
 
-/* The details run up behind the header (it's --head tall: its padding
-   and the 2rem buttons), so they slide under its glass instead of being
-   clipped at its foot. */
+/* The details start under the header, a little below its buttons: room for
+   the folded hero. */
 .sheet-scroll-area {
-  --head: 2.75rem;
-
   position: relative;
   flex: 1;
   min-height: 0;
@@ -183,7 +168,7 @@
   border: 0;
   border-radius: 0;
   font-size: inherit;
-  margin-top: calc(-1 * var(--head));
+  margin-top: 0.625rem;
   translate: 0 var(--lift);
 }
 
@@ -191,16 +176,45 @@
   padding: 0;
 }
 
+/* The cards slide away under the header, each rounded off where it meets
+   it (usePinnedTitles.js). The side margins are padding, not a border: a
+   finger on a scroller's border doesn't scroll it. */
 .sheet-scroll {
   height: 100%;
-  border-radius: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: var(--head) var(--gutter) 2rem;
+  padding: 0 var(--gutter) 2rem;
 
-  /* own layer, so the corners rounding off repaints only the sheet's
-     background, not every card */
-  will-change: transform;
+  /* what the keyboard moves to lands clear of a pinned title */
+  scroll-padding-top: 3.5rem;
+}
+
+/* A card's title stays at the header's edge while the card slides away
+   beneath it (usePinnedTitles.js cuts the content off below the title) */
+.sheet-scroll .card > :is(.stat-card-title, .scrubber-head) {
+  position: sticky;
+  z-index: 1;
+  top: 0.875rem;
+}
+
+/* in a grid tile sticky only reaches across the title's own rows, so it
+   takes them all; the first keeps its height */
+.sheet-scroll .has-aside {
+  grid-template-rows: 1.375rem auto auto 1fr auto;
+}
+
+.sheet-scroll .has-aside > .stat-card-title {
+  grid-row: 1 / -1;
+  align-self: start;
+}
+
+/* (placed by hand, as the title now fills every row) */
+.sheet-scroll .has-aside > .stat-value {
+  grid-area: 2 / 1;
+}
+
+.sheet-scroll .has-aside > .tile-sub {
+  grid-area: 3 / 1;
 }
 
 /* ---------- Desktop panel ---------- */

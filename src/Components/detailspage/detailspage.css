@@ -57,6 +57,68 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* In the phone sheet it folds into the header as the page scrolls
+   (useHeroFold.js). The name shown is the header's, all the way: the
+   hero's own keeps its room, and is what a screen reader reads. */
+.hero-folds {
+  padding-top: 0.125rem;
+}
+
+.hero-folds .city-heading {
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.hero-folds .temperature-main {
+  transform-origin: 50% 0;
+}
+
+.hero-fold {
+  position: relative;
+  height: 3.375rem;
+}
+
+.hero-fold > * {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  white-space: nowrap;
+}
+
+.hero-fold-name {
+  translate: -50% 0;
+  transform-origin: 50% 0;
+  animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
+}
+
+.hero-fold-line {
+  display: flex;
+  align-items: center;
+  max-width: calc(100% - 6rem);
+  top: 1.875rem;
+  translate: -50% 0;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  opacity: 0;
+}
+
+.hero-fold-bar {
+  flex: none;
+  width: 1.5px;
+  height: 0.95em;
+  margin: 0 0.5rem;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.hero-fold-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---------- Tile grid ----------
    Uniform tiles, two across on phones and up to four in the desktop panel.
    Rows share one height so the grid reads as a calm, even field. */
@@ -458,6 +520,10 @@
   scrollbar-width: none;
   outline: none;
 
+  /* a swipe comes to rest on a whole hour, just clear of the faded edge */
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2rem;
+
   /* fade the edges only while there is more to scroll that way */
   --fade-start: min(2rem, var(--scroll-area-overflow-x-start, 0px));
   --fade-end: min(2rem, var(--scroll-area-overflow-x-end, 0px));
@@ -520,6 +586,7 @@
   align-items: center;
   width: var(--col);
   padding: var(--top) 0 0.5rem;
+  scroll-snap-align: start;
   border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -1065,8 +1132,9 @@
   animation: sweep-fade 0.6s 0.3s var(--ease-out) backwards;
 }
 
+/* (cards only: a card's drawer opens inside the grid too) */
 .details-surfacing > :is(.hourly, .daily),
-.details-surfacing > .stat-grid > * {
+.details-surfacing > .stat-grid > .card {
   --surface-delay: calc(0.18s + var(--n, 0) * 70ms);
 
   animation: surface 0.9s var(--surface-delay) var(--ease-out) backwards;

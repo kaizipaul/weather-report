@@ -34,6 +34,10 @@ const redraw = () => {
   });
 };
 
+// whether any panel wants a lens (none: the sky need not read the page's
+// layout every frame to find them)
+export const hasLenses = () => lenses.size > 0;
+
 // a panel to draw a lens behind; returns the function that removes it
 export const addLens = (el) => {
   lenses.add(el);

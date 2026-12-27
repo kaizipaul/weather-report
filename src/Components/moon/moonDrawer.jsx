@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  Drawer, DrawerContent, DrawerDescription, DrawerTitle,
+  Drawer, DrawerBackdrop, DrawerContent, DrawerDescription, DrawerTitle,
 } from '@ui-sdk/react/drawer';
 import { Button } from '@ui-sdk/react/button';
 import { matchesSheet } from '@ui-sdk/core';
@@ -18,6 +18,14 @@ import { dateOf, dayOf, timeOf } from './moonFormat';
 const DAY = 86400000;
 const MEAN_KM = 384400;
 const DISC = 196;
+// in a phone's sheet: smaller, and more so on a short screen, so that the
+// facts under it show too
+const sheetDisc = () => (window.innerHeight < 750 ? 116 : 164);
+
+// a spring that follows the finger, as the city sheet's does (cityDrawer.jsx)
+const PHYSICS = { response: 0.42, momentumDampingRatio: 0.95 };
+
+const sideNow = () => (matchesSheet() ? 'bottom' : 'right');
 
 // the days on the ruler: their labels, how much moon each night has, and
 // where the phase turns a quarter between them
@@ -88,12 +96,15 @@ const MoonDrawer = ({
   const [pos, setPos] = useState(0);
   // (while the tape is held, the disc draws quick and soft)
   const [dragging, setDragging] = useState(false);
-  const [side, setSide] = useState('right');
+  const [side, setSide] = useState(sideNow);
+  const [disc, setDisc] = useState(DISC);
   useEffect(() => {
     if (!open) return;
     setBase(Date.now());
     setPos(0);
-    setSide(matchesSheet() ? 'bottom' : 'right');
+    const from = sideNow();
+    setSide(from);
+    setDisc(from === 'bottom' ? sheetDisc() : DISC);
   }, [open]);
 
   const sel = Math.round(pos);
@@ -131,15 +142,18 @@ const MoonDrawer = ({
       open={open}
       onOpenChange={onOpenChange}
       side={side}
+      driver="pointer"
+      physics={PHYSICS}
     >
+      {side === 'bottom' && <DrawerBackdrop className="moon-backdrop" />}
       <DrawerContent className="moon-sheet" data-side={side}>
-        {side === 'bottom' && <div className="sheet-grip" aria-hidden="true" />}
+        {side === 'bottom' && <div className="moon-grip" aria-hidden="true" />}
         <header className="moon-header">
           <div>
             <DrawerTitle className="moon-title">Moon</DrawerTitle>
             <DrawerDescription className="moon-sub">{place ? `${place} · ${when}` : when}</DrawerDescription>
           </div>
-          <Button className="icon-button" aria-label="Close" onClick={() => onOpenChange(false)}>
+          <Button className="icon-button moon-close" aria-label="Close" onClick={() => onOpenChange(false)}>
             <X aria-hidden="true" />
           </Button>
         </header>
@@ -152,7 +166,7 @@ const MoonDrawer = ({
                 style={{ '--glow': (0.05 + 0.3 * illumination(look.phase)).toFixed(3), scale: look.scale.toFixed(3) }}
               >
                 <MoonDisc
-                  size={DISC}
+                  size={disc}
                   phase={look.phase}
                   north={look.north}
                   lit={look.lit}

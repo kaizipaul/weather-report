@@ -83,15 +83,49 @@
   box-shadow: var(--pop-shadow), -1px 0 0 var(--hairline);
 }
 
+/* On a phone, a sheet over the city's: solid and a shade above it, the page
+   behind dimmed, a grip to pull it down by. Its height is set rather than
+   its contents', so it holds still as the days change what's in it, and
+   always leaves some of the page showing above. */
 .moon-sheet[data-side='bottom'] {
   width: 100%;
   max-width: var(--content-width);
-  height: auto;
-  max-height: 94%;
+  height: min(45rem, 100dvh - 5rem - env(safe-area-inset-top));
+  max-height: none;
   margin: 0 auto;
   padding: 0;
+  gap: 0;
   border: 0;
   border-radius: 24px 24px 0 0;
+  background: var(--moon-sheet);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+
+  --moon-sheet: light-dark(#eef0f4, #15171c);
+  --surface: light-dark(#fff, #22252b);
+  --grip: light-dark(rgb(0 0 0 / 22%), rgb(255 255 255 / 28%));
+}
+
+/* pulled up past its rest, there is more of it below */
+.moon-sheet[data-side='bottom']::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 50vh;
+  background: var(--moon-sheet);
+  content: '';
+}
+
+.moon-backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.moon-grip {
+  flex: none;
+  width: 2.25rem;
+  height: 5px;
+  margin: 0.6rem auto 0;
+  border-radius: 999px;
+  background: var(--grip);
 }
 
 .moon-sheet:focus-visible {
@@ -140,6 +174,22 @@
   /* (room above for the glow: the body scrolls, and clips) */
   padding: 2.25rem 0 0.25rem;
   isolation: isolate;
+}
+
+/* tighter in a phone's sheet; with room to spare, the moon takes the middle */
+.moon-sheet[data-side='bottom'] .moon-header {
+  padding: 0.5rem var(--gutter) 0.25rem;
+}
+
+.moon-sheet[data-side='bottom'] .moon-close {
+  width: 2rem;
+  height: 2rem;
+  background: var(--recess);
+}
+
+.moon-sheet[data-side='bottom'] .moon-hero {
+  margin: auto 0;
+  padding-top: 1.75rem;
 }
 
 /* nearer is larger: the disc breathes with the moon's distance */
